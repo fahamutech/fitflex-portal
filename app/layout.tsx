@@ -1,8 +1,19 @@
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-// FitFlex Design System face (Phase 2B S1). Weights 400 to 800, as the system bundles.
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], display: 'swap', variable: '--font-jakarta' });
+// FitFlex Design System face, weights 400 to 800. The files are bundled (app/fonts) so the build needs
+// no network: fetching them from Google Fonts at build time failed about one build in five.
+const jakarta = localFont({
+  src: [
+    { path: './fonts/PlusJakartaSans-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-500.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-600.woff2', weight: '600', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-700.woff2', weight: '700', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-800.woff2', weight: '800', style: 'normal' },
+  ],
+  display: 'swap',
+  variable: '--font-jakarta',
+});
 import { Providers } from './providers';
 import { Shell } from '../src/components/Shell';
 
