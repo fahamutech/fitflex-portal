@@ -13,6 +13,7 @@ import { ReasonField } from '@/components/reason-field';
 import { isReasonRequired, reasonOf, REASON_REQUIRED_KEY } from '@/lib/admin-reason';
 import { DOB_MIN, dobMax, dateOfBirthProblem, isDateOfBirthRefusal } from '@/lib/date-of-birth';
 import { formatDate } from '@/lib/member-api';
+import { paymentKindKey, paymentKindDetail } from '@/lib/payment-kind';
 
 type Translate = ReturnType<typeof useApp>['t'];
 type TKey = Parameters<Translate>[0];
@@ -605,7 +606,7 @@ export default function MembersPage() {
             <THead>
               <Tr>
                 <Th>ID</Th>
-                <Th>Tier</Th>
+                <Th>{t('payments.col.type')}</Th>
                 <Th className="!text-right">Amount</Th>
                 <Th>Status</Th>
                 <Th>Date</Th>
@@ -616,7 +617,18 @@ export default function MembersPage() {
               {memberPayments.map(p => (
                 <Tr key={p.id}>
                   <Td className="font-mono text-xs">{p.id.slice(0, 12)}…</Td>
-                  <Td><Badge tone="brand">{(p.tier ?? '—').toUpperCase()}</Badge></Td>
+                  <Td data-testid="member-payment-kind">
+                    {(() => {
+                      const kind = paymentKindKey(p);
+                      const detail = paymentKindDetail(p);
+                      return (
+                        <>
+                          <Badge tone="brand">{(kind ? t(kind) : (p.tier ?? '—')).toLocaleUpperCase()}</Badge>
+                          {detail && <div className="mt-0.5 text-xs text-[var(--color-fg-quaternary)]">{detail}</div>}
+                        </>
+                      );
+                    })()}
+                  </Td>
                   <Td className="text-right tabular-nums">{money(p.amountTzs)}</Td>
                   <Td><Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge></Td>
                   <Td className="text-xs whitespace-nowrap">{formatDateTime(p.requestedAt)}</Td>
