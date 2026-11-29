@@ -36,6 +36,22 @@ const legacy = {
   pendingPayment: { id: 'pay_old', amountTzs: 150000, tier: 'pro', status: 'pending', requestedAt: at(-1) },
 };
 
+// GET /admin/members/:id/payments returns the stored request rows, with no subscription joined.
+const pay = (id: string, over: Record<string, unknown>) => ({
+  id, memberId: 'member-paid', subscriptionId: null, tier: null, amountTzs: 10000, status: 'rejected', provider: 'admin_approved',
+  reference: null, note: null, requestedAt: at(-8), decidedAt: null, ...over,
+});
+const memberPayments = [
+  pay('pay_pass_000001', { tier: 'basic', subscriptionId: 'sub_next', amountTzs: 60000, status: 'approved' }),
+  pay('pay_gymplan_0001', { subscriptionId: 'sub_g', gymId: 'g1', plan: 'daily', status: 'pending' }),
+  pay('pay_shop_000001', { orderId: 'ord_1', amountTzs: 9000 }),
+  pay('pay_upgrade_0001', { tier: 'executive', subscriptionId: 'sub_p', note: 'upgrade:sub_p:premium', amountTzs: 150000, status: 'approved' }),
+  pay('pay_session_0001', { bookingGroupId: 'grp_1' }),
+  pay('pay_tpass_000001', { subscriptionId: 'sub_t', gymId: 'g1', plan: 'weekly', note: 'trainer_pass' }),
+  pay('pay_gympass_0001', { passPurchaseId: 'gpp_1' }),
+  pay('pay_event_000001', { eventOrderId: 'evo_1' }),
+];
+
 async function open(page: Page, locale: 'en' | 'sw' = 'en') {
   await page.addInitScript((l) => {
     localStorage.setItem('token', 'admin-e2e-token');
@@ -46,6 +62,7 @@ async function open(page: Page, locale: 'en' | 'sw' = 'en') {
   await page.route(`${API}/**`, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/admin/members') return route.fulfill({ json: [paid, ended, legacy] });
+    if (url.pathname === '/admin/members/member-paid/payments') return route.fulfill({ json: memberPayments });
     if (/^\/admin\/members\/[^/]+\/qr$/.test(url.pathname)) {
       qrCalls.push(url.pathname);
       return route.fulfill({ json: { token: 'e2e-qr-token', expiresAt: at(1), rotatesEverySeconds: 30 } });
@@ -105,4 +122,25 @@ test('Swahili: the new labels are placeholders marked for review, never bare Eng
   await expect(r.getByTestId('member-plan-state')).toContainText('[SW-REVIEW]');
   await expect(r.getByTestId('member-open-payments')).toContainText('[SW-REVIEW]');
   await expect(r.getByTestId('member-open-payments')).toContainText('Oda ya duka, Mpango wa gym');
+});
+
+test('the member payments dialog says what each payment is for, not a dash', async ({ page }) => {
+  await open(page);
+  await row(page, 'Paid Member').getByTestId('member-open-payments').click();
+  const kinds = page.getByTestId('member-payment-kind');
+  await expect(kinds).toHaveCount(memberPayments.length);
+  await expect(kinds).toHaveText([
+    'BASIC', 'GYM PLANDAILY', 'SHOP ORDER', 'UPGRADEPREMIUM → EXECUTIVE', 'TRAINER SESSION', 'TRAINER PASSWEEKLY', 'GYM PASS', 'EVENT TICKETS',
+  ]);
+  await expect(page.getByRole('columnheader', { name: 'Type' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Tier' })).toHaveCount(0);
+});
+
+test('Swahili: the payment kinds in the dialog are translated', async ({ page }) => {
+  await open(page, 'sw');
+  await row(page, 'Paid Member').getByTestId('member-open-payments').click();
+  const kinds = page.getByTestId('member-payment-kind');
+  await expect(kinds.nth(1)).toContainText('MPANGO WA GYM');
+  await expect(kinds.nth(2)).toHaveText('ODA YA DUKA');
+  await expect(page.getByRole('columnheader', { name: 'Aina' })).toBeVisible();
 });
