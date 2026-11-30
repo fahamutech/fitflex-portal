@@ -59,3 +59,11 @@ export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
  * 404 feature_disabled while it is off). Default off.
  */
 export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === 'true';
+
+/**
+ * Commercial Management Centre (partner plans P2; backend fitflex-functions docs/partner-commercial-api.md): the admin
+ * page /admin/commercial, its nav item and the three commercial permissions on the Portal Users page. Off, the nav
+ * item and the permissions are absent and the page is the not-found page (no request). The server has its own
+ * PARTNER_PLANS + PARTNER_COMMERCIAL flags. The module never charges or restricts a partner. Default off.
+ */
+export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL === 'true';

@@ -40,7 +40,7 @@ import {
   Star,
   HandCoins,
   SlidersHorizontal,
-  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, Plug, ScrollText, Truck,
+  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, Plug, ScrollText, Truck, Handshake,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -53,7 +53,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -259,6 +259,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/security-incidents', labelKey: 'admin.nav.securityIncidents', icon: ShieldQuestionMark, groupKey: 'nav.group.operations', aclScope: 'security_incidents' },
   { href: '/admin/approvals',     labelKey: 'admin.nav.approvals',      icon: ShieldCheck,     groupKey: 'nav.group.operations', aclScope: 'approvals' },
   { href: '/admin/settings',      labelKey: 'admin.nav.settings',       icon: Settings,        groupKey: 'nav.group.system',   aclScope: 'settings' },
+  // Commercial Management Centre (partner plans P2): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Charging and enforcement are off.
+  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve'] }] : []),
   { href: '/admin/users',         labelKey: 'admin.nav.users',          icon: UserCog,         groupKey: 'nav.group.system',   aclScope: 'users' },
   { href: '/admin/audit',         labelKey: 'auditLog.nav',             icon: ScrollText,      groupKey: 'nav.group.system',   aclScope: 'audit' },
 ];
@@ -278,7 +280,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
   ['nav.group.trust',          ['/admin/moderation', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
   ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
-  ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/users', '/admin/audit']],
+  ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
 const ADMIN_PLACE = new Map<string, { groupKey: string; order: number }>();
 ADMIN_GROUPS.forEach(([groupKey, hrefs], g) => hrefs.forEach((href, n) => ADMIN_PLACE.set(href, { groupKey, order: g * 100 + n })));

@@ -7,7 +7,7 @@ import { useApp } from '../../providers';
 import { api, PortalUser, ApiError } from '@/lib/api';
 import { Button, PageHeader, Alert, Spinner, Card, Badge, Field, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
-import { EVENTS_MODULE, HERO_IMAGES_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
+import { EVENTS_MODULE, HERO_IMAGES_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
 import { fmt } from '@/lib/vendor';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -56,11 +56,17 @@ const ALL_ACL_SCOPES = [
   { key: 'refunds_approve', label: 'Refunds: approve or reject' },
   { key: 'refunds_pay', label: 'Refunds: record payment' },
   { key: 'audit', label: 'Audit log' },
+  // Commercial Management Centre (partner plans P2). Offered only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Viewing, preparing
+  // and approving are separate grants; nobody approves their own request. Labels are translated (com.scope.*) where they are drawn.
+  { key: 'partner_plans', label: 'Commercial: view' },
+  { key: 'partner_commercial', label: 'Commercial: prepare changes' },
+  { key: 'partner_commercial_approve', label: 'Commercial: approve changes' },
 ] as const;
 
 type AclScope = typeof ALL_ACL_SCOPES[number]['key'];
+const COMMERCIAL_SCOPES = new Set<string>(['partner_plans', 'partner_commercial', 'partner_commercial_approve']);
 // brand_media is also what sets a partner's photo or logo (Partner photos, NEXT_PUBLIC_PARTNER_MEDIA_ADMIN), so either flag offers it.
-const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE));
+const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN));
 
 const ROLE_PRESETS = [
   { key: 'custom',      label: 'Custom',      scopes: [] as AclScope[] },
@@ -82,7 +88,7 @@ const EMPTY_FORM: CreateForm = { email: '', password: '', displayName: '', aclPe
 
 export default function PortalUsersPage() {
   const { token, user, t, hasPermission } = useApp();
-  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
+  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (COMMERCIAL_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
   const [users, setUsers]           = useState<PortalUser[]>([]);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState<string | null>(null);
