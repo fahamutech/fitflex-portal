@@ -6,7 +6,8 @@ import {
   api, ApiError, B2BAgreement, B2BBillingAccount, B2BBillingDashboard, B2BInvoiceDetail, B2BPayment, B2BReconciliation,
   B2BSponsorInvoice, B2BStatement,
 } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, ErrorState, Field, Input, PageHeader, Segmented, Select, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, Input, ListSearch, PageHeader, Pager, Segmented, Select, SkeletonCard, SkeletonTable, Spinner, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
+import { ConfirmDialog } from '@/components/dialog';
 import { Aging, Balances, InvoiceDocument, InvoiceStatus, PrintButton, StatementTable, INVOICE_KIND, PAYMENT_METHOD, day } from '@/components/b2b-finance';
 import { CollectionsPanel } from '@/components/b2b-collections';
 import { money } from '@/lib/admin-utils';
@@ -90,11 +91,16 @@ export default function B2BBillingPage() {
     api.b2bOrganizations(token, { limit: 100 }).then(r => setOrgs(r.items.map(o => ({ id: o.id, name: o.tradingName || o.legalName })))).catch(() => setOrgsFailed(true));
   }, [token]);
   useEffect(loadOrgs, [loadOrgs]);
+  // Phase 2B S5: search and paging in the browser, over the organisations already loaded.
+  const orgList = usePagedSearch(dash?.organizations ?? [], o => [o.name], 25);
 
   if (!token || user?.userType !== 'admin') return null;
   const can = { bill: hasPermission('b2b_billing'), approve: hasPermission('b2b_billing_approve'), pay: hasPermission('b2b_payments') };
 
   if (org) return <OrganizationBilling token={token} org={org} can={can} userId={user.id} onBack={() => { setOrg(null); load(); }} />;
+
+  const sectionHeading = 'scroll-mt-20 text-base font-semibold text-[var(--color-fg-primary)]';
+  const jump = 'inline-flex min-h-9 items-center rounded-full border border-[var(--color-border-input)] bg-[var(--color-bg-primary)] px-3.5 text-sm font-semibold text-[var(--color-fg-primary)] hover:bg-[var(--color-bg-secondary)]';
 
   return (
     <div className="space-y-5" data-testid="b2b-billing">
@@ -109,83 +115,110 @@ export default function B2BBillingPage() {
         <div data-testid="billing-load-error">
           <ErrorState title={t('adminLoad.billingTitle')} message={t('adminLoad.billingBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
         </div>
-      ) : !dash ? <Spinner className="h-6 w-6" /> : (
+      ) : !dash ? (
+        <div className="space-y-4" aria-busy="true" data-testid="billing-loading">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map(i => <SkeletonCard key={i} lines={2} />)}</div>
+          <SkeletonTable rows={5} columns={6} />
+        </div>
+      ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="billing-totals">
-            {([['Invoiced', dash.totals.invoicedTzs], ['Collected', dash.totals.collectedTzs], ['Outstanding', dash.totals.outstandingTzs],
-              ['Overdue', dash.totals.overdueTzs], ['Credit on accounts', dash.totals.creditTzs]] as Array<[string, number]>).map(([label, value]) => (
-              <Card key={label}><CardContent className="py-4">
-                <div className="text-xs text-[var(--color-fg-quaternary)]">{label}</div>
-                <div className={`mt-1 text-lg font-semibold ${label === 'Overdue' && value > 0 ? 'text-[var(--color-error-600)]' : ''}`}>{money(value)}</div>
-              </CardContent></Card>
-            ))}
-          </div>
-          <Aging aging={dash.aging} />
-          <CollectionsPanel token={token} can={can} onOpenOrganization={setOrg} onChanged={load} />
-
-          <Card>
-            <CardContent className="space-y-2 py-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold">Month</div>
-                <Input className="!w-auto" type="month" aria-label="Month" value={period} onChange={e => e.target.value && setPeriod(e.target.value)} data-testid="billing-period" />
-              </div>
-              <div>Drafts waiting to be issued for {dash.currentPeriod.period}: <span className="font-medium">{dash.currentPeriod.draftInvoices}</span> ({money(dash.currentPeriod.draftTotalTzs)})</div>
-              <div className="grid gap-2 sm:grid-cols-3" data-testid="billed-vs-providers">
-                <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
-                  <div className="text-xs text-[var(--color-fg-quaternary)]">Billed to organisations</div>
-                  <div className="font-medium">{money(dash.billedAgainstProviders.billedTzs)}</div>
+          {/* Phase 2B S5: the same blocks as before, each under a heading, with the organisations list
+              (the way into every organisation) moved up from the bottom of the page. */}
+          <nav aria-label="Sections of this page" className="flex flex-wrap gap-2 print:hidden" data-testid="billing-jump">
+            <a className={jump} href="#billing-h-totals">Totals</a>
+            <a className={jump} href="#billing-h-orgs">Organisations</a>
+            <a className={jump} href="#billing-h-aging">Overdue by age</a>
+            <a className={jump} href="#billing-h-collections">Collections</a>
+            <a className={jump} href="#billing-h-month">Month</a>
+          </nav>
+          <section className="space-y-3" aria-labelledby="billing-h-totals">
+            <h2 id="billing-h-totals" className={sectionHeading}>Totals</h2>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="billing-totals">
+              {([['Invoiced', dash.totals.invoicedTzs], ['Collected', dash.totals.collectedTzs], ['Outstanding', dash.totals.outstandingTzs],
+                ['Overdue', dash.totals.overdueTzs], ['Credit on accounts', dash.totals.creditTzs]] as Array<[string, number]>).map(([label, value]) => (
+                <Card key={label}><CardContent className="py-4">
+                  <div className="text-xs text-[var(--color-fg-quaternary)]">{label}</div>
+                  <div className={`mt-1 text-lg font-semibold ${label === 'Overdue' && value > 0 ? 'text-[var(--color-error-600)]' : ''}`}>{money(value)}</div>
+                </CardContent></Card>
+              ))}
+            </div>
+          </section>
+          <section className="space-y-3" aria-labelledby="billing-h-orgs">
+            <h2 id="billing-h-orgs" className={sectionHeading}>Organisations</h2>
+            <Card>
+              <CardContent className="py-4">
+                <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                  {dash.organizations.length > 0 ? <ListSearch label="Search by organisation name" value={orgList.query} onChange={orgList.setQuery} testId="billing-org-search" /> : <span />}
+                  <Select className="!w-auto" aria-label="Organisations" value="" onChange={(e) => { const o = orgs.find(x => x.id === e.target.value); if (o) setOrg(o); }} data-testid="billing-open-org">
+                    <option value="">Open an organisation…</option>
+                    {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  </Select>
                 </div>
-                <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
-                  <div className="text-xs text-[var(--color-fg-quaternary)]">Owed to gyms and trainers for the same activity</div>
-                  <div className="font-medium">{money(dash.billedAgainstProviders.providerObligations.totalTzs)}</div>
-                  <div className="text-xs text-[var(--color-fg-quaternary)]">
-                    Gym visits {money(dash.billedAgainstProviders.providerObligations.gymVisitsTzs)} · passes {money(dash.billedAgainstProviders.providerObligations.sponsoredPassesTzs)} · trainers {money(dash.billedAgainstProviders.providerObligations.trainerSessionsTzs)}
+                {dash.organizations.length === 0 ? <EmptyState title="Nothing has been invoiced yet." />
+                  : orgList.matching.length === 0 ? <div data-testid="billing-org-no-match"><EmptyState title="No organisations match your search." /></div> : (
+                  <Table data-testid="billing-organizations">
+                    <THead>
+                      <Tr>
+                        <Th>Organisation</Th><Th className="!text-right">Invoiced</Th><Th className="!text-right">Collected</Th>
+                        <Th className="!text-right">Outstanding</Th><Th className="!text-right">Overdue</Th><Th className="!text-right">Credit</Th>
+                      </Tr>
+                    </THead>
+                    <TBody>
+                      {orgList.shown.map(o => (
+                        <Tr key={o.organizationId}>
+                          <Td><Button variant="link" className="h-auto px-0 font-medium" onClick={() => setOrg({ id: o.organizationId, name: o.name })}>{o.name}</Button></Td>
+                          <Td className="text-right">{money(o.invoicedTzs)}</Td>
+                          <Td className="text-right">{money(o.collectedTzs)}</Td>
+                          <Td className="text-right">{money(o.outstandingTzs)}</Td>
+                          <Td className={`text-right ${o.overdueTzs > 0 ? 'text-[var(--color-error-600)]' : ''}`}>{o.overdueTzs ? money(o.overdueTzs) : ''}</Td>
+                          <Td className="text-right">{o.creditTzs ? money(o.creditTzs) : ''}</Td>
+                        </Tr>
+                      ))}
+                    </TBody>
+                  </Table>
+                )}
+                <Pager className="mt-3" from={orgList.from} to={orgList.to} total={orgList.matching.length} page={orgList.page} pages={orgList.pages} onPage={orgList.setPage} testId="billing-org-pager" />
+              </CardContent>
+            </Card>
+          </section>
+          <section className="space-y-3" aria-labelledby="billing-h-aging">
+            <h2 id="billing-h-aging" className={sectionHeading}>Overdue by age</h2>
+            <Aging aging={dash.aging} />
+          </section>
+          <section id="billing-h-collections" className="scroll-mt-20" aria-label="Collections">
+            <CollectionsPanel token={token} can={can} onOpenOrganization={setOrg} onChanged={load} />
+          </section>
+          <section id="billing-h-month" className="scroll-mt-20" aria-label="Month">
+            <Card>
+              <CardContent className="space-y-2 py-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold">Month</div>
+                  <Input className="!w-auto" type="month" aria-label="Month" value={period} onChange={e => e.target.value && setPeriod(e.target.value)} data-testid="billing-period" />
+                </div>
+                <div>Drafts waiting to be issued for {dash.currentPeriod.period}: <span className="font-medium">{dash.currentPeriod.draftInvoices}</span> ({money(dash.currentPeriod.draftTotalTzs)})</div>
+                <div className="grid gap-2 sm:grid-cols-3" data-testid="billed-vs-providers">
+                  <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
+                    <div className="text-xs text-[var(--color-fg-quaternary)]">Billed to organisations</div>
+                    <div className="font-medium">{money(dash.billedAgainstProviders.billedTzs)}</div>
+                  </div>
+                  <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
+                    <div className="text-xs text-[var(--color-fg-quaternary)]">Owed to gyms and trainers for the same activity</div>
+                    <div className="font-medium">{money(dash.billedAgainstProviders.providerObligations.totalTzs)}</div>
+                    <div className="text-xs text-[var(--color-fg-quaternary)]">
+                      Gym visits {money(dash.billedAgainstProviders.providerObligations.gymVisitsTzs)} · passes {money(dash.billedAgainstProviders.providerObligations.sponsoredPassesTzs)} · trainers {money(dash.billedAgainstProviders.providerObligations.trainerSessionsTzs)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
+                    <div className="text-xs text-[var(--color-fg-quaternary)]">Difference</div>
+                    <div className="font-medium">{money(dash.billedAgainstProviders.differenceTzs)}</div>
                   </div>
                 </div>
-                <div className="rounded-lg border border-[var(--color-border-secondary)] px-3 py-2">
-                  <div className="text-xs text-[var(--color-fg-quaternary)]">Difference</div>
-                  <div className="font-medium">{money(dash.billedAgainstProviders.differenceTzs)}</div>
-                </div>
-              </div>
-              <p className="text-xs text-[var(--color-fg-quaternary)]">
-                Billing and provider settlement are separate. The difference is not revenue or profit: it leaves out members’ own shares, VAT, unpaid invoices and months not yet settled.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="py-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-semibold">Organisations</div>
-                <Select className="!w-auto" aria-label="Organisations" value="" onChange={(e) => { const o = orgs.find(x => x.id === e.target.value); if (o) setOrg(o); }} data-testid="billing-open-org">
-                  <option value="">Open an organisation…</option>
-                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </Select>
-              </div>
-              {dash.organizations.length === 0 ? <p className="text-sm text-[var(--color-fg-quaternary)]">Nothing has been invoiced yet.</p> : (
-                <Table data-testid="billing-organizations">
-                  <THead>
-                    <Tr>
-                      <Th>Organisation</Th><Th className="!text-right">Invoiced</Th><Th className="!text-right">Collected</Th>
-                      <Th className="!text-right">Outstanding</Th><Th className="!text-right">Overdue</Th><Th className="!text-right">Credit</Th>
-                    </Tr>
-                  </THead>
-                  <TBody>
-                    {dash.organizations.map(o => (
-                      <Tr key={o.organizationId}>
-                        <Td><Button variant="link" className="h-auto px-0 font-medium" onClick={() => setOrg({ id: o.organizationId, name: o.name })}>{o.name}</Button></Td>
-                        <Td className="text-right">{money(o.invoicedTzs)}</Td>
-                        <Td className="text-right">{money(o.collectedTzs)}</Td>
-                        <Td className="text-right">{money(o.outstandingTzs)}</Td>
-                        <Td className={`text-right ${o.overdueTzs > 0 ? 'text-[var(--color-error-600)]' : ''}`}>{o.overdueTzs ? money(o.overdueTzs) : ''}</Td>
-                        <Td className="text-right">{o.creditTzs ? money(o.creditTzs) : ''}</Td>
-                      </Tr>
-                    ))}
-                  </TBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+                <p className="text-xs text-[var(--color-fg-quaternary)]">
+                  Billing and provider settlement are separate. The difference is not revenue or profit: it leaves out members’ own shares, VAT, unpaid invoices and months not yet settled.
+                </p>
+              </CardContent>
+            </Card>
+          </section>
         </>
       )}
     </div>
@@ -214,6 +247,8 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
   const [payment, setPayment] = useState({ amount: '', method: 'bank_transfer', reference: '', receivedAt: '', mode: 'auto' as 'auto' | 'choose' | 'hold' });
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [applying, setApplying] = useState<B2BPayment | null>(null);
+  // Phase 2B S5: the agreement the admin asked to end, while the portal's own confirm dialog is open.
+  const [ending, setEnding] = useState<B2BAgreement | null>(null);
   const [feePeriod, setFeePeriod] = useState(thisMonth());
   const [draft, setDraft] = useState({ effectiveFrom: '', prepaidTermsDays: '0', usageTermsDays: '14', platformFee: '', vatPct: '', contractReference: '', rates: { basic: '', pro: '', premium: '', executive: '' } as Record<string, string> });
   const [contact, setContact] = useState({ contactName: '', email: '', phone: '' });
@@ -305,6 +340,19 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
       )}
       {error && !loadFailed && <Alert tone="error">{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
+      <ConfirmDialog
+        open={!!ending}
+        onClose={() => setEnding(null)}
+        onConfirm={() => {
+          const a = ending;
+          setEnding(null);
+          if (a) run(async () => { await api.endB2BAgreement(token, a.id); }, 'Could not end the agreement.');
+        }}
+        title="End this agreement today?"
+        description="Invoices already issued keep its terms."
+        confirmLabel="End agreement"
+        cancelLabel="Keep agreement"
+      />
       {statement && !open && !loadFailed && <div className="print:hidden"><Balances b={statement} /></div>}
 
       {open && inv && !loadFailed && (
@@ -408,7 +456,7 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
                     }, 'Could not prepare the fee.')}>Prepare platform fee</Button>
                   <span className="text-xs text-[var(--color-fg-quaternary)]">Pass and per-use invoices are prepared on each programme, under B2B organisations.</span>
                 </div>
-                {!invoices ? <Spinner className="h-5 w-5" /> : invoices.length === 0 ? <p className="text-sm text-[var(--color-fg-quaternary)]">No invoices yet.</p> : (
+                {!invoices ? <div aria-busy="true"><SkeletonTable rows={4} columns={6} /></div> : invoices.length === 0 ? <EmptyState title="No invoices yet." /> : (
                   <Table data-testid="admin-invoices">
                     <THead>
                       <Tr>
@@ -467,7 +515,7 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
               </Card>
               <Card>
                 <CardContent className="py-4">
-                  {!payments ? <Spinner className="h-5 w-5" /> : payments.length === 0 ? <p className="text-sm text-[var(--color-fg-quaternary)]">No payments recorded.</p> : (
+                  {!payments ? <div aria-busy="true"><SkeletonTable rows={4} columns={6} /></div> : payments.length === 0 ? <EmptyState title="No payments recorded." /> : (
                     <Table data-testid="admin-payments">
                       <THead>
                         <Tr>
@@ -557,7 +605,7 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
                         <span className="flex items-center gap-2">
                           <Badge tone={a.status === 'active' ? 'success' : 'gray'}>{a.status === 'active' ? 'In force' : a.status === 'draft' ? 'Draft' : 'Ended'}</Badge>
                           {a.status === 'draft' && <Button size="sm" disabled={busy || !can.bill || ownDraft(a)} title={ownDraft(a) ? t('b2bAgreement.activateBlockedOwn') : undefined} onClick={() => run(async () => { await api.activateB2BAgreement(token, a.id, a.updatedAt ?? ''); }, 'Could not activate the agreement.')} data-testid={`agreement-activate-${a.id}`}>Activate</Button>}
-                          {a.status === 'active' && <Button size="sm" variant="secondary" disabled={busy || !can.bill} onClick={() => { if (window.confirm('End this agreement today? Invoices already issued keep its terms.')) run(async () => { await api.endB2BAgreement(token, a.id); }, 'Could not end the agreement.'); }}>End</Button>}
+                          {a.status === 'active' && <Button size="sm" variant="secondary" disabled={busy || !can.bill} onClick={() => setEnding(a)} data-testid={`agreement-end-${a.id}`}>End</Button>}
                         </span>
                       </li>
                     ))}
