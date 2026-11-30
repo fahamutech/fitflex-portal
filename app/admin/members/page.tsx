@@ -4,7 +4,7 @@ import { RefreshCw, Plus, Pencil, CreditCard, ExternalLink, History, QrCode } fr
 import Link from 'next/link';
 import { useApp } from '../../providers';
 import { api, MemberSummary, MemberProfile, PaymentRequest, MemberCheckinRecord } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, Table, TBody, Td, Th, THead, Tr, ErrorState, SkeletonTable, FormHeading } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
 import { statusTone, statusLabel, money, formatDateTime } from '@/lib/admin-utils';
@@ -99,14 +99,18 @@ export default function MembersPage() {
   const [qrError, setQrError] = useState<string | null>(null);
   const [loadingQr, setLoadingQr] = useState(false);
 
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = async () => {
     if (!token) return;
     setLoading(true);
     try {
       setMembers(await api.members(token));
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -398,7 +402,7 @@ export default function MembersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Members"
-        description={`${members.length} members on the platform.`}
+        description={(loading || loadFailed) && !members.length ? undefined : `${members.length} members on the platform.`}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
@@ -413,8 +417,14 @@ export default function MembersPage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {loading && !members.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {loadFailed && (
+        <div data-testid="members-load-error">
+          <ErrorState title={t('adminLoad.membersTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {loadFailed && !members.length ? null : loading && !members.length ? (
+        <div aria-busy="true" data-testid="members-loading"><SkeletonTable rows={6} columns={7} /></div>
       ) : (
         <Card>
           <div className="p-5">
@@ -472,6 +482,7 @@ export default function MembersPage() {
         size="lg"
       >
         <div className="space-y-4">
+          <FormHeading first>Account</FormHeading>
           <Field label="Display name" error={formErrors.displayName}>
             <Input value={draft.displayName || ''} onChange={e => { setDraft({ ...draft, displayName: e.target.value }); setFormErrors(prev => { const { displayName, ...rest } = prev; return rest; }); }} />
           </Field>
@@ -483,6 +494,7 @@ export default function MembersPage() {
               <Input type="tel" value={draft.phone || ''} onChange={e => { setDraft({ ...draft, phone: e.target.value }); setFormErrors(prev => { const { phone, ...rest } = prev; return rest; }); }} placeholder="+255..." />
             </Field>
           </div>
+          <FormHeading>Profile</FormHeading>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Gender">
               <Select value={draft.memberProfile?.gender || ''} onChange={e => setDraft({ ...draft, memberProfile: { ...draft.memberProfile, gender: e.target.value } })}>
@@ -574,6 +586,7 @@ export default function MembersPage() {
               })}
             </div>
           </Field>
+          <FormHeading>Account status</FormHeading>
           <Field label="Status" error={formErrors.accountStatus}>
             <Select value={draft.accountStatus || 'active'} onChange={e => { setDraft({ ...draft, accountStatus: e.target.value as 'active' | 'suspended' }); setFormErrors(prev => { const { accountStatus, ...rest } = prev; return rest; }); }}>
               <option value="active">Active</option>
