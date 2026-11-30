@@ -7,9 +7,9 @@ import { api, ApiError, PaymentRequest, PaymentStatusValue } from '@/lib/api';
 import { EVENTS_MODULE } from '@/lib/flags';
 import { attentionReasonKey, eventDateTime, isEventPayment, orderStatusOf, pluralKey } from '@/lib/events';
 import { EventApproveDialog, EventRejectDialog, type EventDecisionResult } from '@/components/event-payment-dialogs';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Select, ErrorState } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Card, Field, Select, ErrorState, FilterChip, KeyValueList, SkeletonTable } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
-import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
+import { Dialog, DialogFooter, ConfirmDialog, SidePanel } from '@/components/dialog';
 import { ApproveWithReferenceDialog, TransactionIdCell, approvesWithMemberReference } from '@/components/member-reference';
 import { money, statusTone } from '@/lib/admin-utils';
 import { fill } from '@/components/communication-shared';
@@ -117,6 +117,8 @@ export default function PaymentsPage() {
   // Events S4: event-order payments have their own approve (amount received) and reject (reason code) dialogs.
   const [eventNotice, setEventNotice] = useState<{ tone: 'success' | 'warning'; text: string; href?: string } | null>(null);
   const [repairing, setRepairing] = useState<string | null>(null);
+  // Read-only detail panel (Phase 2B S4). By id, so it shows the row as it is after a reload.
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   const load = async () => {
     if (!token) return;
@@ -349,7 +351,11 @@ export default function PaymentsPage() {
       key: 'requestedAt', header: t('payments.col.memberDate'), sortable: true,
       cell: (p) => (
         <div className="min-w-[7.5rem] max-w-[10rem]">
-          <div className="font-medium text-[var(--color-fg-primary)] text-sm" title={p.id}>{memberName(p)}</div>
+          {/* The name opens the read-only detail panel; every action stays on the row. */}
+          <button type="button" onClick={() => setDetailId(p.id)} aria-haspopup="dialog" title={t('payments.detail.open')} data-testid="payment-open-detail"
+            className="text-left text-sm font-medium text-[var(--color-fg-primary)] underline-offset-2 hover:underline">
+            {memberName(p)}
+          </button>
           <div className="text-xs tabular-nums whitespace-nowrap text-[var(--color-fg-tertiary)]" data-testid="payment-date">{whenText(p.requestedAt, locale)}</div>
         </div>
       ),
@@ -424,10 +430,6 @@ export default function PaymentsPage() {
   ];
   const iconBtn = 'w-9 px-0 justify-center';
 
-  const filterButton = (active: boolean) => `hit-target px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
-    active ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)]' : 'text-[var(--color-fg-tertiary)] hover:bg-[var(--color-bg-tertiary)]'
-  }`;
-
   /** Facts to check before deciding: amount, transaction ID and who verified it (same for passes, plans and shop orders). */
   const decisionFacts = (p: PaymentRequest) => {
     const ref = p.reference || p.memberReference;
@@ -452,6 +454,58 @@ export default function PaymentsPage() {
           </>
         )}
       </dl>
+    );
+  };
+  /**
+   * Read-only detail of one payment (Phase 2B S4): what the row shows, in full, plus what happened to it.
+   * No action lives here: Verify, Approve, Reject, Cancel, Refund, Edit and the change-request steps stay on
+   * the row with their own dialogs. Shows nothing the table does not already show (no phone numbers).
+   */
+  const detailPanel = () => {
+    const p = detailId ? payments.find(x => x.id === detailId) ?? null : null;
+    if (!p) return null;
+    const ref = p.reference || p.memberReference;
+    const note = upgradeNote(p) ?? (p.note || '');
+    const steps: Array<{ key: string; done: boolean; text: string; sub?: string | null }> = [
+      { key: 'requested', done: true, text: `${t('payments.detail.requested')} · ${whenText(p.requestedAt, locale)}` },
+    ];
+    if (p.secondApproverRequired && p.verifiedBy) steps.push({ key: 'verified', done: true, text: verifiedLine(p) });
+    if (showApprovedBy(p)) steps.push({ key: 'approved', done: true, text: approvedLine(p) });
+    else if (isDecided(p)) steps.push({ key: 'decided', done: true, text: `${statusText(p.status)} · ${whenText(p.decidedAt, locale)}` });
+    if (p.secondApproverRequired && p.changeRequestedBy) steps.push({ key: 'change', done: false, text: changeLine(p), sub: p.changeRequestReason ? `“${p.changeRequestReason}”` : null });
+    if (!isDecided(p) && twoAdminStage(p)) steps.push({ key: 'stage', done: false, text: t(paymentStageKey(p.approvalStage!)), sub: approveHint(p) });
+    else if (!isDecided(p)) steps.push({ key: 'waiting', done: false, text: statusText(p.status) });
+    return (
+      <SidePanel open onClose={() => setDetailId(null)} title={memberName(p)} description={`${paymentLabel(p, t)}${p.gym ? ` · ${p.gym.name}` : ''}`} testId="payment-detail-panel">
+        <div className="flex flex-wrap gap-1.5">
+          {twoAdminStage(p)
+            ? <Badge tone={PAYMENT_STAGE_TONE[p.approvalStage!] ?? 'warning'}>{t(paymentStageKey(p.approvalStage!))}</Badge>
+            : <Badge tone={statusTone(p.status)}>{statusText(p.status)}</Badge>}
+        </div>
+        <KeyValueList items={[
+          { label: t('payments.dialog.amount'), value: <span className="tabular-nums">{money(p.amountTzs)}</span> },
+          { label: t('payments.col.type'), value: paymentKindLabel(p, t) },
+          ...(paymentDetail(p) ? [{ label: t('payments.detail.what'), value: paymentDetail(p) }] : []),
+          ...(ref ? [{ label: t('payments.dialog.reference'), value: <span className="font-mono">{ref}</span> }] : []),
+          ...(note ? [{ label: t('payments.detail.note'), value: <span className="font-normal">{note}</span> }] : []),
+          { label: t('payments.detail.id'), value: <span className="font-mono text-xs font-normal">{p.id}</span> },
+        ]} />
+        <section aria-labelledby="payment-detail-history">
+          <h3 id="payment-detail-history" className="mb-3 text-base font-semibold text-[var(--color-fg-primary)]">{t('payments.detail.history')}</h3>
+          <ol className="m-0 list-none space-y-3 p-0" data-testid="payment-detail-steps">
+            {steps.map(step => (
+              <li key={step.key} className="flex gap-3 text-sm">
+                <span aria-hidden="true" className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${step.done ? 'bg-[var(--color-forest)]' : 'border-2 border-[var(--color-border-input)] bg-[var(--color-bg-primary)]'}`} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className={step.done ? 'text-[var(--color-fg-primary)]' : 'font-semibold text-[var(--color-fg-primary)]'}>{step.text}</span>
+                  {step.sub && <span className="mt-0.5 block text-[var(--color-fg-tertiary)]">{step.sub}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <p className="text-sm text-[var(--color-fg-tertiary)]">{t('payments.detail.actionsNote')}</p>
+      </SidePanel>
     );
   };
   const decisionBody = (target: { payment: PaymentRequest; action: 'approved' | 'rejected' | 'cancelled' }) => {
@@ -489,7 +543,7 @@ export default function PaymentsPage() {
       )}
 
       {loading && !payments.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+        <div aria-busy="true" data-testid="payments-loading"><SkeletonTable rows={6} columns={6} /></div>
       ) : loadFailed && !payments.length ? (
         // Nothing loaded: one error with a retry, not an empty table.
         <div data-testid="payments-load-error">
@@ -512,15 +566,15 @@ export default function PaymentsPage() {
               extraFilters={
                 <div className="flex flex-wrap gap-x-1 gap-y-5" role="group" aria-label={t('payments.filtersLabel')}>
                   {(['pending', 'approved', 'rejected', 'cancelled', 'all'] as const).map(f => (
-                    <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={filterButton(filter === f)}>
+                    <FilterChip key={f} compact selected={filter === f} onClick={() => setFilter(f)}>
                       {f === 'all' ? t('payments.filter.all') : t(paymentStatusKey(f))}
-                    </button>
+                    </FilterChip>
                   ))}
                   <span className="mx-1 w-px self-stretch bg-[var(--color-border-secondary)]" aria-hidden />
                   {([['all', 'payments.type.all'], ['trainer_pass', 'payments.type.trainerPass'], ...(EVENTS_MODULE ? [['event_order', 'payments.event.filter'] as const] : [])] as const).map(([k, label]) => (
-                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={filterButton(kind === k)} data-testid={`payments-kind-${k}`}>
+                    <FilterChip key={k} compact selected={kind === k} onClick={() => setKind(k)} data-testid={`payments-kind-${k}`}>
                       {t(label)}
-                    </button>
+                    </FilterChip>
                   ))}
                 </div>
               }
@@ -616,6 +670,8 @@ export default function PaymentsPage() {
           </div>
         </Card>
       )}
+
+      {detailPanel()}
 
       <ConfirmDialog
         open={!!actionTarget && !approvesWithMemberReference(actionTarget) && !isEventDecision(actionTarget)}
