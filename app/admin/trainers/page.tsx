@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Plus, Pencil, Trash2, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, Gym, GymOwner, TrainerProfile } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, ErrorState, SkeletonTable, FormHeading } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
 import { ImageUpload } from '@/components/image-upload';
@@ -48,6 +48,9 @@ export default function TrainersPage() {
   const DAYS_OF_WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const TIME_SLOTS = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00'];
 
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = async () => {
     if (!token) return;
     setLoading(true);
@@ -55,8 +58,9 @@ export default function TrainersPage() {
       const [t, g, o, specs] = await Promise.all([api.adminTrainers(token), api.adminGyms(token), api.gymOwners(token), api.adminGetSpecialties(token)]);
       setTrainers(t); setGyms(g); setOwners(o); setAvailableSpecialties(specs);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -336,7 +340,7 @@ export default function TrainersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Trainers"
-        description={`${trainers.length} trainers registered.`}
+        description={(loading || loadFailed) && !trainers.length ? undefined : `${trainers.length} trainers registered.`}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
@@ -351,8 +355,14 @@ export default function TrainersPage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {loading && !trainers.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {loadFailed && (
+        <div data-testid="trainers-load-error">
+          <ErrorState title={t('adminLoad.trainersTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {loadFailed && !trainers.length ? null : loading && !trainers.length ? (
+        <div aria-busy="true" data-testid="trainers-loading"><SkeletonTable rows={6} columns={7} /></div>
       ) : (
         <Card>
           <div className="p-5">
@@ -392,6 +402,7 @@ export default function TrainersPage() {
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title={editing ? 'Edit trainer' : 'Add trainer'} description={editing ? `Editing ${trainerNames(editing).label || editing.email}` : 'Register a new trainer.'} size="md">
         <div className="space-y-4">
+          <FormHeading first>Profile</FormHeading>
           <Field label="Name" error={formErrors.displayName} hint={editing?.nickname ? `Clients see the nickname this trainer chose: ${editing.nickname}` : undefined}>
             <Input value={draft.displayName || ''} onChange={e => { setDraft({ ...draft, displayName: e.target.value }); setFormErrors(prev => { const { displayName, ...rest } = prev; return rest; }); }} />
           </Field>
@@ -419,6 +430,7 @@ export default function TrainersPage() {
               maxFiles={5}
             />
           </Field>
+          <FormHeading>Skills and price</FormHeading>
           <Field label="Specialties" hint="Select all that apply." error={formErrors.specialties}>
             <div className="flex flex-wrap gap-1.5 mt-1">
               {(availableSpecialties.length > 0 ? availableSpecialties : ['Yoga','Cardio','Weight Training','Aerobics','Weight Loss','Muscle Gain','Dance','Physiotherapy','Women Only','Boxing','Pilates','CrossFit','Swimming','Nutrition','HIIT','Stretching']).map(spec => {
@@ -451,6 +463,7 @@ export default function TrainersPage() {
               <Input type="number" value={rateInput} onChange={e => { setRateInput(e.target.value); setFormErrors(prev => { const { hourlyRateTzs, ...rest } = prev; return rest; }); }} placeholder={sessionCurrency === 'USD' ? 'e.g. 30' : 'e.g. 15000'} />
             </Field>
           </div>
+          <FormHeading>Gyms and availability</FormHeading>
           <Field label="Gyms" hint="Optional. Leave empty for an independent trainer." error={formErrors.gyms}>
             <SearchableSelect
               options={gymOptions}
@@ -559,6 +572,7 @@ export default function TrainersPage() {
               </Button>
             </div>
           </Field>
+          <FormHeading>Status and listing</FormHeading>
           <Field label="Status" error={formErrors.status}>
             <Select value={draft.status || 'active'} onChange={e => { setDraft({ ...draft, status: e.target.value as 'active' | 'inactive' | 'suspended' }); setFormErrors(prev => { const { status, ...rest } = prev; return rest; }); }}>
               <option value="active">Active</option>
