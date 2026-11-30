@@ -2245,6 +2245,8 @@ export const messages = {
     "payouts.toPay": "To pay",
     "payouts.status": "Status",
     "payouts.noneInTab": "No {status} statements.",
+    "payouts.search": "Search by name",
+    "payouts.noMatch": "No statements match your search.",
     "payouts.onHold": "On hold",
     "payouts.voidRequestedBadge": "Void requested",
     "payouts.countOne": "{n} statement",
@@ -8628,6 +8630,9 @@ export const messages = {
     "payouts.toPay": "Kulipa",
     "payouts.status": "Hali",
     "payouts.noneInTab": "Hakuna taarifa za hali: {status}.",
+    // NOT TRANSLATED (Phase 2B S5): English until a native speaker reviews.
+    "payouts.search": "Search by name",
+    "payouts.noMatch": "No statements match your search.",
     "payouts.onHold": "Imesitishwa",
     "payouts.voidRequestedBadge": "Kubatilisha kumeombwa",
     "payouts.countOne": "Taarifa {n}",
