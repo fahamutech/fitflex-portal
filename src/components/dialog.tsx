@@ -146,6 +146,68 @@ export function Dialog({
   );
 }
 
+/* ── SidePanel ───────────────────────────────────────────── */
+/**
+ * A record's detail beside the list it came from (Phase 2B S4): slides in from the right on desktop,
+ * fills the screen on phones. Same modal behaviour as Dialog: Esc and the backdrop close it, Tab stays
+ * inside, focus goes to the title on open and back to what opened it on close.
+ * Meant for reading. Decisions stay in the list's own buttons and confirm dialogs.
+ */
+export function SidePanel({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  testId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  testId?: string;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const { t } = useApp();
+
+  useModalBehavior(open, panelRef, onClose);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-testid={testId}
+        className="relative z-10 flex h-full w-full max-w-md flex-col bg-[var(--color-bg-primary)] shadow-[var(--shadow-xl)] outline-none sm:rounded-l-[var(--radius-2xl)]"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--color-border-secondary)] px-6 py-5">
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} tabIndex={-1} data-autofocus className="text-xl font-semibold leading-7 text-[var(--color-fg-primary)] outline-none [overflow-wrap:anywhere]">{title}</h2>
+            {description && <p className="mt-1 text-sm text-[var(--color-fg-tertiary)] [overflow-wrap:anywhere]">{description}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('pro.close')}
+            className="-m-1.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-fg-tertiary)] transition-colors hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-fg-primary)]"
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /* ── DialogFooter ────────────────────────────────────────── */
 export function DialogFooter({ children, className }: { children: ReactNode; className?: string }) {
   return (
