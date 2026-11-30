@@ -5,7 +5,7 @@ import { useApp } from '../../providers';
 import { api, GymSettlement, GymSettlementStatus, SettlementClawbacks, SettlementMode, SettlementRun } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
 import { STATEMENT_STATUS, STATEMENT_TABS, clawbackSkipReason, lastMonth, period, settlementError, shortDay, signed, skipReason } from '@/lib/settlements';
-import { Alert, Badge, Button, Card, CardContent, ErrorState, Field, PageHeader, Segmented, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, ListSearch, PageHeader, Pager, Segmented, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { SettlementStatementView } from '@/components/settlement-statement';
 
@@ -65,12 +65,17 @@ export default function SettlementsPage() {
   }, [token, mode]);
   useEffect(() => { load(); }, [load]);
 
+  const inTab = (rows ?? []).filter(r => r.status === tab);
+  const list = usePagedSearch(inTab, r => [r.gymName], 25, `${mode}:${tab}`);
+
   if (!token || user?.userType !== 'admin') return null;
 
   if (openId) return <SettlementStatementView statementId={openId} onBack={() => { open(null); load(); }} />;
 
   const count = (s: GymSettlementStatus) => (rows ?? []).filter(r => r.status === s).length;
-  const shown = (rows ?? []).filter(r => r.status === tab);
+  // Phase 2B S5: the tab's rows, narrowed by the gym-name search, a page at a time. The footer count and
+  // total cover every matching statement, not only the page on screen.
+  const shown = list.matching;
   const total = shown.reduce((sum, r) => sum + r.finalNetTzs, 0);
 
   return (
@@ -115,23 +120,25 @@ export default function SettlementsPage() {
 
       {view === 'statements' ? (
         <>
-          <div role="tablist" className="flex w-fit flex-wrap gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1">
+          <div role="tablist" aria-label="Statement status" className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
             {STATEMENT_TABS.map(s => (
               <button key={s} role="tab" aria-selected={tab === s} onClick={() => setTab(s)} data-testid={`settlement-tab-${s}`}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${tab === s ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+                className={`flex min-h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
                 {STATEMENT_STATUS[s].label}
                 <span className="rounded-full bg-[var(--color-bg-tertiary)] px-1.5 text-xs tabular-nums">{count(s)}</span>
               </button>
             ))}
           </div>
 
+          {inTab.length > 0 && <ListSearch label="Search by gym name" value={list.query} onChange={list.setQuery} testId="settlement-search" />}
+
           <Card>
             <CardContent className="p-0">
-              {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : shown.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--color-fg-quaternary)]">
-                  <HandCoins className="h-6 w-6" />
-                  {rows.length === 0 ? 'No statements yet. They appear after a month has been run.' : `No ${STATEMENT_STATUS[tab].label.toLowerCase()} statements.`}
-                </div>
+              {rows == null ? <div className="p-4" aria-busy="true" data-testid="settlement-loading"><SkeletonTable rows={5} columns={7} /></div> : inTab.length === 0 ? (
+                <div className="p-4"><EmptyState icon={<HandCoins />} title={rows.length === 0 ? 'No statements yet' : `No ${STATEMENT_STATUS[tab].label.toLowerCase()} statements.`}
+                  body={rows.length === 0 ? 'They appear after a month has been run.' : undefined} /></div>
+              ) : shown.length === 0 ? (
+                <div className="p-4" data-testid="settlement-no-match"><EmptyState title="No statements match your search." /></div>
               ) : (
                 <Table aria-label="Statements" wrapperClassName="rounded-none border-0" className="min-w-[760px]" data-testid="settlement-table">
                   <THead>
@@ -146,7 +153,7 @@ export default function SettlementsPage() {
                     </Tr>
                   </THead>
                   <TBody>
-                    {shown.map(r => (
+                    {list.shown.map(r => (
                       <Tr key={r.id} className="cursor-pointer hover:bg-[var(--color-bg-secondary)]" onClick={() => open(r.id)} data-testid={`settlement-row-${r.id}`}>
                         <Td>
                           <Button variant="link" className="h-auto px-0 text-left font-medium text-[var(--color-fg-primary)]" onClick={e => { e.stopPropagation(); open(r.id); }}>
@@ -177,12 +184,13 @@ export default function SettlementsPage() {
               )}
             </CardContent>
           </Card>
+          <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="settlement-pager" />
         </>
       ) : (
         <Card>
           <CardContent className="p-0">
-            {runs == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : runs.length === 0 ? (
-              <div className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]">No {mode} runs yet.</div>
+            {runs == null ? <div className="p-4" aria-busy="true"><SkeletonTable rows={4} columns={6} /></div> : runs.length === 0 ? (
+              <div className="p-4"><EmptyState title={`No ${mode} runs yet.`} /></div>
             ) : (
               <Table aria-label="Runs" wrapperClassName="rounded-none border-0" className="min-w-[720px]" data-testid="settlement-runs-table">
                 <THead>
