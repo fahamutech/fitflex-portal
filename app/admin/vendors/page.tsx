@@ -6,7 +6,7 @@ import { BadgeCheck, CheckCircle2, MapPin, Percent, RefreshCw, UserRoundCheck, U
 import { useApp } from '../../providers';
 import { api, ApiError, GeoArea, VendorAreasPatch, VendorSummary } from '@/lib/api';
 import { CASE_STATUS } from '@/lib/kyc';
-import { Alert, Badge, Button, Card, Field, PageHeader, Segmented, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, Field, PageHeader, Segmented, Spinner, ErrorState, SkeletonTable } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { ColumnDef, DataTable } from '@/components/data-table';
 import { VendorAreaPicker } from '@/components/vendor-area-picker';
@@ -112,14 +112,18 @@ export default function VendorsPage() {
   const byId = useMemo(() => indexAreas(areas), [areas]);
   const idx = useMemo<AreaIndex>(() => ({ byId, allById: indexAreas(allAreas) }), [byId, allAreas]);
 
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   async function load() {
     if (!token) return;
     setLoading(true);
     try {
       setVendors(await api.adminVendors(token));
       setError(null);
+      setLoadFailed(false);
     } catch {
-      setError(t('vendors.error'));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -272,7 +276,12 @@ export default function VendorsPage() {
       <Button variant="secondary" size="sm" onClick={loadAreas} data-testid="vendor-areas-retry">{t('vendors.areas.retry')}</Button>
     </div></Alert>}
     {success && <Alert tone="success">{success}</Alert>}
-    {loading && vendors.length === 0 ? <div className="flex justify-center py-16"><Spinner /></div> : <Card><div className="p-5">
+    {loadFailed && (
+      <div data-testid="vendors-load-error">
+        <ErrorState title={t('vendors.error')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+      </div>
+    )}
+    {loadFailed && vendors.length === 0 ? null : loading && vendors.length === 0 ? <div aria-busy="true" data-testid="vendors-loading"><SkeletonTable rows={6} columns={6} /></div> : <Card><div className="p-5">
       <DataTable
         columns={columns}
         data={shown}

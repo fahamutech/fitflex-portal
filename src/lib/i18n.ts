@@ -2351,6 +2351,12 @@ export const messages = {
     "adminLoad.orgBillingBody": "What was shown may be out of date, so it is hidden. Check the internet connection, then try again.",
     "adminLoad.billingTitle": "Billing could not be loaded",
     "adminLoad.billingBody": "Check the internet connection, then try again.",
+    "adminLoad.listBody": "Nothing is shown rather than an empty list. Check the internet connection, then try again.",
+    "adminLoad.membersTitle": "The member list could not be loaded",
+    "adminLoad.ownersTitle": "The gym owner list could not be loaded",
+    "adminLoad.trainersTitle": "The trainer list could not be loaded",
+    "products.search": "Search by product name",
+    "products.searchNoMatch": "No listings match your search.",
     "payments.filter.all": "All",
     "payments.filtersLabel": "Filter payments",
     "payments.type.all": "All types",
@@ -6259,6 +6265,7 @@ export const messages = {
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.en,
+    ...ownerMembersMessages.en,
     ...orgMessages.en,
     // ── Gym QR dialog (printable QR of the /g web link; flag NEXT_PUBLIC_WEB_GYM_PROFILE). Print, Close and Try again reuse existing keys. ──
     'gymQr.action': 'Gym QR',
@@ -8739,6 +8746,13 @@ export const messages = {
     "adminLoad.orgBillingBody": "Kilichoonyeshwa kinaweza kuwa cha zamani, kwa hiyo kimefichwa. Angalia mtandao, kisha ujaribu tena.",
     "adminLoad.billingTitle": "Bili haikuweza kupakiwa",
     "adminLoad.billingBody": "Angalia mtandao, kisha ujaribu tena.",
+    // NOT TRANSLATED (Phase 2B S6): English until a native speaker reviews.
+    "adminLoad.listBody": "Nothing is shown rather than an empty list. Check the internet connection, then try again.",
+    "adminLoad.membersTitle": "The member list could not be loaded",
+    "adminLoad.ownersTitle": "The gym owner list could not be loaded",
+    "adminLoad.trainersTitle": "The trainer list could not be loaded",
+    "products.search": "Search by product name",
+    "products.searchNoMatch": "No listings match your search.",
     "payments.filter.all": "Yote",
     "payments.filtersLabel": "Chuja malipo",
     "payments.type.all": "Aina zote",
@@ -12649,6 +12663,7 @@ export const messages = {
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.sw,
+    ...ownerMembersMessages.sw,
     ...orgMessages.sw,
     // ── Ukurasa wa gym wa umma (/g); Kiswahili kinasubiri mapitio ya mzungumzaji asilia ──
     // Browser gym check-in: Swahili is a DRAFT for native review
@@ -12786,6 +12801,7 @@ import { kpiTargetMessages } from './i18n-kpi-targets';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
+import { ownerMembersMessages } from './i18n-owner-members';
 import { orgMessages } from './i18n-org';
 
 export type MessageKey = keyof typeof messages['en'];

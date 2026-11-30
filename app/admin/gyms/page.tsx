@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import { Plus, Pencil, Trash2, RefreshCw, ChevronLeft, ChevronRight as ChevronRightIcon, Eye, X } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, Gym, GymOwnerRef, GymPayoutOwnerView, TrainerRef } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, ErrorState, SkeletonTable, FormHeading } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { ConfirmDialog } from '@/components/dialog';
@@ -81,6 +81,9 @@ export default function GymsPage() {
   const [payoutRequiredIds, setPayoutRequiredIds] = useState<string[]>([]);
   const linkedPayoutGymHandled = useRef(false);
 
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = async () => {
     if (!token) return;
     setLoading(true);
@@ -90,8 +93,9 @@ export default function GymsPage() {
       setOwners(o);
       setTrainers(t);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -471,7 +475,7 @@ export default function GymsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Gyms"
-        description={`${gyms.length} gyms registered on the platform.`}
+        description={(loading || loadFailed) && !gyms.length ? undefined : `${gyms.length} gyms registered on the platform.`}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
@@ -491,8 +495,14 @@ export default function GymsPage() {
         onOpen={(id) => { const gym = gyms.find(g => g.id === id); if (gym) setPayoutGym(gym); }}
       />
 
-      {loading && !gyms.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {loadFailed && (
+        <div data-testid="gyms-load-error">
+          <ErrorState title={t('adminLoad.gymsTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {loadFailed && !gyms.length ? null : loading && !gyms.length ? (
+        <div aria-busy="true" data-testid="gyms-loading"><SkeletonTable rows={6} columns={9} /></div>
       ) : (
         <Card>
           <div className="p-5">
@@ -559,6 +569,7 @@ export default function GymsPage() {
                 </div>
               </div>
 
+              <FormHeading first>Basics</FormHeading>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Name" error={formErrors.name}>
                   <Input value={draft.name || ''} onChange={e => { setDraft({ ...draft, name: e.target.value }); setFormErrors(prev => { const { name, ...rest } = prev; return rest; }); }} />
@@ -574,6 +585,7 @@ export default function GymsPage() {
                   <option value="suspended">Suspended</option>
                 </Select>
               </Field>
+              <FormHeading>Listing</FormHeading>
               <label className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3 text-sm text-[var(--color-fg-primary)]">
                 <input
                   aria-label="Verified gym"
@@ -603,6 +615,7 @@ export default function GymsPage() {
                   />
                 </Field>
               </div>
+              <FormHeading>Prices and commission</FormHeading>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Field label="Rate per day (TSh)" error={formErrors.ratePerDay}>
                   <Input type="number" value={draft.ratePerDay || ''} placeholder="0" onChange={e => { const v = e.target.value === '' ? 0 : Number(e.target.value); setDraft({ ...draft, ratePerDay: v, perVisitRate: v }); setFormErrors(prev => { const { ratePerDay, ...rest } = prev; return rest; }); }} />
@@ -624,6 +637,7 @@ export default function GymsPage() {
                   onChange={(trainerPass) => { setDraft({ ...draft, trainerPass }); setFormErrors(prev => { const { trainerPass: _cleared, ...rest } = prev; return rest; }); }}
                 />
               </Field>
+              <FormHeading>People</FormHeading>
               <Field label="Owner" error={formErrors.owner}>
                 <SearchableSelect
                   options={ownerOptions}
@@ -647,6 +661,7 @@ export default function GymsPage() {
                   onCreateNew={() => setTrainerDialogOpen(true)}
                 />
               </Field>
+              <FormHeading>Map and photos</FormHeading>
               <Field label="Location on map" hint="Click the map or search to set the gym location." error={formErrors.lat}>
                 <LocationPicker
                   lat={draft.coordinates?.lat ?? null}

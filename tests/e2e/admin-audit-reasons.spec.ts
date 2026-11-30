@@ -241,7 +241,12 @@ test.describe('reasons', () => {
     await page.locator('select').filter({ hasText: 'Suspended' }).first().selectOption('suspended');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Suspend' }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(page.getByText('API 500').first()).toBeVisible();
+    // Phase 2B S6: a failed reload is a load error with a retry, not a raw "API 500"; the rows already
+    // shown stay on screen.
+    await expect(page.getByTestId('members-load-error')).toContainText('The member list could not be loaded');
+    await expect(page.getByTestId('members-load-error').getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByText('API 500')).toHaveCount(0);
+    await expect(page.locator('tr', { hasText: MEMBER.displayName ?? MEMBER.email })).toBeVisible();
     await expect(page.getByText('Action failed')).toHaveCount(0);
   });
 

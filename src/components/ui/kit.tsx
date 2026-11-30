@@ -247,3 +247,13 @@ export function Pager({ from, to, total, page, pages, onPage, testId, className 
     </div>
   );
 }
+
+/* ── FormHeading (Phase 2B S6): a heading between groups of fields in a long dialog form. The fields
+      themselves stay where they are; `first` drops the rule above the first group. ── */
+export function FormHeading({ children, first = false, className }: { children: ReactNode; first?: boolean; className?: string }) {
+  return (
+    <h3 className={cn('text-sm font-semibold text-[var(--color-fg-primary)]', !first && 'border-t border-[var(--color-border-secondary)] pt-4', className)}>
+      {children}
+    </h3>
+  );
+}

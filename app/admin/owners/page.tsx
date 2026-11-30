@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Plus, Pencil, Trash2, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, Gym, GymOwner, TrainerProfile } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, ErrorState, SkeletonTable } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
 import { SearchableSelect, SelectOption } from '@/components/searchable-select';
@@ -44,6 +44,9 @@ export default function OwnersPage() {
   // Gyms the last owner change left with 2+ owners and no payout owner (GYM_PAYOUT_OWNER on).
   const [payoutRequiredIds, setPayoutRequiredIds] = useState<string[]>([]);
 
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = async () => {
     if (!token) return;
     setLoading(true);
@@ -51,8 +54,9 @@ export default function OwnersPage() {
       const [o, g, t] = await Promise.all([api.gymOwners(token), api.adminGyms(token), api.adminTrainers(token)]);
       setOwners(o); setGyms(g); setTrainers(t);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -301,7 +305,7 @@ export default function OwnersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Gym Owners"
-        description={`${owners.length} gym owners registered.`}
+        description={(loading || loadFailed) && !owners.length ? undefined : `${owners.length} gym owners registered.`}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
@@ -317,8 +321,14 @@ export default function OwnersPage() {
       {error && <Alert tone="error">{error}</Alert>}
       <PayoutOwnerRequiredAlert gymIds={payoutRequiredIds} gymName={(id) => gymName(id)} />
 
-      {loading && !owners.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {loadFailed && (
+        <div data-testid="owners-load-error">
+          <ErrorState title={t('adminLoad.ownersTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {loadFailed && !owners.length ? null : loading && !owners.length ? (
+        <div aria-busy="true" data-testid="owners-loading"><SkeletonTable rows={6} columns={6} /></div>
       ) : (
         <Card>
           <div className="p-5">

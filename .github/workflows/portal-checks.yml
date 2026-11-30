@@ -237,14 +237,17 @@ jobs:
         working-directory: portal
         run: cp .env.example .env.local
 
-      # Skipped (not failed) while the backend branch in use does not have the commercial routes yet.
-      - name: Does this backend have the commercial centre?
-        id: has
+      # Never skipped: a backend without the commercial routes FAILS this job, so a green result
+      # always means the suite ran against a compatible backend.
+      - name: The backend must have the commercial centre
         run: |
-          if [ -f fitflex-functions/functions/partner-commercial.mjs ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "yes=false" >> "$GITHUB_OUTPUT"; echo "::warning::fitflex-functions@${{ steps.backend.outputs.ref }} has no commercial routes yet; the flag-on suite is skipped."; fi
+          echo "Backend under test: fitflex-functions@${{ steps.backend.outputs.ref }} ($(git -C fitflex-functions rev-parse --short HEAD))"
+          if [ ! -f fitflex-functions/functions/partner-commercial.mjs ]; then
+            echo "::error::fitflex-functions@${{ steps.backend.outputs.ref }} has no commercial routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
 
       - name: Run e2e (commercial centre, flag on)
-        if: steps.has.outputs.yes == 'true'
         working-directory: portal
         run: npx playwright test --config playwright.partner-commercial.config.ts --reporter=list
 
