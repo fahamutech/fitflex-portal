@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 
 export { ToastProvider, useToast } from './ui/toast';
 export type { ToastApi, ToastOptions, ToastTone } from './ui/toast';
-export { Toolbar, FilterChip, Tabs, TabPanel, KeyValueList, FeatureCard, QueueCard, FormSection, usePagedSearch, ListSearch, Pager } from './ui/kit';
+export { Toolbar, FilterChip, Tabs, TabPanel, KeyValueList, FeatureCard, QueueCard, FormSection, usePagedSearch, ListSearch, Pager, FormHeading } from './ui/kit';
 export type { TabItem } from './ui/kit';
 
 /* ─────────────────────────────────────────────
