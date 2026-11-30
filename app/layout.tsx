@@ -1,7 +1,19 @@
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
+// FitFlex Design System face, weights 400 to 800. The files are bundled (app/fonts) so the build needs
+// no network: fetching them from Google Fonts at build time failed about one build in five.
+const jakarta = localFont({
+  src: [
+    { path: './fonts/PlusJakartaSans-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-500.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-600.woff2', weight: '600', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-700.woff2', weight: '700', style: 'normal' },
+    { path: './fonts/PlusJakartaSans-800.woff2', weight: '800', style: 'normal' },
+  ],
+  display: 'swap',
+  variable: '--font-jakarta',
+});
 import { Providers } from './providers';
 import { Shell } from '../src/components/Shell';
 
@@ -25,12 +37,12 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: '#101828',
+  themeColor: '#102d24',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" className={jakarta.variable} suppressHydrationWarning>
       <head>
         {/* Set <html lang> before first paint for returning Swahili users; the
             provider keeps it in step afterwards. Static string, no user input. */}
