@@ -29,7 +29,7 @@ export interface CommercialRequest {
   id: string; kind: string; status: 'pending' | 'approved' | 'rejected' | 'withdrawn'; subjectType: SubjectType | null; subjectId: string | null;
   targetType: string | null; targetId: string | null; payload: Record<string, unknown>; reason: string; effectiveFrom: string | null; warnings: Warning[];
   requestedBy: string; requestedByName?: string | null; requestedAt: string; decidedBy: string | null; decidedByName?: string | null; decidedAt: string | null;
-  decisionNote: string | null; before: unknown; after: unknown;
+  decisionNote: string | null; before: unknown; after: unknown; subjectName?: string | null;
 }
 export interface Cohort {
   id: string; key: string; name: string; description: string | null; kind: string; partnerTypes: PartnerType[]; protected: boolean; priority: number;
@@ -43,7 +43,7 @@ export interface Arrangement {
   status: 'approved' | 'ended'; reason: string; requestedBy: string; approvedBy: string; approvedAt: string;
   window?: { startsAt: string | null; endsAt: string | null; waitingFor: string | null }; state?: DatedState;
   subjectType?: SubjectType | null; subjectId?: string | null; partnerName?: string | null; cohortKey?: string | null; cohortName?: string | null;
-  plan?: { key: string; name: string; version: number } | null;
+  plan?: { key: string; name: string; version: number } | null; supersedesId?: string | null; documentRef?: string | null;
 }
 export interface Override {
   id: string; key: string; value: boolean | number | null; reason: string; requestedBy: string; approvedBy: string | null; approvedAt: string | null;
@@ -106,6 +106,7 @@ export const commercialApi = {
   withdraw: (token: string, id: string) => post<{ request: CommercialRequest }>(`/requests/${seg(id)}/withdraw`, {}, token),
   cohorts: (token: string) => request<{ kinds: string[]; partnerTypes: PartnerType[]; cohorts: Cohort[] }>(`${B}/cohorts`, {}, token),
   createCohort: (token: string, body: Record<string, unknown>) => post<{ cohort: Cohort }>('/cohorts', body, token),
+  updateCohort: (token: string, id: string, body: Record<string, unknown>) => put<{ cohort: Cohort }>(`/cohorts/${seg(id)}`, body, token),
   cohort: (token: string, id: string) => request<{ cohort: Cohort; members: CohortMember[]; arrangements: Arrangement[] }>(`${B}/cohorts/${seg(id)}`, {}, token),
   arrangements: (token: string) => request<{ kinds: string[]; startBases: string[]; launchDate: string | null; items: Arrangement[] }>(`${B}/arrangements`, {}, token),
   overrides: (token: string, state?: string) => request<{ items: Override[] }>(`${B}/overrides${qs({ state })}`, {}, token),

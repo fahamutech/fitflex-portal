@@ -41,6 +41,8 @@ export function refusal(tc: Tc, err: unknown): string {
   }
   const b = err.body as { error?: string; field?: string; stillPending?: boolean } | null;
   if (b?.error === 'reason_required') return tc('com.reasonRequired');
+  // Refusals we have words for (a protected commitment, a missing document, a registry change that needs approval).
+  if (b?.error && tc(`com.refused.${b.error}`) !== `com.refused.${b.error}`) return tc(`com.refused.${b.error}`, { title: String((b as { arrangementTitle?: string }).arrangementTitle ?? ''), committed: String((b as { committed?: unknown }).committed ?? '') });
   if (b?.stillPending) return tc('com.appr.stillPending', { code: b.error ?? '' });
   if (b?.error) return tc('com.err.code', { code: b.field ? `${b.error} (${b.field})` : b.error });
   return tc('com.err.generic');
@@ -83,12 +85,14 @@ export function Loadable<T>({ load, deps, children, tc, testId }: { load: () => 
 }
 
 export function WarningList({ warnings, tc }: { warnings: Warning[]; tc: Tc }) {
-  if (!warnings?.length) return null;
+  // How many partners it reaches is shown with the request itself, not as a warning.
+  const shown = (warnings ?? []).filter(w => w.code !== 'affected_partners');
+  if (!shown.length) return null;
   return (
     <Alert tone="warning">
       <p className="font-semibold">{tc('com.appr.warnings')}</p>
       <ul className="mt-1 list-disc pl-5 font-normal">
-        {warnings.map((w, i) => <li key={`${w.code}-${i}`} data-testid={`com-warning-${w.code}`}>{tc(`com.warn.${w.code}`)}</li>)}
+        {shown.map((w, i) => <li key={`${w.code}-${i}`} data-testid={`com-warning-${w.code}`}>{tc(`com.warn.${w.code}`)}</li>)}
       </ul>
     </Alert>
   );
@@ -99,10 +103,10 @@ export function WarningList({ warnings, tc }: { warnings: Warning[]; tc: Tc }) {
  * It only ever creates a request. Nothing changes until someone else approves it.
  */
 export function RequestDialog({
-  title, kind, payload, children, onClose, onSent, valid = true, effectiveField = false, note, testId,
+  title, kind, payload, children, onClose, onSent, valid = true, effectiveField = false, effectiveRequired = false, note, testId,
 }: {
   title: string; kind: string; payload: () => Record<string, unknown>; children?: ReactNode; onClose: () => void; onSent: () => void;
-  valid?: boolean; effectiveField?: boolean; note?: ReactNode; testId?: string;
+  valid?: boolean; effectiveField?: boolean; effectiveRequired?: boolean; note?: ReactNode; testId?: string;
 }) {
   const { token, tc } = useCom();
   const [reason, setReason] = useState('');
@@ -130,7 +134,7 @@ export function RequestDialog({
         {note && <p className="text-sm text-[var(--color-fg-tertiary)]">{note}</p>}
         {children}
         {effectiveField && (
-          <Field label={tc('com.plans.submit.effective')} hint={tc('com.plans.submit.effectiveHint')}>
+          <Field label={tc('com.plans.submit.effective')} hint={tc(effectiveRequired ? 'com.effectiveRequiredHint' : 'com.plans.submit.effectiveHint')} required={effectiveRequired}>
             <Input type="date" value={effective} onChange={e => setEffective(e.target.value)} data-testid="com-request-effective" />
           </Field>
         )}
@@ -139,7 +143,7 @@ export function RequestDialog({
         </Field>
         <DialogFooter>
           <Button type="button" variant="secondary" onClick={onClose}>{tc('com.cancel')}</Button>
-          <Button type="submit" loading={busy} disabled={!valid} data-testid="com-request-send">{tc('com.send')}</Button>
+          <Button type="submit" loading={busy} disabled={!valid || (effectiveRequired && !effective)} data-testid="com-request-send">{tc('com.send')}</Button>
         </DialogFooter>
       </form>
     </Dialog>

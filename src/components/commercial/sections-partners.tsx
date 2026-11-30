@@ -12,6 +12,7 @@ import { Dialog, DialogFooter } from '@/components/dialog';
 import {
   day, dayTime, fromDateField, Loadable, PartnerPicker, refusal, RequestDialog, row, StateBadge, tableHead, td, th, tzs, useCom, versionChoices, WarningList, windowText,
 } from './common';
+import { ArrangementAmendDialog, ArrangementEndDialog, CohortEditDialog, FeatureGrantPicker, GrantTerms, RequestSummary } from './extras';
 
 export type Subject = { subjectType: SubjectType; subjectId: string; name: string; partnerType: PartnerType };
 const PARTNER_TYPES: PartnerType[] = ['gym', 'trainer', 'vendor'];
@@ -37,7 +38,7 @@ export function SimulatorSection({ subject, onPick }: { subject: Subject | null;
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
     | { kind: 'grant' } | { kind: 'override' } | { kind: 'arrangement' } | { kind: 'cohort' }
-    | { kind: 'extend'; id: string } | { kind: 'cancel'; id: string } | { kind: 'revoke'; id: string } | { kind: 'endArr'; id: string } | { kind: 'removeMember'; id: string }
+    | { kind: 'extend'; id: string } | { kind: 'cancel'; id: string } | { kind: 'revoke'; id: string } | { kind: 'endArr'; a: Arrangement } | { kind: 'amend'; a: Arrangement } | { kind: 'removeMember'; id: string; protected: boolean }
     | { kind: 'owner'; gymId: string } | null>(null);
   if (!token) return null;
   if (!subject) {
@@ -151,7 +152,7 @@ export function SimulatorSection({ subject, onPick }: { subject: Subject | null;
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 text-sm"><span className="font-medium">{m.name}</span> {m.protected && <Badge tone="brand">{tc('com.cohort.protected')}</Badge>} <StateBadge state={m.state} tc={tc} />
                     <div className="text-xs text-[var(--color-fg-tertiary)]">{windowText(m.startsAt, m.endsAt, locale, tc)}</div></div>
-                  {m.state !== 'ended' && actions(<Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'removeMember', id: m.id })} data-testid={`com-member-remove-${m.id}`}>{tc('com.sim.removeMember')}</Button>)}
+                  {m.state !== 'ended' && actions(<Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'removeMember', id: m.id, protected: m.protected === true })} data-testid={`com-member-remove-${m.id}`}>{tc('com.sim.removeMember')}</Button>)}
                 </li>
               ))}
             </SimList>
@@ -160,7 +161,10 @@ export function SimulatorSection({ subject, onPick }: { subject: Subject | null;
               {sim.arrangements.map(a => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <ArrangementLine a={a} />
-                  {a.status === 'approved' && a.scope === 'account' && actions(<Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'endArr', id: a.id })} data-testid={`com-arr-end-${a.id}`}>{tc('com.sim.endArr')}</Button>)}
+                  {a.status === 'approved' && a.scope === 'account' && actions(<>
+                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'amend', a })} data-testid={`com-arr-amend-${a.id}`}>{tc('com.arr.amend')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'endArr', a })} data-testid={`com-arr-end-${a.id}`}>{tc('com.sim.endArr')}</Button>
+                  </>)}
                 </li>
               ))}
             </SimList>
@@ -206,13 +210,14 @@ export function SimulatorSection({ subject, onPick }: { subject: Subject | null;
 
             {dialog?.kind === 'grant' && <GrantDialog subject={subject} plans={plans} onClose={close} onSent={sent} />}
             {dialog?.kind === 'override' && <OverrideDialog subject={subject} features={myFeatures} onClose={close} onSent={sent} />}
-            {dialog?.kind === 'arrangement' && <ArrangementDialog subject={subject} plans={plans} cohorts={cohorts} onClose={close} onSent={sent} />}
+            {dialog?.kind === 'arrangement' && <ArrangementDialog subject={subject} plans={plans} cohorts={cohorts} features={features} onClose={close} onSent={sent} />}
             {dialog?.kind === 'cohort' && <AddMemberDialog subject={subject} cohorts={cohorts.filter(c => c.status === 'active' && c.partnerTypes.includes(subject.partnerType))} onClose={close} onSent={sent} />}
             {dialog?.kind === 'extend' && <DateRequest title={tc('com.extend.title')} kind="subscription_extend" label={tc('com.extend.ends')} required payload={d => ({ subscriptionId: dialog.id, endsAt: d })} onClose={close} onSent={sent} />}
             {dialog?.kind === 'cancel' && <DateRequest title={tc('com.cancel.title')} kind="subscription_cancel" label={tc('com.cancel.ends')} payload={d => ({ subscriptionId: dialog.id, endsAt: d })} onClose={close} onSent={sent} />}
-            {dialog?.kind === 'endArr' && <DateRequest title={tc('com.arr.end.title')} kind="arrangement_end" label={tc('com.cancel.ends')} payload={d => ({ arrangementId: dialog.id, endsAt: d })} onClose={close} onSent={sent} />}
+            {dialog?.kind === 'endArr' && <ArrangementEndDialog arrangement={dialog.a} onClose={close} onSent={sent} />}
+            {dialog?.kind === 'amend' && <ArrangementAmendDialog arrangement={dialog.a} features={myFeatures} onClose={close} onSent={sent} />}
             {dialog?.kind === 'revoke' && <RequestDialog title={tc('com.kind.override_revoke')} kind="override_revoke" payload={() => ({ overrideId: dialog.id })} onClose={close} onSent={sent} />}
-            {dialog?.kind === 'removeMember' && <RequestDialog title={tc('com.kind.cohort_member_remove')} kind="cohort_member_remove" payload={() => ({ memberId: dialog.id })} onClose={close} onSent={sent} />}
+            {dialog?.kind === 'removeMember' && <MemberRemoveDialog memberId={dialog.id} isProtected={dialog.protected} onClose={close} onSent={sent} />}
             {dialog?.kind === 'owner' && <BillingOwnerDialog gymId={dialog.gymId} onClose={close} onSent={sent} />}
           </div>
         );
@@ -349,17 +354,27 @@ function AddMemberDialog({ subject, cohorts, cohort, onClose, onSent }: { subjec
   );
 }
 
-const parseList = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
+/** Leaving a cohort. A protected cohort needs the document that allows it. */
+function MemberRemoveDialog({ memberId, isProtected, onClose, onSent }: { memberId: string; isProtected: boolean; onClose: () => void; onSent: () => void }) {
+  const { tc } = useCom();
+  const [doc, setDoc] = useState('');
+  return (
+    <RequestDialog title={tc('com.member.remove.title')} kind="cohort_member_remove" valid={!isProtected || Boolean(doc.trim())}
+      payload={() => ({ memberId, documentRef: doc.trim() || undefined })} onClose={onClose} onSent={onSent}>
+      {isProtected && <Alert tone="warning">{tc('com.arr.protectedNote')}</Alert>}
+      <Field label={tc('com.arr.field.document')} hint={tc('com.arr.field.documentHint')} required={isProtected}><Input value={doc} maxLength={120} onChange={e => setDoc(e.target.value)} data-testid="com-request-document" /></Field>
+    </RequestDialog>
+  );
+}
 
-function ArrangementDialog({ subject, plans, cohorts, cohort, onClose, onSent }: { subject: Subject | null; plans: Plan[]; cohorts: Cohort[]; cohort?: Cohort; onClose: () => void; onSent: () => void }) {
+function ArrangementDialog({ subject, plans, cohorts, features: registry, cohort, onClose, onSent }: { subject: Subject | null; plans: Plan[]; cohorts: Cohort[]; features: Feature[]; cohort?: Cohort; onClose: () => void; onSent: () => void }) {
   const { tc } = useCom();
   const [scope, setScope] = useState<'account' | 'cohort'>(cohort || !subject ? 'cohort' : 'account');
   const [cohortId, setCohortId] = useState(cohort?.id ?? cohorts[0]?.id ?? '');
   const [kind, setKind] = useState('fee_exemption');
   const [title, setTitle] = useState('');
   const [version, setVersion] = useState('');
-  const [features, setFeatures] = useState('');
-  const [limits, setLimits] = useState('');
+  const [grant, setGrant] = useState<GrantTerms>({ features: {}, limits: {} });
   const [charges, setCharges] = useState<string[]>(['plan']);
   const [percent, setPercent] = useState('');
   const [basis, setBasis] = useState('fixed');
@@ -375,16 +390,11 @@ function ArrangementDialog({ subject, plans, cohorts, cohort, onClose, onSent }:
   const choices = versionChoices(plans, partnerType, { retired: kind === 'grandfather' }).filter(c => scope === 'account' || !chosenCohort || chosenCohort.partnerTypes.includes(c.partnerType));
   const terms = (): Record<string, unknown> => {
     if (planKind) return { planVersionId: version };
-    if (kind === 'feature_grant') {
-      return {
-        features: Object.fromEntries(parseList(features).map(k => [k, true])),
-        limits: Object.fromEntries(parseList(limits).map(p => p.split('=').map(x => x.trim())).filter(p => p.length === 2 && Number.isInteger(Number(p[1]))).map(([k, v]) => [k, Number(v)])),
-      };
-    }
+    if (kind === 'feature_grant') return grant;
     return kind === 'discount' ? { percent: Number(percent), charges } : { charges };
   };
   const valid = Boolean(title.trim()) && (scope === 'account' ? Boolean(subject) : Boolean(chosenCohort)) && (!planKind || Boolean(version)) && (basis !== 'fixed' || Boolean(startsAt))
-    && (kind !== 'discount' || (Number.isInteger(Number(percent)) && Number(percent) >= 1 && Number(percent) <= 100)) && (kind !== 'feature_grant' || Boolean(features.trim() || limits.trim()));
+    && (kind !== 'discount' || (Number.isInteger(Number(percent)) && Number(percent) >= 1 && Number(percent) <= 100)) && (kind !== 'feature_grant' || Object.keys(grant.features).length + Object.keys(grant.limits).length > 0);
   return (
     <RequestDialog title={tc('com.arr.title')} kind="arrangement_create" valid={valid} note={kind === 'fee_exemption' || kind === 'discount' ? tc('com.arr.noCharge') : undefined}
       payload={() => ({
@@ -422,10 +432,7 @@ function ArrangementDialog({ subject, plans, cohorts, cohort, onClose, onSent }:
         </Field>
       )}
       {kind === 'feature_grant' && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={tc('com.arr.field.features')}><Input value={features} onChange={e => setFeatures(e.target.value)} data-testid="com-arr-features" /></Field>
-          <Field label={tc('com.arr.field.limits')}><Input value={limits} onChange={e => setLimits(e.target.value)} data-testid="com-arr-limits" /></Field>
-        </div>
+        <FeatureGrantPicker features={registry} partnerTypes={scope === 'account' ? (subject ? [subject.partnerType] : null) : chosenCohort?.partnerTypes ?? null} value={grant} onChange={setGrant} />
       )}
       {(kind === 'fee_exemption' || kind === 'discount') && (
         <fieldset>
@@ -505,10 +512,10 @@ export function CohortsSection() {
   const { token, tc, locale, canPrepare } = useCom();
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'member'; cohort: Cohort } | { kind: 'arrangement'; cohort: Cohort } | { kind: 'remove'; id: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'edit'; cohort: Cohort } | { kind: 'member'; cohort: Cohort } | { kind: 'arrangement'; cohort: Cohort } | { kind: 'remove'; id: string; protected: boolean } | null>(null);
   if (!token) return null;
   return (
-    <Loadable tc={tc} testId="com-cohorts" deps={[token]} load={async () => ({ ...(await commercialApi.cohorts(token)), plans: (await commercialApi.plans(token)).plans })}>
+    <Loadable tc={tc} testId="com-cohorts" deps={[token]} load={async () => ({ ...(await commercialApi.cohorts(token)), plans: (await commercialApi.plans(token)).plans, features: (await commercialApi.features(token)).features })}>
       {(data, reload) => {
         const done = (text: string) => { setDialog(null); setNotice(text); reload(); };
         return (
@@ -536,6 +543,7 @@ export function CohortsSection() {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="secondary" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)} data-testid={`com-cohort-open-${c.key}`}>{tc('com.cohort.detail')}</Button>
+                      {canPrepare && <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'edit', cohort: c })} data-testid={`com-cohort-edit-${c.key}`} aria-label={`${tc('com.cohort.edit')}: ${c.name}`}>{tc('com.cohort.edit')}</Button>}
                       {canPrepare && c.status === 'active' && <>
                         <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'member', cohort: c })} data-testid={`com-cohort-add-${c.key}`}>{tc('com.cohort.addMember')}</Button>
                         <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'arrangement', cohort: c })} data-testid={`com-cohort-arr-${c.key}`}>{tc('com.arr.new')}</Button>
@@ -556,7 +564,7 @@ export function CohortsSection() {
                                       <td className={td}>{m.name ?? m.subjectId}</td>
                                       <td className={`${td} text-xs`}>{windowText(m.startsAt, m.endsAt, locale, tc)}</td>
                                       <td className={td}><StateBadge state={m.state} tc={tc} /></td>
-                                      <td className={`${td} text-right`}>{canPrepare && m.state !== 'ended' && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'remove', id: m.id })}>{tc('com.sim.removeMember')}</Button>}</td>
+                                      <td className={`${td} text-right`}>{canPrepare && m.state !== 'ended' && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'remove', id: m.id, protected: c.protected })}>{tc('com.sim.removeMember')}</Button>}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -573,8 +581,9 @@ export function CohortsSection() {
             ))}
             {dialog?.kind === 'new' && <CohortDialog kinds={data.kinds} onClose={() => setDialog(null)} onSaved={() => done(tc('com.saved'))} />}
             {dialog?.kind === 'member' && <AddMemberDialog subject={null} cohorts={[]} cohort={dialog.cohort} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />}
-            {dialog?.kind === 'arrangement' && <ArrangementDialog subject={null} plans={data.plans} cohorts={data.cohorts} cohort={dialog.cohort} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />}
-            {dialog?.kind === 'remove' && <RequestDialog title={tc('com.kind.cohort_member_remove')} kind="cohort_member_remove" payload={() => ({ memberId: dialog.id })} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />}
+            {dialog?.kind === 'arrangement' && <ArrangementDialog subject={null} plans={data.plans} cohorts={data.cohorts} features={data.features} cohort={dialog.cohort} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />}
+            {dialog?.kind === 'edit' && <CohortEditDialog cohort={dialog.cohort} onClose={() => setDialog(null)} onSaved={() => done(tc('com.saved'))} />}
+            {dialog?.kind === 'remove' && <MemberRemoveDialog memberId={dialog.id} isProtected={dialog.protected} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />}
           </div>
         );
       }}
@@ -632,11 +641,11 @@ function CohortDialog({ kinds, onClose, onSaved }: { kinds: string[]; onClose: (
 export function ArrangementsSection() {
   const { token, tc, canPrepare } = useCom();
   const [notice, setNotice] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'end'; id: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'end'; a: Arrangement } | { kind: 'amend'; a: Arrangement } | null>(null);
   if (!token) return null;
   return (
     <Loadable tc={tc} testId="com-arrangements" deps={[token]}
-      load={async () => { const [a, c, p] = await Promise.all([commercialApi.arrangements(token), commercialApi.cohorts(token), commercialApi.plans(token)]); return { ...a, cohorts: c.cohorts, plans: p.plans }; }}>
+      load={async () => { const [a, c, p, f] = await Promise.all([commercialApi.arrangements(token), commercialApi.cohorts(token), commercialApi.plans(token), commercialApi.features(token)]); return { ...a, cohorts: c.cohorts, plans: p.plans, features: f.features }; }}>
       {(data, reload) => {
         const sent = () => { setDialog(null); setNotice(tc('com.sent')); reload(); };
         return (
@@ -655,15 +664,21 @@ export function ArrangementsSection() {
                         <td className={td}><ArrangementLine a={{ ...a, state: undefined }} /></td>
                         <td className={td}>{a.scope === 'cohort' ? `${tc('com.arr.scope.cohort')}: ${a.cohortName ?? a.cohortKey}` : a.partnerName ?? a.subjectId}</td>
                         <td className={td}>{a.state && <StateBadge state={a.state} tc={tc} />}</td>
-                        <td className={`${td} text-right`}>{canPrepare && a.status === 'approved' && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'end', id: a.id })} data-testid={`com-arr-end-${a.id}`}>{tc('com.sim.endArr')}</Button>}</td>
+                        <td className={`${td} text-right`}>{canPrepare && a.status === 'approved' && (
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'amend', a })} data-testid={`com-arr-amend-${a.id}`}>{tc('com.arr.amend')}</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'end', a })} data-testid={`com-arr-end-${a.id}`}>{tc('com.sim.endArr')}</Button>
+                          </div>
+                        )}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </CardContent></Card>
             )}
-            {dialog?.kind === 'new' && <ArrangementDialog subject={null} plans={data.plans} cohorts={data.cohorts} onClose={() => setDialog(null)} onSent={sent} />}
-            {dialog?.kind === 'end' && <DateRequest title={tc('com.arr.end.title')} kind="arrangement_end" label={tc('com.cancel.ends')} payload={d => ({ arrangementId: dialog.id, endsAt: d })} onClose={() => setDialog(null)} onSent={sent} />}
+            {dialog?.kind === 'new' && <ArrangementDialog subject={null} plans={data.plans} cohorts={data.cohorts} features={data.features} onClose={() => setDialog(null)} onSent={sent} />}
+            {dialog?.kind === 'end' && <ArrangementEndDialog arrangement={dialog.a} onClose={() => setDialog(null)} onSent={sent} />}
+            {dialog?.kind === 'amend' && <ArrangementAmendDialog arrangement={dialog.a} features={data.features} onClose={() => setDialog(null)} onSent={sent} />}
           </div>
         );
       }}
@@ -770,6 +785,7 @@ export function ApprovalsSection({ onChanged }: { onChanged: () => void }) {
                           )}
                         </div>
                         <p className="text-sm"><span className="font-medium">{tc('com.reason')}:</span> {r.reason}</p>
+                        <RequestSummary request={r} />
                         {r.status === 'pending' && own && <p className="text-sm text-[var(--color-fg-tertiary)]" data-testid={`com-request-own-${r.id}`}>{tc('com.appr.own')}</p>}
                         {r.status === 'pending' && <WarningList warnings={r.warnings} tc={tc} />}
                         <details className="text-sm">

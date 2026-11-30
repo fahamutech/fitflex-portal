@@ -6,6 +6,7 @@ import { commercialApi, Entitlements, Feature, Overview, PartnerType, Plan, Plan
 import { Alert, Badge, Button, Card, CardContent, Checkbox, EmptyState, Field, Input, Select, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { day, Loadable, refusal, RequestDialog, row, StateBadge, tableHead, td, th, tzs, useCom } from './common';
+import { FeatureChangeDialog } from './extras';
 
 const PARTNER_TYPES: PartnerType[] = ['gym', 'trainer', 'vendor'];
 
@@ -88,7 +89,7 @@ export function PlansSection() {
   const [dialog, setDialog] = useState<
     | { kind: 'plan' } | { kind: 'draft'; plan: Plan; version: PlanVersion | null; copyFrom: PlanVersion | null }
     | { kind: 'publish'; plan: Plan; version: PlanVersion } | { kind: 'retireVersion'; plan: Plan; version: PlanVersion }
-    | { kind: 'retirePlan'; plan: Plan } | { kind: 'compare'; plan: Plan; a: PlanVersion } | { kind: 'view'; plan: Plan; version: PlanVersion } | null>(null);
+    | { kind: 'retirePlan'; plan: Plan } | { kind: 'makeDefault'; plan: Plan } | { kind: 'compare'; plan: Plan; a: PlanVersion } | { kind: 'view'; plan: Plan; version: PlanVersion } | null>(null);
   if (!token) return null;
   return (
     <Loadable<PlansData> tc={tc} testId="com-plans" deps={[token]}
@@ -123,6 +124,7 @@ export function PlansSection() {
                     {canPrepare && plan.status === 'active' && (
                       <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'draft', plan, version: null, copyFrom: plan.versions.find(v => v.status === 'approved') ?? null })} data-testid={`com-draft-new-${plan.key}`}>{tc('com.plans.newDraft')}</Button>
+                        {!plan.isDefault && plan.currentVersion !== null && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'makeDefault', plan })} data-testid={`com-plan-default-${plan.key}`}>{tc('com.plans.makeDefault')}</Button>}
                         {!plan.isDefault && !plan.pendingRequestId && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'retirePlan', plan })} data-testid={`com-plan-retire-${plan.key}`}>{tc('com.plans.retire')}</Button>}
                       </div>
                     )}
@@ -158,6 +160,10 @@ export function PlansSection() {
             )}
             {dialog?.kind === 'retirePlan' && (
               <RequestDialog title={`${tc('com.plans.retire')}: ${dialog.plan.name}`} kind="plan_retire" payload={() => ({ planId: dialog.plan.id })} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />
+            )}
+            {dialog?.kind === 'makeDefault' && (
+              <RequestDialog title={tc('com.plans.makeDefault.title', { plan: dialog.plan.name, type: tc(`com.pt.${dialog.plan.partnerType}`) })} kind="default_plan_set" note={tc('com.plans.makeDefault.note')}
+                payload={() => ({ planId: dialog.plan.id })} onClose={() => setDialog(null)} onSent={() => done(tc('com.sent'))} />
             )}
             {dialog?.kind === 'compare' && <CompareDialog plan={dialog.plan} first={dialog.a} onClose={() => setDialog(null)} />}
           </div>
@@ -363,6 +369,7 @@ function CompareDialog({ plan, first, onClose }: { plan: Plan; first: PlanVersio
 export function FeaturesSection() {
   const { token, tc, canPrepare } = useCom();
   const [editing, setEditing] = useState<Feature | 'new' | null>(null);
+  const [changing, setChanging] = useState<Feature | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   if (!token) return null;
   return (
@@ -396,7 +403,12 @@ export function FeaturesSection() {
                         <Badge tone={f.availability === 'implemented' ? (f.availableNow ? 'success' : 'info') : 'warning'}>{tc(f.availability === 'implemented' ? 'com.feat.implemented' : 'com.feat.planned')}</Badge>
                         {f.availability === 'implemented' && !f.availableNow && f.releaseFlag && <div className="mt-1 text-xs text-[var(--color-fg-tertiary)]">{tc('com.feat.switchOff', { flag: f.releaseFlag })}</div>}
                       </td>
-                      <td className={`${td} text-right`}>{canPrepare && <Button size="sm" variant="secondary" onClick={() => setEditing(f)} data-testid={`com-feature-edit-${f.key}`} aria-label={`${tc('com.feat.edit')}: ${f.nameEn}`}>{tc('com.feat.edit')}</Button>}</td>
+                      <td className={`${td} text-right`}>{canPrepare && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => setEditing(f)} data-testid={`com-feature-edit-${f.key}`} aria-label={`${tc('com.feat.edit')}: ${f.nameEn}`}>{tc('com.feat.edit')}</Button>
+                          <Button size="sm" variant="ghost" onClick={() => setChanging(f)} data-testid={`com-feature-change-${f.key}`} aria-label={`${tc('com.feat.change')}: ${f.nameEn}`}>{tc('com.feat.change')}</Button>
+                        </div>
+                      )}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -404,6 +416,7 @@ export function FeaturesSection() {
             </CardContent>
           </Card>
           {editing && <FeatureDialog feature={editing === 'new' ? null : editing} categories={data.categories} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice(tc('com.saved')); reload(); }} />}
+          {changing && <FeatureChangeDialog feature={changing} onClose={() => setChanging(null)} onSent={() => { setChanging(null); setNotice(tc('com.sent')); reload(); }} />}
         </div>
       )}
     </Loadable>
@@ -425,9 +438,11 @@ function FeatureDialog({ feature, categories, onClose, onSaved }: { feature: Fea
     setBusy(true); setError(null);
     const body: Record<string, unknown> = {
       nameEn: f.nameEn.trim(), nameSw: f.nameSw.trim() || null, description: f.description.trim() || null, category: f.category, partnerTypes: f.partnerTypes,
-      unit: f.entitlementType === 'limit' ? f.unit.trim() || null : null, defaultAccess: f.defaultAccess, availability: f.availability, status: f.status,
-      dependsOn: f.dependsOn.split(',').map(s => s.trim()).filter(Boolean), reason: f.reason.trim() || undefined,
+      unit: f.entitlementType === 'limit' ? f.unit.trim() || null : null, reason: f.reason.trim() || undefined,
+      // What a feature grants (covered by "everything", built, retired, who it applies to once made) is changed by an approved request.
+      ...(feature ? {} : { dependsOn: f.dependsOn.split(',').map(s => s.trim()).filter(Boolean) }),
     };
+    if (feature) delete body.partnerTypes;
     try {
       if (feature) await commercialApi.updateFeature(token, feature.key, body);
       else await commercialApi.createFeature(token, { ...body, key: f.key.trim(), entitlementType: f.entitlementType });
@@ -453,35 +468,18 @@ function FeatureDialog({ feature, categories, onClose, onSaved }: { feature: Fea
             <Select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{categories.map(c => <option key={c} value={c}>{c}</option>)}</Select>
           </Field>
           {f.entitlementType === 'limit' && <Field label={tc('com.feat.field.unit')}><Input value={f.unit} maxLength={30} onChange={e => setF({ ...f, unit: e.target.value })} /></Field>}
-          <Field label={tc('com.feat.field.defaultAccess')} hint={tc('com.feat.field.defaultAccessHint')}>
-            <Select value={f.defaultAccess} onChange={e => setF({ ...f, defaultAccess: e.target.value as 'included' | 'excluded' })} data-testid="com-feature-default">
-              <option value="excluded">{tc('com.no')}</option>
-              <option value="included">{tc('com.yes')}</option>
-            </Select>
-          </Field>
-          <Field label={tc('com.feat.field.availability')}>
-            <Select value={f.availability} onChange={e => setF({ ...f, availability: e.target.value as 'implemented' | 'planned' })} data-testid="com-feature-availability">
-              <option value="planned">{tc('com.feat.planned')}</option>
-              <option value="implemented">{tc('com.feat.implemented')}</option>
-            </Select>
-          </Field>
-          {feature && (
-            <Field label={tc('com.feat.field.status')}>
-              <Select value={f.status} onChange={e => setF({ ...f, status: e.target.value as 'active' | 'retired' })}>
-                <option value="active">{tc('com.state.active')}</option>
-                <option value="retired">{tc('com.state.retired')}</option>
-              </Select>
-            </Field>
-          )}
         </div>
-        <fieldset>
-          <legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{tc('com.feat.field.partnerTypes')}</legend>
-          <div className="mt-2 flex flex-wrap gap-4">
-            {PARTNER_TYPES.map(p => <Checkbox key={p} checked={f.partnerTypes.includes(p)} onChange={() => toggle(p)} label={tc(`com.pt.${p}`)} />)}
-          </div>
-        </fieldset>
+        {!feature && (
+          <fieldset>
+            <legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{tc('com.feat.field.partnerTypes')}</legend>
+            <div className="mt-2 flex flex-wrap gap-4">
+              {PARTNER_TYPES.map(p => <Checkbox key={p} checked={f.partnerTypes.includes(p)} onChange={() => toggle(p)} label={tc(`com.pt.${p}`)} />)}
+            </div>
+          </fieldset>
+        )}
         <Field label={tc('com.feat.field.description')}><Textarea rows={2} maxLength={300} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></Field>
-        <Field label={tc('com.feat.field.dependsOn')}><Input value={f.dependsOn} onChange={e => setF({ ...f, dependsOn: e.target.value })} /></Field>
+        {!feature && <Field label={tc('com.feat.field.dependsOn')}><Input value={f.dependsOn} onChange={e => setF({ ...f, dependsOn: e.target.value })} /></Field>}
+        <p className="text-xs text-[var(--color-fg-tertiary)]">{tc(feature ? 'com.feat.change.note' : 'com.feat.newNote')}</p>
         {feature && <Field label={tc('com.reason')} hint={tc('com.reasonHint')}><Input value={f.reason} maxLength={500} onChange={e => setF({ ...f, reason: e.target.value })} data-testid="com-feature-reason" /></Field>}
         <DialogFooter>
           <Button type="button" variant="secondary" onClick={onClose}>{tc('com.cancel')}</Button>

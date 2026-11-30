@@ -156,6 +156,106 @@ jobs:
           path: portal/test-results
           retention-days: 7
 
+  # Commercial Management Centre (partner plans P2), flag on: a real backend with PARTNER_PLANS and PARTNER_COMMERCIAL on.
+  # The backend is the fitflex-functions branch with the SAME NAME as this portal branch when one exists (a change that
+  # spans both repos is tested together), otherwise release-candidate. Nothing in this module charges or restricts a partner.
+  e2e-commercial:
+    name: Playwright e2e (commercial centre, real backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fitflex
+          POSTGRES_PASSWORD: fitflex
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      CI: 'true'
+      TZ: Africa/Dar_es_Salaam
+      FITFLEX_FUNCTIONS_DIR: ${{ github.workspace }}/fitflex-functions
+      FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_commercial
+      JWT_SECRET: ci-only-secret-not-used-outside-github-actions
+
+    steps:
+      - name: Checkout portal
+        uses: actions/checkout@v4
+        with:
+          path: portal
+
+      - name: Choose the backend branch
+        id: backend
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/fahamutech/fitflex-functions.git "refs/heads/$BRANCH" >/dev/null 2>&1; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=release-candidate" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout fitflex-functions (${{ steps.backend.outputs.ref }})
+        uses: actions/checkout@v4
+        with:
+          repository: fahamutech/fitflex-functions
+          ref: ${{ steps.backend.outputs.ref }}
+          path: fitflex-functions
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            portal/package-lock.json
+            fitflex-functions/package-lock.json
+
+      - name: Install the bfast CLI (serves the functions)
+        run: npm install -g bfast-tools@2.0.0
+
+      - name: Install backend dependencies
+        working-directory: fitflex-functions
+        run: npm ci --ignore-scripts
+
+      - name: Install portal dependencies
+        working-directory: portal
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: portal
+        run: npx playwright install --with-deps chromium
+
+      - name: Portal env for local builds
+        working-directory: portal
+        run: cp .env.example .env.local
+
+      # Skipped (not failed) while the backend branch in use does not have the commercial routes yet.
+      - name: Does this backend have the commercial centre?
+        id: has
+        run: |
+          if [ -f fitflex-functions/functions/partner-commercial.mjs ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "yes=false" >> "$GITHUB_OUTPUT"; echo "::warning::fitflex-functions@${{ steps.backend.outputs.ref }} has no commercial routes yet; the flag-on suite is skipped."; fi
+
+      - name: Run e2e (commercial centre, flag on)
+        if: steps.has.outputs.yes == 'true'
+        working-directory: portal
+        run: npx playwright test --config playwright.partner-commercial.config.ts --reporter=list
+
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-commercial
+          path: portal/test-results
+          retention-days: 7
+
   # A build flag is fixed when the portal starts, so these specs have their own configs.
   # Their API is mocked: no backend or database.
   e2e-flags:
@@ -207,6 +307,7 @@ jobs:
           suite MEMBER_PORTAL_FLAG=false member-portal
           suite GYM_PASSES_FLAG=true gym-passes
           suite GYM_PASSES_FLAG=false gym-passes
+          suite PARTNER_COMMERCIAL_FLAG=false partner-commercial
           exit $failed
 
       - name: Upload Playwright results

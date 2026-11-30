@@ -3,7 +3,7 @@
 // a maker (prepare), a checker (approve) and a reader (view). The run walks the whole workflow once, in order:
 // plan → draft → approval by a second person → complimentary access → cohort → arrangement → override → simulator → history.
 // Flag off: the page is the not-found page and there is no nav item.
-// See playwright.partner-commercial.config.ts. Prices and limits below are TEST CONFIGURATION, not FitFlex prices.
+// See playwright.partner-commercial.config.ts; the test accounts come from helpers/partner-commercial-setup.ts. Prices and limits below are TEST CONFIGURATION, not FitFlex prices.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, Page } from '@playwright/test';
@@ -85,7 +85,7 @@ test.describe('flag off', () => {
 
 test.describe('flag on', () => {
   test.skip(!flagOn, 'needs a portal built with NEXT_PUBLIC_PARTNER_COMMERCIAL=true');
-  test.beforeAll(() => { if (!sessions.uat_maker) throw new Error('set PC_SESSIONS to the test admin sessions file'); });
+  test.beforeAll(() => { if (!sessions.uat_maker) throw new Error('the test admin sessions were not prepared (see helpers/partner-commercial-setup.ts)'); });
 
   test('overview: says plainly that charging and enforcement are off, and lists what must be cleared first', async ({ page }) => {
     await open(page, 'uat_maker');
@@ -292,10 +292,82 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('com-sim-gyms')).toContainText('Named billing owner');
   });
 
+  test('governance: registry changes need approval, a protected commitment cannot be overridden, cohorts can be edited', async ({ page }) => {
+    // What a feature grants is changed by request, never directly.
+    await open(page, 'uat_maker', 'features');
+    await page.getByTestId(`com-feature-change-gym.e2e_insights_${run}`).click();
+    await page.getByTestId('com-featchange-availability').selectOption('implemented');
+    await send(page, 'E2E: shipped in the test build');
+    await expect(page.getByTestId(`com-feature-gym.e2e_insights_${run}`)).toContainText('Planned'); // not before approval
+    await open(page, 'uat_checker', 'approvals');
+    await expect(page.locator('[data-testid^="com-request-asked-"]').first()).toContainText('Availability'); // words, not raw data
+    await page.locator('[data-testid^="com-request-approve-"]').first().click();
+    await page.getByTestId('com-decision-confirm').click();
+    await expect(page.getByTestId('com-approval-notice')).toContainText('Approved');
+    await page.locator('#com-appr-tab-all').click();
+    await expect(page.locator('[data-testid^="com-request-diff-"]').first()).toContainText('Before');
+    await shot(page, '08-approvals-readable');
+
+    // A protected promise to one partner, chosen from the registry (no typed keys).
+    await openPartner(page, 'uat_maker', 'Neema Trainer');
+    await page.getByTestId('com-sim-arrangement').click();
+    await page.getByTestId('com-arr-kind').selectOption('feature_grant');
+    await page.getByTestId('com-arr-title').fill('E2E: promised capacity');
+    await page.getByTestId('com-pick-search').fill('clients');
+    await page.getByTestId('com-pick-trainer.clients').fill('50');
+    await expect(page.getByTestId('com-pick-count')).toHaveText('(1 chosen)');
+    await page.getByTestId('com-arr-starts').fill(inDays(0));
+    await page.getByTestId('com-arr-agreement').fill('E2E-MOU-3');
+    await page.getByTestId('com-request-arrangement_create').getByLabel('Protected commitment').check();
+    await shot(page, '06-arrangement-feature-picker');
+    await send(page, 'E2E: signed capacity commitment');
+    await approve(page);
+
+    // An override below it is refused outright, with what was promised. No approval can waive it.
+    await openPartner(page, 'uat_maker', 'Neema Trainer');
+    await page.getByTestId('com-sim-override').click();
+    await page.getByTestId('com-override-feature').selectOption('trainer.clients');
+    await page.getByTestId('com-override-limit').fill('5');
+    await page.getByTestId('com-request-reason').fill('E2E: try to go below the promise');
+    await page.getByTestId('com-request-send').click();
+    await expect(page.getByTestId('com-request-error')).toContainText('promises this partner 50');
+    await shot(page, '07-override-refused-protected');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    // The promise itself is changed by an amendment: a document, an effective date, a second person.
+    await page.locator('[data-testid^="com-arr-amend-"]').first().click();
+    await expect(page.getByTestId('com-request-send')).toBeDisabled();
+    await page.getByTestId('com-pick-trainer.clients').fill('30');
+    await page.getByTestId('com-request-document').fill('E2E-MOU-3-A1');
+    await page.getByTestId('com-request-effective').fill(inDays(0));
+    await send(page, 'E2E: agreed new terms');
+    await approve(page);
+    await openPartner(page, 'uat_maker', 'Neema Trainer');
+    await expect(page.getByTestId('com-sim-arrangements')).toContainText('Ended');
+    await expect(page.getByTestId('com-sim-arrangements')).toContainText('In force');
+
+    // Cohort definition: edited directly; a protected cohort needs a reason.
+    await open(page, 'uat_maker', 'cohorts');
+    await page.getByTestId(`com-cohort-edit-${COHORT_KEY}`).click();
+    await page.getByTestId('com-cohort-edit-priority').fill('60');
+    await page.getByTestId('com-cohort-edit-save').click();
+    await expect(page.getByTestId('com-form-error')).toContainText('Give a reason');
+    await page.getByTestId('com-cohort-edit-reason').fill('E2E: priority raised');
+    await page.getByTestId('com-cohort-edit-save').click();
+    await expect(page.getByTestId(`com-cohort-${COHORT_KEY}`)).toContainText('Priority 60');
+
+    // Changing a default plan is offered as a request with a clear warning (not sent here).
+    await page.locator('#com-tab-plans').click();
+    await page.getByTestId(`com-plan-default-${PLAN_KEY}`).click();
+    await expect(page.getByTestId('com-request-default_plan_set')).toContainText('It must give them what they have today.');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('com-plan-free')).toContainText('Default plan');
+  });
+
   test('audit history: every approved change with who asked, who approved and why', async ({ page }) => {
     await open(page, 'uat_checker', 'history');
     const table = page.getByTestId('com-history-table');
-    for (const kind of ['plan_version_published', 'subscription_granted', 'cohort_member_added', 'arrangement_approved', 'override_approved', 'gym_billing_owner_set']) {
+    for (const kind of ['plan_version_published', 'subscription_granted', 'cohort_member_added', 'arrangement_approved', 'override_approved', 'gym_billing_owner_set', 'feature_changed', 'arrangement_amended']) {
       await expect(page.getByTestId(`com-event-${kind}`).first()).toBeVisible();
     }
     await expect(table).toContainText('Maker Admin (test) / Checker Admin (test)');
