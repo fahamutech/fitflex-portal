@@ -92,6 +92,7 @@ export default defineConfig({
     /admin-load-errors\.spec\.ts$/,
     /member-portal\.spec\.ts$/,
     /gym-passes\.spec\.ts$/,
+    /partner-commercial\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
   ],
   timeout: 30_000,

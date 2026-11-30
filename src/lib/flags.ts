@@ -61,6 +61,14 @@ export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
 export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === 'true';
 
 /**
+ * Commercial Management Centre (partner plans P2; backend fitflex-functions docs/partner-commercial-api.md): the admin
+ * page /admin/commercial, its nav item and the three commercial permissions on the Portal Users page. Off, the nav
+ * item and the permissions are absent and the page is the not-found page (no request). The server has its own
+ * PARTNER_PLANS + PARTNER_COMMERCIAL flags. The module never charges or restricts a partner. Default off.
+ */
+export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL === 'true';
+
+/**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
  * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
  * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls

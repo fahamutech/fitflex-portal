@@ -1,0 +1,75 @@
+import path from 'node:path';
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Commercial Management Centre specs (tests/e2e/partner-commercial.spec.ts; partner plans P2).
+ * NEXT_PUBLIC_PARTNER_COMMERCIAL is inlined when the portal is built, so the flag value is fixed at start.
+ *
+ * Flag on (default): a REAL backend with PARTNER_PLANS and PARTNER_COMMERCIAL on, on an isolated test database, started
+ * from a fitflex-functions checkout that contains the commercial routes; a portal built with the flag on; and test
+ * accounts put in place by tests/e2e/helpers/partner-commercial-setup.ts. The spec changes data.
+ *   FITFLEX_FUNCTIONS_DIR      fitflex-functions checkout (default ../fitflex-functions)
+ *   FITFLEX_E2E_DATABASE_URL   isolated local Postgres database named fitflex_ci_* or fitflex_e2e_*
+ *   FITFLEX_API_PORT / FITFLEX_PORTAL_PORT   default 4340 / 4341
+ *   FITFLEX_E2E_REUSE_SERVERS  1 = reuse servers already on those ports (local only)
+ *   PC_SHOTS                   optional folder for a screenshot of every section
+ * Flag off (PARTNER_COMMERCIAL_FLAG=false): its own portal on 4342 with the flag off; no backend and no database.
+ *
+ *   FITFLEX_E2E_DATABASE_URL=postgresql://localhost:5432/fitflex_e2e_commercial npx playwright test --config playwright.partner-commercial.config.ts
+ *   PARTNER_COMMERCIAL_FLAG=false npx playwright test --config playwright.partner-commercial.config.ts
+ */
+const flagOn = (process.env.PARTNER_COMMERCIAL_FLAG ?? 'true') === 'true';
+const apiPort = Number(process.env.FITFLEX_API_PORT || 4340);
+const portalPort = Number(process.env.FITFLEX_PORTAL_PORT || (flagOn ? 4341 : 4342));
+const apiURL = `http://localhost:${apiPort}`;
+const portalURL = `http://localhost:${portalPort}`;
+const reuseExistingServer = !process.env.CI && process.env.FITFLEX_E2E_REUSE_SERVERS === '1';
+
+const refuse = (message: string): never => { throw new Error(`[e2e] Refusing to run: ${message}`); };
+let backend: object[] = [];
+if (flagOn) {
+  const databaseURL = process.env.FITFLEX_E2E_DATABASE_URL || refuse('set FITFLEX_E2E_DATABASE_URL to an isolated local database.');
+  const db = new URL(databaseURL);
+  const dbName = decodeURIComponent(db.pathname.replace(/^\//, ''));
+  if (!/^fitflex_(ci|e2e)_[a-z0-9_]+$/.test(dbName)) refuse(`database "${dbName}" is not named fitflex_ci_* or fitflex_e2e_*.`);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(db.hostname)) refuse(`database host must be localhost, got ${db.hostname}.`);
+  const functionsDir = path.resolve(process.env.FITFLEX_FUNCTIONS_DIR || '../fitflex-functions');
+  // The same secret signs the test sessions (setup) and checks them (backend). Local and CI only.
+  const secret = process.env.JWT_SECRET || 'fitflex-dev-secret-change-me';
+  process.env.FITFLEX_FUNCTIONS_DIR = functionsDir;
+  process.env.FITFLEX_E2E_DATABASE_URL = databaseURL;
+  process.env.PC_JWT_SECRET = secret;
+  process.env.PC_SESSIONS = process.env.PC_SESSIONS || path.join(__dirname, 'test-results', '.partner-commercial-sessions.json');
+  backend = [{
+    command: `node scripts/create-db.mjs && npx knex --knexfile knexfile.cjs migrate:latest && bfast fs serve --port ${apiPort} --static`,
+    cwd: functionsDir,
+    env: {
+      FITFLEX_USE_CI_DB: '1', DATABASE_URL_CI: databaseURL, DATABASE_URL: databaseURL, KYC_ENFORCEMENT: 'off', NODE_ENV: 'development',
+      ZEBRA_BASE_URL: 'http://127.0.0.1:9', JWT_SECRET: secret,
+      // The module under test. Nothing is charged or enforced with these on.
+      PARTNER_PLANS: 'on', PARTNER_COMMERCIAL: 'on',
+    },
+    port: apiPort, reuseExistingServer, timeout: 180_000,
+  }];
+}
+process.env.FITFLEX_API_URL = apiURL;
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  testMatch: /partner-commercial\.spec\.ts$/,
+  globalSetup: flagOn ? './tests/e2e/helpers/partner-commercial-setup.ts' : undefined,
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  use: { baseURL: portalURL, trace: 'on-first-retry', timezoneId: 'Africa/Dar_es_Salaam' },
+  webServer: [
+    ...backend,
+    {
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      port: portalPort, reuseExistingServer: !process.env.CI, timeout: 120_000,
+    },
+  ] as never,
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+});
