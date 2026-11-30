@@ -23,10 +23,11 @@ export default async function setup() {
       await db.transaction(async (trx: { raw: (sql: string) => Promise<unknown> }) => {
         await trx.raw("SET LOCAL fitflex.audit_test_bypass = 'on'");
         for (const sql of [
+          'DELETE FROM "PartnerShadowObservation"', 'DELETE FROM "PartnerShadowDaily"', 'DELETE FROM "PartnerEnforcementRule"', 'DELETE FROM "PartnerCommercialDate"',
           'DELETE FROM "PartnerSubscriptionEvent"', 'DELETE FROM "PartnerCommercialRequest"', 'DELETE FROM "PartnerGymBillingOwner"',
           'DELETE FROM "PartnerCommercialArrangement"', 'DELETE FROM "PartnerEntitlementOverride"', 'DELETE FROM "PartnerCohortMember"',
           'DELETE FROM "PartnerSubscription"', 'DELETE FROM "PartnerCohort"', 'DELETE FROM "PartnerBillingAccount"',
-          `DELETE FROM "PartnerPlanVersion" WHERE "planId" NOT LIKE 'pplan_%_free'`, `DELETE FROM "PartnerPlan" WHERE id NOT LIKE 'pplan_%_free'`,
+          `DELETE FROM "PartnerPlanVersion" WHERE "planId" NOT LIKE 'pplan_%_free' AND "planId" NOT LIKE 'pplan_%_sim_%'`, `DELETE FROM "PartnerPlan" WHERE id NOT LIKE 'pplan_%_free' AND id NOT LIKE 'pplan_%_sim_%'`,
           `DELETE FROM "PartnerFeature" WHERE "createdBy" <> 'migration'`,
         ]) await trx.raw(sql);
       });
@@ -55,6 +56,8 @@ export default async function setup() {
       const claims = { sub: a.id, userType: 'admin', ...(acl ? { portalUser: true, aclPermissions: acl } : {}) };
       sessions[a.id] = { token: jwt.sign(claims, secret, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: a.id, userType: 'admin', email: a.email, displayName: a.displayName, ...(acl ? { portalUser: true, aclPermissions: acl } : {}) } };
     }
+    // Partner sessions, used only to make a few real requests so there is something for the shadow reports to show.
+    for (const pt of partners) sessions[pt.id] = { token: jwt.sign({ sub: pt.id, userType: pt.userType }, secret, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: pt.id, userType: pt.userType } };
     const file = process.env.PC_SESSIONS!;
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(sessions));

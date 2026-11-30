@@ -115,6 +115,7 @@ export function PlansSection() {
                       <h2 className="text-base font-semibold text-[var(--color-fg-primary)]">{plan.name} <span className="font-mono text-xs font-normal text-[var(--color-fg-tertiary)]">{plan.key}</span></h2>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-fg-tertiary)]">
                         {plan.isDefault && <Badge tone="brand">{tc('com.plans.default')}</Badge>}
+                        {plan.purpose === 'simulation' && <Badge tone="warning">{tc('com.plans.simulation')}</Badge>}
                         {plan.status === 'retired' && <StateBadge state="retired" tc={tc} />}
                         <span>{tc('com.plans.rank', { n: plan.rank })}</span>
                         <span data-testid={`com-plan-current-${plan.key}`}>{plan.currentVersion ? tc('com.plans.current', { n: plan.currentVersion }) : tc('com.plans.noCurrent')}</span>
@@ -124,7 +125,7 @@ export function PlansSection() {
                     {canPrepare && plan.status === 'active' && (
                       <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'draft', plan, version: null, copyFrom: plan.versions.find(v => v.status === 'approved') ?? null })} data-testid={`com-draft-new-${plan.key}`}>{tc('com.plans.newDraft')}</Button>
-                        {!plan.isDefault && plan.currentVersion !== null && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'makeDefault', plan })} data-testid={`com-plan-default-${plan.key}`}>{tc('com.plans.makeDefault')}</Button>}
+                        {!plan.isDefault && plan.purpose !== 'simulation' && plan.currentVersion !== null && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'makeDefault', plan })} data-testid={`com-plan-default-${plan.key}`}>{tc('com.plans.makeDefault')}</Button>}
                         {!plan.isDefault && !plan.pendingRequestId && <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'retirePlan', plan })} data-testid={`com-plan-retire-${plan.key}`}>{tc('com.plans.retire')}</Button>}
                       </div>
                     )}
@@ -197,7 +198,7 @@ function VersionRow({ plan, v, canPrepare, open }: { plan: Plan; v: PlanVersion;
           {canPrepare && v.status === 'draft' && !v.pendingRequestId && (
             <>
               <Button size="sm" variant="secondary" onClick={() => set({ kind: 'draft', plan, version: v, copyFrom: null })} data-testid={`com-version-edit-${plan.key}-${v.version}`}>{tc('com.plans.edit')}</Button>
-              <Button size="sm" disabled={errors > 0} onClick={() => set({ kind: 'publish', plan, version: v })} data-testid={`com-version-submit-${plan.key}-${v.version}`}>{tc('com.plans.submit')}</Button>
+              <Button size="sm" disabled={errors > 0 || plan.purpose === 'simulation'} title={plan.purpose === 'simulation' ? tc('com.plans.simulationHint') : undefined} onClick={() => set({ kind: 'publish', plan, version: v })} data-testid={`com-version-submit-${plan.key}-${v.version}`}>{tc('com.plans.submit')}</Button>
             </>
           )}
           {canPrepare && v.status === 'approved' && !v.pendingRequestId && !plan.isDefault && (
@@ -392,12 +393,12 @@ export function FeaturesSection() {
                   {data.features.map(f => (
                     <tr key={f.key} className={row} data-testid={`com-feature-${f.key}`}>
                       <td className={td}>
-                        <div className="font-medium text-[var(--color-fg-primary)]">{f.nameEn} {f.status === 'retired' && <StateBadge state="retired" tc={tc} />}</div>
+                        <div className="font-medium text-[var(--color-fg-primary)]">{f.nameEn} {f.status === 'retired' && <StateBadge state="retired" tc={tc} />} {f.neverGated && <Badge tone="gray">{tc('com.feat.neverGated')}</Badge>}</div>
                         <div className="font-mono text-xs text-[var(--color-fg-tertiary)]">{f.key}</div>
                         {f.description && <div className="mt-0.5 text-xs text-[var(--color-fg-tertiary)]">{f.description}</div>}
                       </td>
                       <td className={td}>{f.partnerTypes.map(p => tc(`com.pt.${p}`)).join(', ')}</td>
-                      <td className={td}>{f.entitlementType === 'boolean' ? tc('com.feat.type.boolean') : tc('com.feat.type.limit', { unit: f.unit ?? '' })}</td>
+                      <td className={td}>{f.entitlementType === 'boolean' ? tc('com.feat.type.boolean') : tc('com.feat.type.limit', { unit: f.unit ?? '' })}{f.limitKind && <div className="text-xs text-[var(--color-fg-tertiary)]">{tc(`com.feat.limitKind.${f.limitKind}`)}</div>}</td>
                       <td className={td}>{tc(f.defaultAccess === 'included' ? 'com.yes' : 'com.no')}</td>
                       <td className={td}>
                         <Badge tone={f.availability === 'implemented' ? (f.availableNow ? 'success' : 'info') : 'warning'}>{tc(f.availability === 'implemented' ? 'com.feat.implemented' : 'com.feat.planned')}</Badge>
