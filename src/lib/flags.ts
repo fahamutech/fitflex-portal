@@ -59,3 +59,13 @@ export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
  * 404 feature_disabled while it is off). Default off.
  */
 export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === 'true';
+
+/**
+ * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
+ * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
+ * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls
+ * routes the app already uses (GET/POST/PATCH /owner/members…); the server decides what each person may do. Default off.
+ * The same flag opens, on Manage gym (/owner/manage): the gym selector for owners of several gyms, and for the owner
+ * only, editing or removing a staff member and removing a trainer.
+ */
+export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
