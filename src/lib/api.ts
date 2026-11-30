@@ -335,6 +335,25 @@ export type EntityMatch = {
 };
 export type PartnerMatch = { id: string; name: string; legalName: string; type: string; status: string };
 
+/** One row of GET /owner/members. `phone` is masked by the server until a custom-pass person has visited once. */
+export type OwnerMemberRow = {
+  id: string; publicId: string | null; displayName: string | null; username?: string; phone: string | null; photoUrl: string | null;
+  memberType: 'direct' | 'fitflex'; tier: string | null; status: string; lastCheckinAt: string | null;
+  startDate: string | null; expiresAt: string | null; daysLeft: number | null;
+};
+export type OwnerMemberStats = { totalMembers: number; activeToday: number; expiringSoon: number };
+export type OwnerMemberVisit = { id: string; timestamp: string; gymId: string; gymName: string | null };
+export type OwnerMemberCheckinSummary = { period?: string; visits: number; lastCheckinAt: string | null; streakDays: number };
+/** GET /owner/members/:id. `plan` is null for a FitFlex pass member (not the gym's own member). */
+export type OwnerMemberDetail = {
+  id: string; publicId: string | null; displayName: string | null; username?: string; email: string | null; phone: string | null; photoUrl: string | null;
+  memberType: 'direct' | 'fitflex'; status: string; accountStatus: string; joinedAt: string | null;
+  checkInSummary: OwnerMemberCheckinSummary;
+  plan: { tier: string | null; startDate: string | null; expiresAt: string | null; daysLeft: number | null; status: string } | null;
+  recentCheckins: OwnerMemberVisit[];
+  paymentHistory: Array<{ id: string; amountTzs: number; tier: string | null; status: string; requestedAt: string }>;
+};
+
 export const api = {
   firebaseSession: (idToken: string, requestedRole: 'member' | 'trainer' | 'gym_owner' | 'gym_operator' | 'admin' = 'gym_operator') =>
     request<{ token: string; user: { id: string; userType: string; gymId?: string; email?: string; portalUser?: boolean; aclPermissions?: string[] } }>(
@@ -1270,6 +1289,25 @@ export const api = {
     request<{ members: any[]; stats: Record<string, number> }>(`/owner/members${gymId ? `?gymId=${encodeURIComponent(gymId)}` : ''}`, {}, token),
   ownerCreateMember: (token: string, data: { displayName: string; email?: string; phone?: string; initialPassword?: string; gymId?: string; paidAmount?: number; durationUnit: 'D' | 'W' | 'M'; startDate: string; endDate: string; tier?: string }) =>
     request<{ member: any; subscription: any }>('/owner/members', { method: 'POST', body: JSON.stringify(data) }, token),
+  // Owner members page (flag NEXT_PUBLIC_OWNER_MEMBERS): the same routes the app's Members screens call.
+  ownerMemberList: (token: string, query: { gymId?: string; memberType?: string; status?: string; search?: string }) =>
+    request<{ members: OwnerMemberRow[]; stats: OwnerMemberStats }>(`/owner/members${qs(query)}`, {}, token),
+  ownerMember: (token: string, memberId: string) =>
+    request<OwnerMemberDetail>(`/owner/members/${encodeURIComponent(memberId)}`, {}, token),
+  ownerMemberCheckinSummary: (token: string, memberId: string, period: 'week' | 'month' | 'year') =>
+    request<OwnerMemberCheckinSummary>(`/owner/members/${encodeURIComponent(memberId)}/checkin-summary${qs({ period })}`, {}, token),
+  ownerMemberCheckins: (token: string, memberId: string, query: { cursor?: number; limit?: number } = {}) =>
+    request<{ items: OwnerMemberVisit[]; total: number; nextCursor: number | null }>(`/owner/members/${encodeURIComponent(memberId)}/checkins${qs(query)}`, {}, token),
+  /** Manual desk check-in. The server records one visit per member per day: a repeat answers `idempotent: true`. */
+  ownerCheckInMember: (token: string, memberId: string, gymId?: string) =>
+    request<{ ok: boolean; checkin: OwnerMemberVisit; idempotent?: boolean }>(`/owner/members/${encodeURIComponent(memberId)}/checkin`, { method: 'POST', body: JSON.stringify(gymId ? { gymId } : {}) }, token),
+  /** `clientRef` names one renewal: a server that knows it records the payment once however often the request is sent. */
+  ownerRenewMember: (token: string, memberId: string, data: { tier: string; durationUnit: 'D' | 'W' | 'M'; startDate: string; endDate: string; paidAmount?: number; clientRef?: string }) =>
+    request<{ subscription: unknown; payment: unknown; replayed?: boolean }>(`/owner/members/${encodeURIComponent(memberId)}/renew`, { method: 'POST', body: JSON.stringify(data) }, token),
+  ownerUpdateMember: (token: string, memberId: string, data: { displayName: string; phone?: string; tier?: string }) =>
+    request<{ member: { id: string; displayName: string; phone: string | null } }>(`/owner/members/${encodeURIComponent(memberId)}`, { method: 'PATCH', body: JSON.stringify(data) }, token),
+  ownerSuspendMember: (token: string, memberId: string, suspend: boolean) =>
+    request<{ member: { id: string; membershipStatus: string } }>(`/owner/members/${encodeURIComponent(memberId)}/suspend`, { method: 'POST', body: JSON.stringify({ suspend }) }, token),
   ownerStaff: (token: string) => request<any[]>('/owner/staff', {}, token),
   ownerCreateStaff: (token: string, data: { displayName: string; email: string; password: string; gymIds: string[]; aclPermissions: string[] }) =>
     request<any>('/owner/staff', { method: 'POST', body: JSON.stringify(data) }, token),
@@ -1279,6 +1317,15 @@ export const api = {
    */
   ownerResetStaffPin: (token: string, staffId: string, pin: string) =>
     request<any>(`/owner/staff/${encodeURIComponent(staffId)}/pin`, { method: 'POST', body: JSON.stringify({ pin }) }, token),
+  /** Owner only: a staff member's name, permissions (the whole list) and gyms (the whole list, at least one). */
+  ownerUpdateStaff: (token: string, staffId: string, data: { displayName?: string; aclPermissions?: string[]; gymIds?: string[] }) =>
+    request<any>(`/owner/staff/${encodeURIComponent(staffId)}`, { method: 'PUT', body: JSON.stringify(data) }, token),
+  /** Owner only: removes the staff account. A second call answers 404 staff_not_found. */
+  ownerRemoveStaff: (token: string, staffId: string) =>
+    request<{ ok: boolean }>(`/owner/staff/${encodeURIComponent(staffId)}/remove`, { method: 'POST' }, token),
+  /** Unlinks the trainer from all of the owner's gyms; the trainer's own profile stays. */
+  ownerRemoveTrainer: (token: string, trainerId: string) =>
+    request<{ ok: boolean }>(`/owner/trainers/${encodeURIComponent(trainerId)}/remove`, { method: 'POST' }, token),
   ownerTrainers: (token: string, gymId?: string) =>
     request<TrainerProfile[]>(`/owner/trainers${gymId ? `?gymId=${encodeURIComponent(gymId)}` : ''}`, {}, token),
   ownerPendingTrainers: (token: string) => request<TrainerProfile[]>('/owner/trainers/pending', {}, token),
