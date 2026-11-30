@@ -249,7 +249,7 @@ function Lines({ kind, lines }: { kind: PayoutKind; lines: PartnerSettlementLine
           <Tr key={l.id} className={row(l)}>
             <Td className="whitespace-nowrap">{shortDay(l.date)}{l.slot ? ` · ${l.slot}` : ''}</Td>
             <Td>{l.memberName || '—'}</Td>
-            <Td>{l.basis === 'completed' ? t('payouts.lines.completed') : t('payouts.lines.tookPlace')}</Td>
+            <Td>{l.basis === 'completed' ? t('payouts.lines.completed') : l.basis === 'no_show' ? t('tsess.status.no_show') : t('payouts.lines.tookPlace')}</Td>
             <Td className={num}>{money(l.listPriceTzs ?? 0)}</Td>
             <Td className={num}>{money(l.memberPaidTzs ?? 0)}</Td>
             <Td className={num}>{money(l.commissionTzs)}</Td>
