@@ -48,6 +48,8 @@ if (flagOn) {
       ZEBRA_BASE_URL: 'http://127.0.0.1:9', JWT_SECRET: secret,
       // The module under test. Nothing is charged or enforced with these on.
       PARTNER_PLANS: 'on', PARTNER_COMMERCIAL: 'on',
+      // P3: observe what partners use. The most this can be is shadow; nothing is restricted.
+      PARTNER_PLANS_ENFORCE: 'shadow',
     },
     port: apiPort, reuseExistingServer, timeout: 180_000,
   }];

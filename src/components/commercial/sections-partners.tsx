@@ -12,6 +12,7 @@ import { Dialog, DialogFooter } from '@/components/dialog';
 import {
   day, dayTime, fromDateField, Loadable, PartnerPicker, refusal, RequestDialog, row, StateBadge, tableHead, td, th, tzs, useCom, versionChoices, WarningList, windowText,
 } from './common';
+import { DatesCard } from './sections-insights';
 import { ArrangementAmendDialog, ArrangementEndDialog, CohortEditDialog, FeatureGrantPicker, GrantTerms, RequestSummary } from './extras';
 
 export type Subject = { subjectType: SubjectType; subjectId: string; name: string; partnerType: PartnerType };
@@ -104,6 +105,8 @@ export function SimulatorSection({ subject, onPick }: { subject: Subject | null;
                 </>)}
               </CardContent>
             </Card>
+
+            {sim.dates && <DatesCard dates={sim.dates as unknown as Record<string, string | null>} subject={subject} onSent={sent} />}
 
             {sim.conflicts.length > 0 && (
               <Alert tone="warning">
@@ -446,7 +449,7 @@ function ArrangementDialog({ subject, plans, cohorts, features: registry, cohort
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tc('com.arr.field.basis')}>
           <Select value={basis} onChange={e => setBasis(e.target.value)} data-testid="com-arr-basis">
-            {(['fixed', 'onboarding', 'commercial_launch'] as const).map(b => <option key={b} value={b}>{tc(`com.arr.basis.${b}`)}</option>)}
+            {(['fixed', 'activation', 'verification', 'registration', 'commercial_launch'] as const).map(b => <option key={b} value={b}>{tc(`com.arr.basis.${b}`)}</option>)}
           </Select>
         </Field>
         {basis === 'fixed'
@@ -465,9 +468,14 @@ function BillingOwnerDialog({ gymId, onClose, onSent }: { gymId: string; onClose
   const { token, tc, locale, canPrepare } = useCom();
   const [owner, setOwner] = useState('');
   const [asking, setAsking] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   if (!token) return null;
   if (asking && owner) {
-    return <RequestDialog title={tc('com.owner.change')} kind="billing_owner_set" effectiveField note={tc('com.owner.note')} payload={() => ({ gymId, ownerUserId: owner })} onClose={onClose} onSent={onSent} />;
+    return (
+      <RequestDialog title={tc('com.owner.change')} kind="billing_owner_set" effectiveField note={tc('com.owner.note')} payload={() => ({ gymId, ownerUserId: owner, ...(reviewed ? { commitmentsReviewed: true } : {}) })} onClose={onClose} onSent={onSent}>
+        <Checkbox checked={reviewed} onChange={() => setReviewed(v => !v)} label={tc('com.owner.reviewed')} description={tc('com.owner.reviewedHint')} data-testid="com-owner-reviewed" />
+      </RequestDialog>
+    );
   }
   return (
     <Dialog open onClose={onClose} title={tc('com.sim.billingOwner')} size="lg" testId="com-owner-dialog">

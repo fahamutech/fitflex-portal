@@ -10,9 +10,10 @@ import { commercialApi, Overview } from '@/lib/partner-commercial';
 import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/shared';
 import { useCom } from './commercial/common';
 import { FeaturesSection, OverviewSection, PlansSection } from './commercial/sections-config';
+import { InsightsSection, RulesSection } from './commercial/sections-insights';
 import { ApprovalsSection, ArrangementsSection, CohortsSection, HistorySection, OverridesSection, PartnersSection, SimulatorSection, Subject } from './commercial/sections-partners';
 
-const TABS = ['overview', 'plans', 'features', 'partners', 'cohorts', 'arrangements', 'overrides', 'approvals', 'simulator', 'history'] as const;
+const TABS = ['overview', 'insights', 'plans', 'features', 'partners', 'cohorts', 'arrangements', 'overrides', 'rules', 'approvals', 'simulator', 'history'] as const;
 type Tab = typeof TABS[number];
 const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 
@@ -86,6 +87,8 @@ export function CommercialCentre() {
               {tab === 'approvals' && <ApprovalsSection onChanged={() => void load()} />}
               {tab === 'simulator' && <SimulatorSection subject={subject} onPick={setSubject} />}
               {tab === 'history' && <HistorySection />}
+              {tab === 'insights' && <InsightsSection />}
+              {tab === 'rules' && <RulesSection />}
             </div>
           </TabPanel>
         </>

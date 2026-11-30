@@ -11,6 +11,7 @@ import { expect, test, Page } from '@playwright/test';
 const flagOn = (process.env.PARTNER_COMMERCIAL_FLAG ?? 'true') === 'true';
 type Session = { token: string; user: Record<string, unknown> };
 type Who = 'uat_maker' | 'uat_checker' | 'uat_reader' | 'uat_super';
+// Since P3 there are twelve sections: Insights and Enforcement rules were added.
 const sessions: Record<string, Session> = flagOn && process.env.PC_SESSIONS ? JSON.parse(readFileSync(process.env.PC_SESSIONS, 'utf8')) : {};
 const SHOTS = process.env.PC_SHOTS || '';
 const run = Math.random().toString(36).slice(2, 7);
@@ -90,15 +91,15 @@ test.describe('flag on', () => {
   test('overview: says plainly that charging and enforcement are off, and lists what must be cleared first', async ({ page }) => {
     await open(page, 'uat_maker');
     await expect(page.getByTestId('com-banner-title')).toHaveText('Charging is off. Feature enforcement is off.');
-    await expect(page.getByRole('tablist', { name: 'Commercial sections' }).getByRole('tab')).toHaveCount(10);
+    await expect(page.getByRole('tablist', { name: 'Commercial sections' }).getByRole('tab')).toHaveCount(12);
     await expect(page.getByTestId('com-tile-features')).toContainText('Registered features');
-    await expect(page.getByTestId('com-check-wildcard_plans')).toContainText('To do');
+    await expect(page.getByTestId('com-check-wildcard_plans')).toContainText('Clear'); // since P3 the default plans are explicit lists
     await expect(page.locator('a[href^="/admin/commercial"]').first()).toBeVisible();
     await shot(page, '01-overview');
     // Keyboard: arrow keys move between sections.
     await page.locator('#com-tab-overview').focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('#com-tab-plans')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#com-tab-insights')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('com-banner-title')).toBeVisible();
   });
 
@@ -172,7 +173,7 @@ test.describe('flag on', () => {
   test('partner subscriptions and simulator: default plan first; complimentary access only after approval', async ({ page }) => {
     await openPartner(page, 'uat_maker', 'Asha Owner');
     await expect(page.getByTestId('com-sim-readonly')).toBeVisible();
-    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 1');
+    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 2');
     await expect(page.getByTestId('com-sim-value-gym.custom_passes')).toHaveText('Yes');
     await expect(page.getByTestId('com-sim-value-gym.locations')).toHaveText('Unlimited');
     await expect(page.getByTestId(`com-sim-value-gym.e2e_insights_${run}`)).toHaveText('No'); // registered since: not through "everything"
@@ -182,7 +183,7 @@ test.describe('flag on', () => {
     await page.getByTestId('com-sim-preview').selectOption({ label: `${PLAN_NAME} · v1` });
     await expect(page.getByTestId('com-sim-previewing')).toContainText('real plan is unchanged');
     await expect(page.getByTestId('com-sim-value-gym.locations')).toHaveText('3 · gyms');
-    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 1');
+    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 2');
     await page.getByTestId('com-sim-preview').selectOption('');
 
     await page.getByTestId('com-sim-grant').click();
@@ -192,7 +193,7 @@ test.describe('flag on', () => {
     await page.getByTestId('com-grant-ends').fill(inDays(60));
     await page.getByTestId('com-grant-agreement').fill('E2E-LOI-001');
     await send(page, 'E2E: launch promotion for a test gym owner');
-    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 1'); // asking changes nothing
+    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 2'); // asking changes nothing
     await expect(page.getByTestId('com-sim-pending')).toContainText('Grant access');
 
     await approve(page);
@@ -205,7 +206,7 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('com-sim-account')).not.toContainText('None yet');
     // After the end date the partner is back on the default plan, with no job involved.
     await page.getByTestId('com-sim-at').fill(inDays(61));
-    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 1');
+    await expect(page.getByTestId('com-sim-plan')).toContainText('Free, version 2');
     await page.getByTestId('com-sim-at').fill('');
     await shot(page, '09-simulator');
     await page.goto('/admin/commercial#partners');
@@ -237,7 +238,7 @@ test.describe('flag on', () => {
     await page.getByTestId(`com-cohort-arr-${COHORT_KEY}`).click();
     await page.getByTestId('com-arr-kind').selectOption('fee_exemption');
     await page.getByTestId('com-arr-title').fill('E2E: no plan fees for the first year');
-    await page.getByTestId('com-arr-basis').selectOption('onboarding');
+    await page.getByTestId('com-arr-basis').selectOption('registration');
     await page.getByTestId('com-arr-duration').fill('365');
     await page.getByTestId('com-arr-agreement').fill('E2E-FPO-007');
     await send(page, 'E2E: founding partner commitment');
@@ -286,6 +287,11 @@ test.describe('flag on', () => {
     await page.getByTestId('com-owner-new').selectOption({ label: 'Baraka Owner (test)' });
     await shot(page, '09-billing-owner');
     await page.getByTestId('com-owner-change').click();
+    // The owner billed until now holds a promotional subscription: the request is refused until someone confirms it was reviewed.
+    await page.getByTestId('com-request-reason').fill('E2E: owners agreed in writing');
+    await page.getByTestId('com-request-send').click();
+    await expect(page.getByTestId('com-request-error')).toContainText('Confirm they have been reviewed');
+    await page.getByTestId('com-owner-reviewed').check();
     await send(page, 'E2E: owners agreed in writing');
     await approve(page);
     await openPartner(page, 'uat_maker', 'Baraka Owner');
@@ -362,6 +368,91 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('com-request-default_plan_set')).toContainText('It must give them what they have today.');
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByTestId('com-plan-free')).toContainText('Default plan');
+  });
+
+  test('insights: shadow observation of real use, plan impact, an estimate that says it is one, and rules that can only observe', async ({ page, request }) => {
+    // A few real partner requests, so there is something to observe. They are answered as always.
+    const api = process.env.FITFLEX_API_URL!;
+    const as = (who: string) => ({ headers: { authorization: `Bearer ${sessions[who].token}` } });
+    for (const [who, url] of [['uat_owner_b', '/operator/dashboard'], ['uat_owner_b', '/owner/engagement'], ['uat_trainer_1', '/trainer/bookings'], ['uat_vendor_1', '/vendor/orders']] as const) {
+      const r = await request.get(`${api}${url}`, as(who));
+      expect(r.status(), `${url} is not refused because of a plan`).toBeLessThan(500);
+      expect(r.status()).not.toBe(402);
+    }
+    await open(page, 'uat_reader', 'insights');
+    await expect(page.getByTestId('com-insights-note')).toContainText('Nothing is restricted and nothing is charged');
+    await expect(page.getByTestId('com-ins-actual')).toContainText('0');
+    await expect(page.getByTestId('com-ins-actual')).toContainText('Actual restrictions');
+    await expect.poll(async () => { await page.getByTestId('com-refresh').click(); await page.locator('#com-tab-insights').click(); return Number((await page.getByTestId('com-ins-active').locator('span').first().textContent()) ?? '0'); }, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(page.getByTestId('com-ins-mode')).toContainText('shadow');
+    await shot(page, '13-insights-overview');
+
+    await page.locator('#com-ins-tab-adoption').click();
+    await expect(page.getByTestId('com-ins-adoption-table')).toContainText('Attendance reporting');
+    await expect(page.getByTestId('com-ins-feature-gym.settlement_history')).toContainText('Never restricted');
+    const download = page.waitForEvent('download');
+    await page.getByTestId('com-ins-export-adoption').click();
+    expect((await download).suggestedFilename()).toMatch(/^fitflex-feature-adoption_.*\.csv$/);
+    await shot(page, '14-insights-adoption');
+
+    // What the proposed Basic plan would mean for gyms: Asha owns two gyms, the proposal allows one.
+    await page.locator('#com-ins-tab-impact').click();
+    await page.getByTestId('com-ins-impact-version').selectOption('pplan_gym_sim_basic_v1');
+    await expect(page.getByTestId('com-ins-impact-result')).toContainText('No plan was changed');
+    await expect(page.getByTestId('com-impact-row-uat_owner_a')).toContainText('Would need more');
+    await expect(page.getByTestId('com-impact-row-uat_owner_a')).toContainText('Gym locations (2 / 1)');
+    await shot(page, '15-insights-impact');
+
+    // An illustration from typed prices. [TEST FIGURES, not FitFlex prices.]
+    await page.locator('#com-ins-tab-revenue').click();
+    await expect(page.getByTestId('com-rev-warning')).toContainText('An illustration, not income');
+    await page.getByTestId('com-rev-price-pplan_gym_sim_basic_v1').fill('0');
+    await page.getByTestId('com-rev-price-pplan_gym_sim_growth_v1').fill('50000');
+    await page.getByTestId('com-rev-price-pplan_gym_sim_pro_v1').fill('120000');
+    await page.getByTestId('com-rev-conversion').fill('50');
+    await page.getByTestId('com-rev-run').click();
+    await expect(page.getByTestId('com-rev-result')).toContainText('Estimate');
+    await expect(page.getByTestId('com-rev-actual')).toHaveText('TZS 0');
+    await expect(page.getByTestId('com-rev-monthly')).toContainText('TZS');
+    await shot(page, '16-insights-revenue');
+
+    await page.locator('#com-ins-tab-defaults').click();
+    await expect(page.getByTestId('com-defaults-preserved')).toContainText('Nothing was lost');
+    await shot(page, '17-insights-default-plans');
+
+    // The proposals are marked, and cannot be published.
+    await open(page, 'uat_maker', 'plans');
+    await expect(page.getByTestId('com-plan-sim_basic')).toContainText('Proposal · simulation only');
+    await expect(page.getByTestId('com-version-submit-sim_basic-1')).toBeDisabled();
+    await expect(page.getByTestId('com-plan-default-sim_basic')).toHaveCount(0);
+
+    // Rules: asked for, approved by someone else, and the only choices are observe or do not observe.
+    await page.locator('#com-tab-rules').click();
+    await expect(page.getByTestId('com-rules-ceiling')).toContainText('shadow (observe only)');
+    await page.getByTestId('com-rule-new').click();
+    await expect(page.getByTestId('com-rule-mode').locator('option')).toHaveText(['Shadow (observe)', 'Off']);
+    await page.getByTestId('com-rule-scope').selectOption('feature');
+    await page.getByTestId('com-rule-feature').selectOption('vendor.reports');
+    await page.getByTestId('com-rule-mode').selectOption('off');
+    await send(page, 'E2E: pause observing vendor reports');
+    await approve(page);
+    await open(page, 'uat_reader', 'rules');
+    await expect(page.getByTestId('com-rules-table')).toContainText('vendor.reports');
+    await expect(page.getByTestId('com-rules-table')).toContainText('In force');
+    await shot(page, '18-enforcement-rules');
+
+    // Commercial dates on the simulator: activation is not known until it is approved.
+    await openPartner(page, 'uat_maker', 'Neema Trainer');
+    await expect(page.getByTestId('com-date-activation')).toHaveText('Not known');
+    await expect(page.getByTestId('com-date-registration')).not.toHaveText('Not known');
+    await page.getByTestId('com-dates-set').click();
+    await page.getByTestId('com-dates-field').fill(inDays(-10));
+    await page.getByTestId('com-dates-evidence').fill('E2E: first paid session');
+    await send(page, 'E2E: first paid session recorded');
+    await approve(page);
+    await openPartner(page, 'uat_maker', 'Neema Trainer');
+    await expect(page.getByTestId('com-date-activation')).not.toHaveText('Not known');
+    await shot(page, '19-commercial-dates');
   });
 
   test('audit history: every approved change with who asked, who approved and why', async ({ page }) => {

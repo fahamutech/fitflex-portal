@@ -1,7 +1,7 @@
 // Commercial Management Centre (/admin/commercial). Backend: fitflex-functions docs/partner-commercial-api.md and
 // docs/partner-plans-api.md. Admin only. Nothing here charges a partner or restricts one: the module records
 // commercial configuration, and every change with a commercial effect needs a second person's approval.
-import { request } from './api';
+import { API_BASE, ApiError, request } from './api';
 
 export type PartnerType = 'gym' | 'trainer' | 'vendor';
 export type SubjectType = 'gym_owner' | 'trainer' | 'vendor';
@@ -12,6 +12,7 @@ export interface Feature {
   key: string; partnerTypes: PartnerType[]; category: string; entitlementType: 'boolean' | 'limit'; unit: string | null;
   nameEn: string; nameSw: string | null; description: string | null; defaultAccess: 'included' | 'excluded'; defaultLimit: number | null;
   dependsOn: string[]; availability: 'implemented' | 'planned'; releaseFlag: string | null; availableNow: boolean; status: 'active' | 'retired';
+  limitKind?: 'stock' | 'flow' | null; neverGated?: boolean;
 }
 export interface Issues { errors: { code: string; key: string | null; needs?: string }[]; warnings: { code: string; key?: string | null }[] }
 export interface PlanVersion {
@@ -22,7 +23,7 @@ export interface PlanVersion {
 }
 export interface Plan {
   id: string; key: string; partnerType: PartnerType; name: string; nameSw: string | null; rank: number; isDefault: boolean; status: 'active' | 'retired';
-  currentVersion: number | null; pendingRequestId: string | null; versions: PlanVersion[];
+  currentVersion: number | null; pendingRequestId: string | null; versions: PlanVersion[]; purpose?: 'operational' | 'simulation';
 }
 export interface Warning { code: string; [k: string]: unknown }
 export interface CommercialRequest {
@@ -66,6 +67,7 @@ export interface Simulation {
   preview: { planKey: string; version: number; versionId: string } | null;
   features: ResolvedFeature[]; commercialTerms: { arrangementId: string; kind: string; terms: Record<string, unknown>; startsAt: string | null; endsAt: string | null; protected: boolean }[];
   conflicts: { code: string; [k: string]: unknown }[]; subscriptions: Subscription[]; cohorts: CohortMember[]; arrangements: Arrangement[]; overrides: Override[];
+  dates?: CommercialDates;
   pendingRequests: CommercialRequest[]; gyms: { gymId: string; name: string; billedToThisOwner: boolean; basis: string; coOwners: number; isPayoutOwner: boolean }[]; launchDate: string | null;
 }
 export interface CommercialEvent {
@@ -80,6 +82,36 @@ export interface GymBillingOwner {
   gym: { id: string; name: string }; billingOwnerId: string | null; billingOwnerName: string | null; basis: string; payoutOwnerId: string | null;
   owners: { id: string; name: string | null }[]; history: { id: string; ownerUserId: string; ownerName: string | null; startsAt: string; endsAt: string | null; reason: string; requestedBy: string; approvedBy: string }[];
 }
+
+export interface ShadowOverview {
+  range: { from: string; to: string }; mode: string; maxMode: 'shadow';
+  totals: { partners: number; observedPartners: number; activePartners: number; partnersUsingPremium: number; partnersOverBasicLimits: number; partnersProtected: number; hypotheticalRestrictions: number; actualRestrictions: 0; unresolvedObservations: number };
+  byPartnerType: { partnerType: PartnerType; partners: number; active: number; wouldNeedUpgrade: number }[];
+  byCohort: { cohortId: string; key: string; name: string; protected: boolean; members: number; active: number }[];
+  registry: { features: number; planned: number; neverGated: number };
+  health: { observed: number; recorded: number; duplicates: number; failures: number };
+}
+export interface AdoptionRow {
+  key: string; nameEn: string; partnerTypes: PartnerType[]; type: 'boolean' | 'limit'; limitKind: string | null; availability: string; neverGated: boolean;
+  partners: number; uses: number; repeatPartners: number; trend: { earlier: number; later: number }; outcomes: Record<string, number>;
+  limit: { partnersOver: number; highestUsePct: number | null } | null;
+}
+export interface ImpactResult {
+  version: { id: string; planKey: string; planName: string; version: number; status: string; partnerType: PartnerType; purpose: string }; simulationOnly: true;
+  totals: { partners: number; keepAccess: number; needUpgrade: number; overLimits: number; protectedCommitments: number; conflicts: number };
+  featuresAffected: { key: string; nameEn: string; partners: number }[];
+  partners: { subjectType: SubjectType; subjectId: string; name: string; cohorts: string[]; status: 'keeps_access' | 'needs_upgrade'; affected: { key: string; nameEn: string; outcome: string; quantity: number | null; limit: number | null }[]; protectedFeatures: number; hasProtectedCommitment: boolean; ownPlan: string | null }[];
+}
+export interface RevenueResult {
+  estimateOnly: true; actualRevenueTzs: 0; conversionPct: number; estimatedMonthlyTzs: number; estimatedAnnualTzs: number;
+  byPartnerType: { partnerType: PartnerType; partners: number; beyondEveryTier: number; estimatedMonthlyTzs: number; estimatedAnnualTzs: number; tiers: { versionId: string; planKey: string; planName: string; monthlyPriceTzs: number; partnersFitting: number; prospects: number }[] }[];
+}
+export interface DefaultPlanComparison { comparisons: { partnerType: PartnerType; plan: string | null; beforeVersion: number | null; afterVersion: number | null; usesWildcard: boolean | null; lost: string[]; gained: string[]; features: { key: string; nameEn: string; availability: string; before: unknown; after: unknown }[] }[]; preserved: boolean }
+export interface EnforcementRule {
+  id: string; scope: string; partnerType: PartnerType | null; featureKey: string | null; cohortId: string | null; mode: 'off' | 'shadow'; startsAt: string; endsAt: string | null; reason: string;
+  requestedBy: string; approvedBy: string; state: DatedState; partnerName: string | null; cohortName: string | null;
+}
+export interface CommercialDates { registration: string | null; verification: string | null; activation: string | null; commercialStart: string | null; commercialLaunch: string | null }
 
 const B = '/admin/partner-commercial';
 const qs = (o: Record<string, string | number | null | undefined>) => {
@@ -113,5 +145,18 @@ export const commercialApi = {
   events: (token: string, f: { subjectType?: string; subjectId?: string; kind?: string; limit?: number; cursor?: string } = {}) => request<{ items: CommercialEvent[]; nextCursor: string | null }>(`${B}/events${qs(f)}`, {}, token),
   partners: (token: string, q: string, partnerType?: string) => request<{ items: PartnerRow[] }>(`${B}/partners${qs({ q, partnerType, limit: 25 })}`, {}, token),
   simulate: (token: string, subjectType: string, subjectId: string, o: { at?: string; previewVersionId?: string } = {}) => request<Simulation>(`${B}/partners/${seg(subjectType)}/${seg(subjectId)}${qs(o)}`, {}, token),
+  shadowOverview: (token: string, f: Record<string, string | undefined> = {}) => request<ShadowOverview>(`${B}/insights/overview${qs(f)}`, {}, token),
+  adoption: (token: string, f: Record<string, string | undefined> = {}) => request<{ range: { from: string; to: string }; features: AdoptionRow[] }>(`${B}/insights/adoption${qs(f)}`, {}, token),
+  impact: (token: string, versionId: string, f: Record<string, string | undefined> = {}) => request<ImpactResult>(`${B}/insights/impact${qs({ versionId, ...f })}`, {}, token),
+  revenue: (token: string, body: { tiers: { versionId: string; monthlyPriceTzs: number }[]; conversionPct: number }) => post<RevenueResult>('/insights/revenue', body, token),
+  defaultPlans: (token: string) => request<DefaultPlanComparison>(`${B}/insights/default-plans`, {}, token),
+  rules: (token: string) => request<{ ceiling: string; maxMode: 'shadow'; scopes: string[]; modes: string[]; precedence: string[]; items: EnforcementRule[] }>(`${B}/enforcement-rules`, {}, token),
+  /** A report as a CSV file. The request carries the session, so it is fetched here and handed to the browser as a download. */
+  exportCsv: async (token: string, report: string, f: Record<string, string | undefined> = {}) => {
+    const res = await fetch(`${API_BASE}${B}/insights/export${qs({ report, ...f })}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || `fitflex-${report}.csv`;
+    return { name, blob: await res.blob() };
+  },
   gymBillingOwner: (token: string, gymId: string) => request<GymBillingOwner>(`${B}/gyms/${seg(gymId)}/billing-owner`, {}, token),
 };
