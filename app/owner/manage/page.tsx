@@ -7,7 +7,8 @@ import { messages, type MessageKey } from '@/lib/i18n';
 import { fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Textarea } from '@/components/shared';
 import { BulkInvite, InvitationsSent, InviteForm } from '@/components/GymInvitations';
-import { Dialog, DialogFooter } from '@/components/dialog';
+import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
+import { OWNER_MEMBERS } from '@/lib/flags';
 import { GymQrDialog, useGymQrEntry } from '@/components/gym-entrance-qr';
 import { useApp } from '../../providers';
 
@@ -16,6 +17,14 @@ type StaffDraft = { displayName: string; email: string; pin: string; canMessage:
 
 // What every staff member gets; sending messages to members is the owner's choice.
 const BASE_STAFF_SCOPES = ['members', 'checkins', 'trainers', 'gyms'];
+// Every permission the server accepts for gym staff (GYM_STAFF_ACL_SCOPES), in the order the edit dialog lists them.
+const STAFF_SCOPES = ['checkins', 'members', 'trainers', 'gyms', 'payments', 'communications', 'shop'] as const;
+type StaffEdit = { id: string; name: string; displayName: string; scopes: string[]; gymIds: string[] };
+const STAFF_EDIT_ERROR_KEYS: Record<string, MessageKey> = {
+  staff_not_found: 'ownerStaff.err.notFound',
+  staff_not_at_your_gym: 'ownerStaff.err.otherGym',
+  must_assign_to_at_least_one_owned_gym: 'om.staff.err.noGym',
+};
 
 const EMPTY_MEMBER: MemberDraft = { displayName: '', email: '', phone: '', pin: '', plan: 'M' };
 const EMPTY_STAFF: StaffDraft = { displayName: '', email: '', pin: '', canMessage: false };
@@ -64,7 +73,15 @@ export default function OwnerManagePage() {
   const canGymQr = useGymQrEntry('operator');
   const [qrOpen, setQrOpen] = useState(false);
 
-  const gymId = gyms[0]?.id;
+  // Which of the owner's gyms this page manages (flag NEXT_PUBLIC_OWNER_MEMBERS; off, always the first, as before).
+  const [pickedGymId, setPickedGymId] = useState('');
+  const gymId = OWNER_MEMBERS && gyms.some(g => g.id === pickedGymId) ? pickedGymId : gyms[0]?.id;
+  // Owner: change or remove one staff member, remove one trainer (the app's Staff and Trainers screens).
+  const [staffEdit, setStaffEdit] = useState<StaffEdit | null>(null);
+  const [staffRemove, setStaffRemove] = useState<{ id: string; name: string } | null>(null);
+  const [trainerRemove, setTrainerRemove] = useState<{ id: string; name: string } | null>(null);
+  const [rowBusy, setRowBusy] = useState(false);
+  const [rowError, setRowError] = useState<string | null>(null);
   const activeGym = useMemo(() => gyms.find(g => g.id === gymId), [gyms, gymId]);
   // Identity V2: with invitations on, people join with their own account and no PIN is set here.
   const invites = invitesEnabled && token && gymId ? { token, gymId, onSent: () => setInvitesSent(n => n + 1) } : null;
@@ -75,16 +92,17 @@ export default function OwnerManagePage() {
   const canResetPin = isOwner && staffPinOn && !invitesEnabled;
   const staffName = (s: any) => String(s?.displayName || s?.email || '');
 
-  async function load() {
+  async function load(forGymId?: string) {
     if (!token) return;
     setLoading(true);
     try {
       const ownerGyms = await api.ownerGyms(token);
-      const firstGymId = ownerGyms[0]?.id;
+      const wanted = forGymId ?? (OWNER_MEMBERS ? pickedGymId : '');
+      const firstGymId = (ownerGyms.find(g => g.id === wanted) ?? ownerGyms[0])?.id;
       const [memberData, staffData, trainerData, pendingData] = await Promise.all([
         api.ownerMembers(token, firstGymId), api.ownerStaff(token), api.ownerTrainers(token, firstGymId), api.ownerPendingTrainers(token),
       ]);
-      setGyms(ownerGyms); setGymDraft(ownerGyms[0] ?? {}); setMembers(memberData.members ?? []); setStats(memberData.stats ?? {}); setStaff(staffData); setTrainers(trainerData); setPending(pendingData);
+      setGyms(ownerGyms); setGymDraft(ownerGyms.find(g => g.id === firstGymId) ?? {}); setMembers(memberData.members ?? []); setStats(memberData.stats ?? {}); setStaff(staffData); setTrainers(trainerData); setPending(pendingData);
       setMessage(null);
     } catch { setMessage(failed); } finally { setLoading(false); }
   }
@@ -155,10 +173,48 @@ export default function OwnerManagePage() {
     try { await api.ownerDecideTrainer(token, trainerId, gymId, decision); setMessage(saved); await load(); } catch { setMessage(failed); } finally { setBusy(false); }
   }
 
+  function chooseGym(id: string) { setPickedGymId(id); setMessage(null); load(id); }
+
+  const rowErrorText = (err: unknown) => {
+    const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
+    return t((code && STAFF_EDIT_ERROR_KEYS[code]) || 'ownerStaff.err.generic').replace('{name}', staffEdit?.name ?? staffRemove?.name ?? '');
+  };
+  function openStaffEdit(s: any) {
+    setRowError(null);
+    setStaffEdit({ id: s.id, name: staffName(s), displayName: String(s.displayName || ''), scopes: Array.isArray(s.aclPermissions) ? s.aclPermissions : [], gymIds: (Array.isArray(s.gymIds) ? s.gymIds : []).filter((id: string) => gyms.some(g => g.id === id)) });
+  }
+  async function submitStaffEdit(event: FormEvent) {
+    event.preventDefault(); if (!token || !staffEdit || rowBusy) return;
+    if (!staffEdit.displayName.trim()) { setRowError(t('om.edit.nameRequired')); return; }
+    if (staffEdit.gymIds.length === 0) { setRowError(t('om.staff.err.noGym')); return; }
+    setRowBusy(true); setRowError(null);
+    try {
+      await api.ownerUpdateStaff(token, staffEdit.id, { displayName: staffEdit.displayName.trim(), aclPermissions: STAFF_SCOPES.filter(s => staffEdit.scopes.includes(s)), gymIds: staffEdit.gymIds });
+      setStaffEdit(null); await load(); setMessage(saved);
+    } catch (err) { setRowError(rowErrorText(err)); } finally { setRowBusy(false); }
+  }
+  async function confirmStaffRemove() {
+    if (!token || !staffRemove || rowBusy) return;
+    setRowBusy(true); setRowError(null);
+    try { await api.ownerRemoveStaff(token, staffRemove.id); setStaffRemove(null); await load(); setMessage(saved); }
+    catch (err) {
+      // Already gone (a second click, or removed elsewhere): the outcome the owner asked for.
+      if (err instanceof ApiError && err.status === 404) { setStaffRemove(null); await load(); setMessage(saved); }
+      else setRowError(rowErrorText(err));
+    } finally { setRowBusy(false); }
+  }
+  async function confirmTrainerRemove() {
+    if (!token || !trainerRemove || rowBusy) return;
+    setRowBusy(true); setRowError(null);
+    try { await api.ownerRemoveTrainer(token, trainerRemove.id); setTrainerRemove(null); await load(); setMessage(saved); }
+    catch { setRowError(t('om.err.generic')); } finally { setRowBusy(false); }
+  }
+  const manageRows = OWNER_MEMBERS && isOwner;
+
   if (loading) return <div className="flex min-h-[50vh] items-center justify-center"><Spinner /></div>;
 
   return <div className="space-y-6">
-    <PageHeader title={t('ownerManage.title')} description={t('ownerManage.subtitle')} actions={<Button variant="secondary" onClick={load}>{t('ownerManage.reload')}</Button>} />
+    <PageHeader title={t('ownerManage.title')} description={t('ownerManage.subtitle')} actions={<div className="flex flex-wrap items-center gap-3">{OWNER_MEMBERS && gyms.length > 1 && <label className="flex items-center gap-2 text-sm">{t('dash.gym')}<select className="ui-input" value={gymId ?? ''} onChange={e => chooseGym(e.target.value)} data-testid="manage-gym-select">{gyms.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}<Button variant="secondary" onClick={() => load()}>{t('ownerManage.reload')}</Button></div>} />
     {message && <Alert tone={message === saved ? 'success' : 'error'}>{message}</Alert>}
     {resetNotice && <Alert tone="success">{resetNotice}</Alert>}
     <div className="grid gap-3 sm:grid-cols-2"><Card><p className="text-sm text-[var(--color-fg-quaternary)]">{t('ownerManage.total')}</p><p className="text-2xl font-semibold text-[var(--color-fg-primary)]">{stats.totalMembers ?? members.length}</p></Card><Card><p className="text-sm text-[var(--color-fg-quaternary)]">{t('ownerManage.active')}</p><p className="text-2xl font-semibold text-[var(--color-fg-primary)]">{stats.activeMembers ?? stats.activeToday ?? 0}</p></Card></div>
@@ -167,7 +223,7 @@ export default function OwnerManagePage() {
 
     <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.gym')}</h2>{activeGym ? <div className="grid gap-3 sm:grid-cols-2"><Field label={t('ownerManage.name')}><Input aria-label={t('ownerManage.aria.gymName')} value={gymDraft.name || ''} onChange={e => setGymDraft({...gymDraft,name:e.target.value})}/></Field><Field label={t('ownerManage.location')}><Input aria-label={t('ownerManage.aria.gymLocation')} value={gymDraft.location || ''} onChange={e => setGymDraft({...gymDraft,location:e.target.value})}/></Field><div className="flex flex-wrap gap-2 sm:col-span-2"><Button onClick={saveGym} disabled={busy}>{t('ownerManage.save')}</Button>{canGymQr && <Button type="button" variant="secondary" onClick={() => setQrOpen(true)} data-testid="owner-gym-qr">{t('gymQr.action')}</Button>}</div></div> : <p>{t('ownerManage.empty')}</p>}</Card>
 
-    <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.staff')}</h2>{invites ? (isOwner && <div className="max-w-xl"><InviteForm role="staff" {...invites} /></div>) : <form onSubmit={addStaff} className="grid gap-3 sm:grid-cols-4"><Field label={t('ownerManage.name')}><Input required value={staffDraft.displayName} onChange={e => setStaffDraft({...staffDraft,displayName:e.target.value})}/></Field><Field label={t('ownerManage.email')}><Input required type="email" value={staffDraft.email} onChange={e => setStaffDraft({...staffDraft,email:e.target.value})}/></Field><Field label={t('ownerManage.pin')}><Input aria-label={t('ownerManage.aria.staffPin')} required pattern="[0-9]{4}" maxLength={4} value={staffDraft.pin} onChange={e => setStaffDraft({...staffDraft,pin:e.target.value})}/></Field><div className="self-end"><Button type="submit" disabled={busy}>{t('ownerManage.addStaff')}</Button></div><label className="flex items-center gap-2 text-sm sm:col-span-4"><input type="checkbox" data-testid="staff-can-message" checked={staffDraft.canMessage} onChange={e => setStaffDraft({...staffDraft,canMessage:e.target.checked})}/>{t('invites.canMessage')}</label></form>}{staffPinOn ? <ul className="mt-4 divide-y divide-[var(--color-border-secondary)]" data-testid="owner-staff-list">{staff.map(s => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid={`owner-staff-${s.id}`}><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium text-[var(--color-fg-primary)]">{staffName(s)}</span>{s.passwordChangeRequired === true && <Badge tone="warning">{t('ownerStaff.mustChangePin')}</Badge>}</div>{canResetPin && <Button type="button" variant="secondary" size="sm" onClick={() => openReset(s)} data-testid={`owner-staff-reset-${s.id}`}>{t('ownerStaff.resetPin')}</Button>}</li>)}</ul> : <div className="mt-4 flex flex-wrap gap-2">{staff.map(s => <Badge key={s.id} tone="brand">{s.displayName || s.email}</Badge>)}</div>}</Card>
+    <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.staff')}</h2>{invites ? (isOwner && <div className="max-w-xl"><InviteForm role="staff" {...invites} /></div>) : <form onSubmit={addStaff} className="grid gap-3 sm:grid-cols-4"><Field label={t('ownerManage.name')}><Input required value={staffDraft.displayName} onChange={e => setStaffDraft({...staffDraft,displayName:e.target.value})}/></Field><Field label={t('ownerManage.email')}><Input required type="email" value={staffDraft.email} onChange={e => setStaffDraft({...staffDraft,email:e.target.value})}/></Field><Field label={t('ownerManage.pin')}><Input aria-label={t('ownerManage.aria.staffPin')} required pattern="[0-9]{4}" maxLength={4} value={staffDraft.pin} onChange={e => setStaffDraft({...staffDraft,pin:e.target.value})}/></Field><div className="self-end"><Button type="submit" disabled={busy}>{t('ownerManage.addStaff')}</Button></div><label className="flex items-center gap-2 text-sm sm:col-span-4"><input type="checkbox" data-testid="staff-can-message" checked={staffDraft.canMessage} onChange={e => setStaffDraft({...staffDraft,canMessage:e.target.checked})}/>{t('invites.canMessage')}</label></form>}{staffPinOn || manageRows ? <ul className="mt-4 divide-y divide-[var(--color-border-secondary)]" data-testid="owner-staff-list">{staff.map(s => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid={`owner-staff-${s.id}`}><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium text-[var(--color-fg-primary)]">{staffName(s)}</span>{s.passwordChangeRequired === true && <Badge tone="warning">{t('ownerStaff.mustChangePin')}</Badge>}</div><div className="flex flex-wrap gap-2">{canResetPin && <Button type="button" variant="secondary" size="sm" onClick={() => openReset(s)} data-testid={`owner-staff-reset-${s.id}`}>{t('ownerStaff.resetPin')}</Button>}{manageRows && <><Button type="button" variant="secondary" size="sm" onClick={() => openStaffEdit(s)} data-testid={`owner-staff-edit-${s.id}`}>{t('om.act.edit')}</Button><Button type="button" variant="destructive" size="sm" onClick={() => { setRowError(null); setStaffRemove({ id: s.id, name: staffName(s) }); }} data-testid={`owner-staff-remove-${s.id}`}>{t('om.staff.remove')}</Button></>}</div></li>)}</ul> : <div className="mt-4 flex flex-wrap gap-2">{staff.map(s => <Badge key={s.id} tone="brand">{s.displayName || s.email}</Badge>)}</div>}</Card>
     <Dialog open={!!resetFor} onClose={() => { if (!resetBusy) setResetFor(null); }} title={fmt(t('ownerStaff.resetTitle'), { name: resetFor?.name ?? '' })} description={fmt(t('ownerStaff.resetBody'), { name: resetFor?.name ?? '' })} size="sm">
       <form id="owner-reset-pin-form" onSubmit={submitResetPin} noValidate className="space-y-3">
         {resetError && <Alert tone="error">{resetError}</Alert>}
@@ -179,9 +235,34 @@ export default function OwnerManagePage() {
       </DialogFooter>
     </Dialog>
 
+    <Dialog open={!!staffEdit} onClose={() => { if (!rowBusy) setStaffEdit(null); }} title={fmt(t('om.staff.editTitle'), { name: staffEdit?.name ?? '' })} testId="owner-staff-edit-dialog">
+      <form id="owner-staff-edit-form" onSubmit={submitStaffEdit} noValidate className="space-y-4 px-6 py-4">
+        {rowError && <Alert tone="error">{rowError}</Alert>}
+        <Field label={t('ownerManage.name')} required><Input value={staffEdit?.displayName ?? ''} onChange={e => setStaffEdit(s => s && { ...s, displayName: e.target.value })} data-testid="owner-staff-edit-name" /></Field>
+        <fieldset className="space-y-2"><legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{t('om.staff.permissions')}</legend>
+          {STAFF_SCOPES.map(scope => <label key={scope} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={`owner-staff-scope-${scope}`} checked={!!staffEdit?.scopes.includes(scope)} onChange={e => setStaffEdit(s => s && { ...s, scopes: e.target.checked ? [...s.scopes, scope] : s.scopes.filter(x => x !== scope) })} />{t(`om.staff.scope.${scope}`)}</label>)}
+        </fieldset>
+        {gyms.length > 1 && <fieldset className="space-y-2"><legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{t('om.staff.gyms')}</legend>
+          {gyms.map(g => <label key={g.id} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={`owner-staff-gym-${g.id}`} checked={!!staffEdit?.gymIds.includes(g.id)} onChange={e => setStaffEdit(s => s && { ...s, gymIds: e.target.checked ? [...s.gymIds, g.id] : s.gymIds.filter(x => x !== g.id) })} />{g.name}</label>)}
+        </fieldset>}
+      </form>
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={() => setStaffEdit(null)} disabled={rowBusy}>{t('common.cancel')}</Button>
+        <Button type="submit" form="owner-staff-edit-form" loading={rowBusy} data-testid="owner-staff-edit-submit">{t('ownerManage.save')}</Button>
+      </DialogFooter>
+    </Dialog>
+    <ConfirmDialog open={!!staffRemove} onClose={() => { if (!rowBusy) setStaffRemove(null); }} onConfirm={confirmStaffRemove} busy={rowBusy}
+      title={fmt(t('om.staff.removeTitle'), { name: staffRemove?.name ?? '' })}
+      description={<>{t('om.staff.removeBody')}{rowError && <span className="mt-2 block text-[var(--color-error-700)]" role="alert">{rowError}</span>}</>}
+      confirmLabel={t('om.staff.remove')} cancelLabel={t('common.cancel')} />
+    <ConfirmDialog open={!!trainerRemove} onClose={() => { if (!rowBusy) setTrainerRemove(null); }} onConfirm={confirmTrainerRemove} busy={rowBusy}
+      title={fmt(t('om.trainer.removeTitle'), { name: trainerRemove?.name ?? '' })}
+      description={<>{t('om.trainer.removeBody')}{rowError && <span className="mt-2 block text-[var(--color-error-700)]" role="alert">{rowError}</span>}</>}
+      confirmLabel={t('om.trainer.remove')} cancelLabel={t('common.cancel')} />
+
     <GymQrDialog gym={qrOpen && activeGym ? { id: activeGym.id, name: activeGym.name } : null} scope="operator" onClose={() => setQrOpen(false)} />
 
-    <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.trainers')}</h2>{invites && isOwner && <div className="mb-4 max-w-xl"><InviteForm role="trainer" {...invites} /></div>}<div className="flex flex-wrap gap-2">{trainers.map(tr => <Badge key={tr.id} tone={tr.verified ? 'success':'gray'}>{tr.displayName}</Badge>)}</div>{pending.length > 0 && <div className="mt-5 space-y-2"><h3 className="text-sm font-medium text-[var(--color-fg-primary)]">{t('ownerManage.pending')}</h3>{pending.map(tr => <div key={tr.id} className="flex items-center justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3"><span>{tr.displayName}</span><div className="flex gap-2"><Button size="sm" onClick={() => decideTrainer(tr.id,'approve')}>{t('ownerManage.approve')}</Button><Button size="sm" variant="secondary" onClick={() => decideTrainer(tr.id,'reject')}>{t('ownerManage.reject')}</Button></div></div>)}</div>}</Card>
+    <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.trainers')}</h2>{invites && isOwner && <div className="mb-4 max-w-xl"><InviteForm role="trainer" {...invites} /></div>}{manageRows ? <ul className="divide-y divide-[var(--color-border-secondary)]" data-testid="owner-trainer-list">{trainers.map(tr => <li key={tr.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><Badge tone={tr.verified ? 'success':'gray'}>{tr.displayName}</Badge><Button type="button" variant="destructive" size="sm" onClick={() => { setRowError(null); setTrainerRemove({ id: tr.id, name: String(tr.displayName || '') }); }} data-testid={`owner-trainer-remove-${tr.id}`}>{t('om.trainer.remove')}</Button></li>)}</ul> : <div className="flex flex-wrap gap-2">{trainers.map(tr => <Badge key={tr.id} tone={tr.verified ? 'success':'gray'}>{tr.displayName}</Badge>)}</div>}{pending.length > 0 && <div className="mt-5 space-y-2"><h3 className="text-sm font-medium text-[var(--color-fg-primary)]">{t('ownerManage.pending')}</h3>{pending.map(tr => <div key={tr.id} className="flex items-center justify-between rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3"><span>{tr.displayName}</span><div className="flex gap-2"><Button size="sm" onClick={() => decideTrainer(tr.id,'approve')}>{t('ownerManage.approve')}</Button><Button size="sm" variant="secondary" onClick={() => decideTrainer(tr.id,'reject')}>{t('ownerManage.reject')}</Button></div></div>)}</div>}</Card>
 
     <Card><h2 className="mb-4 text-lg font-semibold text-[var(--color-fg-primary)]">{t('ownerManage.access')}</h2><div className="flex gap-3"><Link href="/checkins"><Button variant="secondary">{t('ownerManage.review')}</Button></Link><Link href="/scan"><Button>{t('ownerManage.scan')}</Button></Link></div></Card>
   </div>;
