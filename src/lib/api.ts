@@ -2117,7 +2117,7 @@ export interface PartnerSettlementLine {
   memberName?: string | null;
   date?: string;
   slot?: string | null;
-  basis?: 'completed' | 'took_place';
+  basis?: 'completed' | 'no_show' | 'took_place';
   listPriceTzs?: number;
   memberPaidTzs?: number;
   // A vendor's share of a delivered order.
