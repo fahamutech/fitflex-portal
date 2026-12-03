@@ -8,17 +8,26 @@ import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { commercialApi, Overview } from '@/lib/partner-commercial';
 import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/shared';
+import { useApp } from '../../app/providers';
+import { PARTNER_BILLING_ADMIN } from '@/lib/flags';
 import { useCom } from './commercial/common';
 import { FeaturesSection, OverviewSection, PlansSection } from './commercial/sections-config';
 import { InsightsSection, RulesSection } from './commercial/sections-insights';
+import { RevenueSection } from './commercial/sections-revenue';
 import { ApprovalsSection, ArrangementsSection, CohortsSection, HistorySection, OverridesSection, PartnersSection, SimulatorSection, Subject } from './commercial/sections-partners';
 
-const TABS = ['overview', 'insights', 'plans', 'features', 'partners', 'cohorts', 'arrangements', 'overrides', 'rules', 'approvals', 'simulator', 'history'] as const;
+const TABS = ['overview', 'insights', 'plans', 'features', 'partners', 'cohorts', 'arrangements', 'overrides', 'rules', 'approvals', 'simulator', 'history', 'revenue'] as const;
+/** Who sees the Revenue section (partner billing P4): any finance permission, or the people who prepare and approve its configuration. */
+const REVENUE_SCOPES = ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve', 'partner_commercial', 'partner_commercial_approve'];
 type Tab = typeof TABS[number];
 const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 
 export function CommercialCentre() {
   const { token, tc } = useCom();
+  const { hasPermission } = useApp();
+  const revenue = PARTNER_BILLING_ADMIN && REVENUE_SCOPES.some(s => hasPermission(s));
+  // Someone with Revenue permissions only cannot read the commercial overview: they get the Revenue section alone.
+  const [financeOnly, setFinanceOnly] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +50,11 @@ export function CommercialCentre() {
   const load = useCallback(async () => {
     if (!token) return;
     setError(null);
-    try { setOverview(await commercialApi.overview(token)); } catch (e) {
+    try { setOverview(await commercialApi.overview(token)); setFinanceOnly(false); } catch (e) {
+      if (revenue && e instanceof ApiError && e.status === 403) { setFinanceOnly(true); setTab('revenue'); return; }
       setError(e instanceof ApiError && e.status === 403 ? tc('com.forbidden') : e instanceof ApiError && e.status === 404 ? tc('com.notAvailable') : tc('com.loadError'));
     }
-  }, [token, tc]);
+  }, [token, tc, revenue]);
   useEffect(() => { void load(); }, [load, version]);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
   const openPartner = useCallback((s: Subject) => { setSubject(s); go('simulator'); }, [go]);
@@ -68,12 +78,17 @@ export function CommercialCentre() {
       </section>
       {error ? (
         <Alert tone="error"><span data-testid="com-error">{error}</span>{' '}<button className="underline" onClick={() => void load()}>{tc('com.retry')}</button></Alert>
+      ) : financeOnly ? (
+        <>
+          <p className="text-sm text-[var(--color-fg-tertiary)]" data-testid="com-finance-only">{tc('com.financeOnly')}</p>
+          <RevenueSection />
+        </>
       ) : !overview ? (
         <div className="flex h-40 items-center justify-center" role="status" aria-label={tc('com.loading')}><Spinner className="h-6 w-6" /></div>
       ) : (
         <>
           <Tabs idBase="com" label={tc('com.tabs.label')} value={tab} onChange={go}
-            items={TABS.map(k => ({ key: k, label: tc(`com.tab.${k}`), ...(k === 'approvals' && overview.counts.pendingRequests ? { count: overview.counts.pendingRequests } : {}) }))} />
+            items={TABS.filter(k => k !== 'revenue' || revenue).map(k => ({ key: k, label: tc(`com.tab.${k}`), ...(k === 'approvals' && overview.counts.pendingRequests ? { count: overview.counts.pendingRequests } : {}) }))} />
           {/* Only the open section is mounted, so each loads its own data when it is opened. */}
           <TabPanel idBase="com" tabKey={tab} active>
             <div key={`${tab}-${version}`}>
@@ -89,6 +104,7 @@ export function CommercialCentre() {
               {tab === 'history' && <HistorySection />}
               {tab === 'insights' && <InsightsSection />}
               {tab === 'rules' && <RulesSection />}
+              {tab === 'revenue' && revenue && <RevenueSection />}
             </div>
           </TabPanel>
         </>

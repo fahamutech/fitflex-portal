@@ -91,7 +91,9 @@ test.describe('flag on', () => {
   test('overview: says plainly that charging and enforcement are off, and lists what must be cleared first', async ({ page }) => {
     await open(page, 'uat_maker');
     await expect(page.getByTestId('com-banner-title')).toHaveText('Charging is off. Feature enforcement is off.');
-    await expect(page.getByRole('tablist', { name: 'Commercial sections' }).getByRole('tab')).toHaveCount(12);
+    // Twelve commercial sections, and Revenue (partner billing, P4) for someone who may prepare its configuration.
+    await expect(page.getByRole('tablist', { name: 'Commercial sections' }).getByRole('tab')).toHaveCount(13);
+    await expect(page.locator('#com-tab-revenue')).toBeVisible();
     await expect(page.getByTestId('com-tile-features')).toContainText('Registered features');
     await expect(page.getByTestId('com-check-wildcard_plans')).toContainText('Clear'); // since P3 the default plans are explicit lists
     await expect(page.locator('a[href^="/admin/commercial"]').first()).toBeVisible();

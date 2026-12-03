@@ -69,6 +69,15 @@ export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === '
 export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL === 'true';
 
 /**
+ * Revenue section of the Commercial Management Centre (partner billing P4; backend fitflex-functions
+ * docs/partner-billing-api.md): charges, TEST invoices, payment notices, subscriptions, credits, approvals, reports, and
+ * the six finance permissions on the Portal Users page. Needs the commercial centre flag too. Off, the section and the
+ * permissions are absent and no billing request is made. The server has its own PARTNER_BILLING switches. Every record
+ * is a test record: nothing here charges a partner or restricts one. Default off.
+ */
+export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEXT_PUBLIC_PARTNER_BILLING === 'true';
+
+/**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
  * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
  * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls

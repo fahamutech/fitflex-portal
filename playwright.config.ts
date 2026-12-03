@@ -93,6 +93,7 @@ export default defineConfig({
     /member-portal\.spec\.ts$/,
     /gym-passes\.spec\.ts$/,
     /partner-commercial\.spec\.ts$/,
+    /partner-billing\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
     /vendor-workspace\.spec\.ts$/,
   ],

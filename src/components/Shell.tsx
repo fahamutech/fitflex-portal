@@ -54,7 +54,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -263,7 +263,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/approvals',     labelKey: 'admin.nav.approvals',      icon: ShieldCheck,     groupKey: 'nav.group.operations', aclScope: 'approvals' },
   { href: '/admin/settings',      labelKey: 'admin.nav.settings',       icon: Settings,        groupKey: 'nav.group.system',   aclScope: 'settings' },
   // Commercial Management Centre (partner plans P2): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Charging and enforcement are off.
-  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve'] }] : []),
+  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve', ...(PARTNER_BILLING_ADMIN ? ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve'] : [])] }] : []),
   { href: '/admin/users',         labelKey: 'admin.nav.users',          icon: UserCog,         groupKey: 'nav.group.system',   aclScope: 'users' },
   { href: '/admin/audit',         labelKey: 'auditLog.nav',             icon: ScrollText,      groupKey: 'nav.group.system',   aclScope: 'audit' },
 ];
