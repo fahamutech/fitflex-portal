@@ -77,3 +77,12 @@ export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCI
  * only, editing or removing a staff member and removing a trainer.
  */
 export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
+
+/**
+ * Vendor workspace on the web (Partner Portal parity, slice 2): the vendor pages that used to say "use the FitFlex
+ * app". Slice 2a: Customer enquiries (/vendor/enquiries), Staff (/vendor/staff) and, on Products, pause / put back on
+ * sale, duplicate and delete. Off, the nav items and the row actions are absent, both pages show "not available yet"
+ * and make no request, and the "Manage staff in the FitFlex app" note stays. Only routes the app already calls; the
+ * server decides what each person may do. Default off.
+ */
+export const VENDOR_WORKSPACE = process.env.NEXT_PUBLIC_VENDOR_WORKSPACE === 'true';
