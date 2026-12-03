@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import { RefreshCw, CheckCircle2, XCircle, Banknote, Undo2 } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ApiError, Refund, RefundStatus, RefundClawbackAdjustment, RefundClawbackResult } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, ErrorState, Select } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, ErrorState, Select, FilterChip, KeyValueList, SkeletonTable } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
-import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
+import { ConfirmDialog, Dialog, DialogFooter, SidePanel } from '@/components/dialog';
 import { formatNumber, money } from '@/lib/admin-utils';
 import { ADJUSTMENT_STATUS } from '@/lib/settlements';
 import { REFUND_SCOPES, refundScopeKey } from '@/lib/events';
@@ -69,6 +69,8 @@ export default function RefundsPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('approved');
   const [action, setAction] = useState<Action | null>(null);
+  // Read-only detail panel (Phase 2B S4), by id so it follows a reload.
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [fields, setFields] = useState({ amount: '', note: '', noteSw: '', endAccess: 'default' as EndAccessChoice, reference: '', paidTo: '' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -293,7 +295,11 @@ export default function RefundsPage() {
       key: 'memberId', header: t('refunds.col.for'), sortable: true,
       cell: (r) => (
         <div>
-          <div className="text-sm font-medium text-[var(--color-fg-primary)]">{r.member?.displayName || r.member?.email || r.memberId}</div>
+          {/* The name opens the read-only detail panel; every action stays on the row. */}
+          <button type="button" onClick={() => setDetailId(r.id)} aria-haspopup="dialog" title={t('refunds.detail.open')} data-testid="refund-open-detail"
+            className="text-left text-sm font-medium text-[var(--color-fg-primary)] underline-offset-2 hover:underline">
+            {r.member?.displayName || r.member?.email || r.memberId}
+          </button>
           <div className="text-xs text-[var(--color-fg-quaternary)]">{r.member?.phone || '—'}</div>
         </div>
       ),
@@ -355,6 +361,59 @@ export default function RefundsPage() {
     },
   ];
 
+  /**
+   * Read-only detail of one refund (Phase 2B S4). No action lives here: Approve, Reject, Mark paid and the
+   * clawback steps stay on the row with their own dialogs. Shows nothing the table does not already show.
+   */
+  const detailPanel = () => {
+    const r = detailId ? refunds.find(x => x.id === detailId) ?? null : null;
+    if (!r) return null;
+    const steps: Array<{ key: string; done: boolean; text: string; sub?: string | null }> = [
+      { key: 'raised', done: true, text: `${t('refunds.detail.raised')} · ${whenText(r.createdAt, locale)}` },
+    ];
+    if (r.decidedAt) steps.push({ key: 'decided', done: true, text: `${t('refunds.detail.decided')} · ${whenText(r.decidedAt, locale)}`, sub: r.status === 'rejected' ? r.decisionNote : null });
+    if (r.paidAt) steps.push({ key: 'paid', done: true, text: `${t('refunds.detail.paid')} · ${whenText(r.paidAt, locale)}`, sub: r.paidTo ? fill(t('refunds.paidTo'), { who: r.paidTo }) : null });
+    if (r.status === 'requested' || r.status === 'approved') {
+      steps.push({
+        key: 'now', done: false,
+        text: r.secondApproverRequired && r.approvalStage ? t(refundStageKey(r.approvalStage)) : (FILTER_LABEL[r.status] ? t(FILTER_LABEL[r.status]) : r.status),
+        sub: auditLine(r),
+      });
+    }
+    return (
+      <SidePanel open onClose={() => setDetailId(null)} title={r.member?.displayName || r.member?.email || r.memberId} description={kindText(r.kind)} testId="refund-detail-panel">
+        <div className="flex flex-wrap gap-1.5">
+          {r.secondApproverRequired && r.approvalStage
+            ? <Badge tone={REFUND_STAGE_TONE[r.approvalStage] ?? 'warning'}>{t(refundStageKey(r.approvalStage))}</Badge>
+            : <Badge tone={STATUS_TONE[r.status] ?? 'gray'}>{FILTER_LABEL[r.status] ? t(FILTER_LABEL[r.status]) : r.status}</Badge>}
+        </div>
+        <KeyValueList items={[
+          { label: t('refunds.col.amount'), value: <span className="tabular-nums">{money(r.amountTzs)}</span> },
+          { label: t('refunds.col.what'), value: `${kindText(r.kind)} · ${REASON[r.reasonCode] ? t(REASON[r.reasonCode]) : r.reasonCode}` },
+          ...(r.kind === 'event_order' && r.event?.title ? [{ label: t('refunds.col.for'), value: `${r.event.title}${r.orderReference ? ` · ${r.orderReference}` : ''}` }] : []),
+          ...(r.note ? [{ label: t('payments.detail.note'), value: <span className="font-normal">“{r.note}”</span> }] : []),
+          ...(r.paymentReference ? [{ label: t('refunds.col.reference'), value: <span className="font-mono">{r.paymentReference}</span> }] : []),
+          { label: t('refunds.detail.id'), value: <span className="font-mono text-xs font-normal">{r.id}</span> },
+        ]} />
+        <section aria-labelledby="refund-detail-history">
+          <h3 id="refund-detail-history" className="mb-3 text-base font-semibold text-[var(--color-fg-primary)]">{t('refunds.detail.history')}</h3>
+          <ol className="m-0 list-none space-y-3 p-0" data-testid="refund-detail-steps">
+            {steps.map(step => (
+              <li key={step.key} className="flex gap-3 text-sm">
+                <span aria-hidden="true" className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${step.done ? 'bg-[var(--color-forest)]' : 'border-2 border-[var(--color-border-input)] bg-[var(--color-bg-primary)]'}`} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className={step.done ? 'text-[var(--color-fg-primary)]' : 'font-semibold text-[var(--color-fg-primary)]'}>{step.text}</span>
+                  {step.sub && <span className="mt-0.5 block text-[var(--color-fg-tertiary)]">{step.sub}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <p className="text-sm text-[var(--color-fg-tertiary)]">{t('refunds.detail.actionsNote')}</p>
+      </SidePanel>
+    );
+  };
+
   const title = t(action?.kind === 'paid' ? 'refunds.dialog.paidTitle' : action?.kind === 'approve' ? 'refunds.dialog.approveTitle' : 'refunds.dialog.rejectTitle');
   // Nothing loaded: one error with a retry instead of a zero count and an empty table.
   const nothingLoaded = loadFailed && !refunds.length;
@@ -395,7 +454,7 @@ export default function RefundsPage() {
       )}
 
       {loading && !refunds.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+        <div aria-busy="true" data-testid="refunds-loading"><SkeletonTable rows={6} columns={6} /></div>
       ) : nothingLoaded ? (
         <div data-testid="refunds-load-error">
           <ErrorState title={t('refunds.loadFailedTitle')} message={t('refunds.loadFailedBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
@@ -413,18 +472,9 @@ export default function RefundsPage() {
               extraFilters={
                 <div className="flex flex-wrap gap-x-1 gap-y-5" role="group" aria-label={t('refunds.filtersLabel')}>
                   {FILTERS.map(f => (
-                    <button
-                      key={f}
-                      type="button"
-                      aria-pressed={filter === f}
-                      onClick={() => setFilter(f)}
-                      data-testid={`refund-filter-${f}`}
-                      className={`hit-target px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
-                        filter === f ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)]' : 'text-[var(--color-fg-tertiary)] hover:bg-[var(--color-bg-tertiary)]'
-                      }`}
-                    >
+                    <FilterChip key={f} compact selected={filter === f} onClick={() => setFilter(f)} data-testid={`refund-filter-${f}`}>
                       {t(FILTER_LABEL[f])}
-                    </button>
+                    </FilterChip>
                   ))}
                   {eventRefunds.length > 0 && (
                     <>
@@ -490,6 +540,8 @@ export default function RefundsPage() {
           </div>
         </Card>
       )}
+
+      {detailPanel()}
 
       <ConfirmDialog
         open={approveAllOpen}

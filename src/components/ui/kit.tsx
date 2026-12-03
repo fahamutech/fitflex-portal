@@ -23,17 +23,24 @@ export function Toolbar({ className, children, ...rest }: HTMLAttributes<HTMLDiv
 export function FilterChip({
   selected = false,
   count,
+  compact = false,
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean; count?: number }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  selected?: boolean;
+  count?: number;
+  /** A 24px-tall chip for a dense table toolbar. It still answers taps over 44px (hit-target). */
+  compact?: boolean;
+}) {
   return (
     <button
       type="button"
       {...rest}
       aria-pressed={selected}
       className={cn(
-        'hit-target inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors',
+        'hit-target inline-flex items-center gap-1.5 rounded-full border font-semibold transition-colors',
+        compact ? 'px-3 py-[3px] text-xs' : 'min-h-9 px-3.5 text-sm',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
         selected

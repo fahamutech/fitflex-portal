@@ -41,6 +41,9 @@ const STALE = ['not_held', 'not_refundable', 'refund_already_requested', 'paymen
  * (never paid) here; approval and payment stay on the Refunds screen. Dormant until the server flag
  * HELD_PAYMENTS_WORKLIST is on (404 feature_disabled => "not switched on", not an error). Scope `payments`.
  */
+/** Rows a page (Phase 2B S4). */
+const HELD_PAGE = 25;
+
 export default function HeldPaymentsPage() {
   const { token, t, locale } = useApp();
   const toast = useToast();
@@ -48,6 +51,9 @@ export default function HeldPaymentsPage() {
   const [items, setItems] = useState<HeldPayment[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'off'>('loading');
   const [refunding, setRefunding] = useState<HeldPayment | null>(null);
+  // Phase 2B S4: search and paging in the browser, over the rows already loaded.
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   /** `silent` reloads behind an open dialog: no skeleton, and a failed reload keeps what is on screen. Returns the fresh rows or null. */
   const load = useCallback(async (silent = false): Promise<HeldPayment[] | null> => {
@@ -81,21 +87,38 @@ export default function HeldPaymentsPage() {
 
   const heldText = (r: string) => t((HELD_REASONS.includes(r) ? `heldPayments.held.${r}` : 'heldPayments.held.other') as MessageKey);
 
+  const q = query.trim().toLowerCase();
+  const matching = q ? items.filter(r => [r.transactionId, r.memberId, r.paymentRequestId].some(v => (v ?? '').toLowerCase().includes(q))) : items;
+  const pages = Math.max(1, Math.ceil(matching.length / HELD_PAGE));
+  const current = Math.min(page, pages);
+  const shown = matching.slice((current - 1) * HELD_PAGE, current * HELD_PAGE);
+
   return (
     <div className="space-y-4" data-testid="held-payments">
       {header}
-      <div className="max-w-xs">
-        <Field label={t('heldPayments.filter.label')}>
-          <Select value={status} onChange={e => setStatus(e.target.value as HeldStatus)} data-testid="held-filter">
-            <option value="open">{t('heldPayments.filter.open')}</option>
-            <option value="resolved">{t('heldPayments.filter.resolved')}</option>
-          </Select>
-        </Field>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full max-w-xs">
+          <Field label={t('heldPayments.filter.label')}>
+            <Select value={status} onChange={e => { setStatus(e.target.value as HeldStatus); setPage(1); }} data-testid="held-filter">
+              <option value="open">{t('heldPayments.filter.open')}</option>
+              <option value="resolved">{t('heldPayments.filter.resolved')}</option>
+            </Select>
+          </Field>
+        </div>
+        {state === 'ready' && items.length > 0 && (
+          <div className="w-full max-w-xs">
+            <Field label={t('heldPayments.search')}>
+              <Input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} data-testid="held-search" />
+            </Field>
+          </div>
+        )}
       </div>
       {state === 'loading' ? <div aria-busy="true"><SkeletonTable rows={5} columns={5} /></div>
         : state === 'error' ? <ErrorState title={t('heldPayments.loadFailed')} onRetry={() => void load()} retryLabel={t('common.tryAgain')} />
         : items.length === 0 ? <EmptyState title={t(status === 'open' ? 'heldPayments.empty' : 'heldPayments.emptyResolved')} />
+        : matching.length === 0 ? <div data-testid="held-no-match"><EmptyState title={t('heldPayments.noMatch')} /></div>
         : (
+          <>
           <Card className="p-0">
             <Table aria-label={t('heldPayments.title')} data-testid="held-table">
               <THead>
@@ -108,7 +131,7 @@ export default function HeldPaymentsPage() {
                 </Tr>
               </THead>
               <TBody>
-                {items.map(r => (
+                {shown.map(r => (
                   <Tr key={`${r.paymentRequestId}|${r.transactionId}`} data-testid={`held-row-${r.transactionId ?? r.paymentRequestId}`}>
                     <Td>
                       <div className="font-mono text-xs">{r.transactionId ?? '—'}</div>
@@ -143,6 +166,16 @@ export default function HeldPaymentsPage() {
               </TBody>
             </Table>
           </Card>
+          {matching.length > HELD_PAGE && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--color-fg-tertiary)]" data-testid="held-pager">
+              <span role="status">{(current - 1) * HELD_PAGE + 1}–{Math.min(current * HELD_PAGE, matching.length)} {t('common.of')} {matching.length}</span>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" className="min-h-11" disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('common.previousPage')}</Button>
+                <Button variant="secondary" size="sm" className="min-h-11" disabled={current >= pages} onClick={() => setPage(current + 1)}>{t('common.nextPage')}</Button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       {refunding && (
         <RefundDialog
