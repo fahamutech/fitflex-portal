@@ -28,7 +28,7 @@ async function signIn(page: Page, user: Record<string, unknown>) {
   await page.addInitScript(u => { localStorage.setItem('token', 'tok'); localStorage.setItem('user', JSON.stringify(u)); }, user);
 }
 
-async function mockApi(page: Page, opts: { permissions?: string[]; userType?: string; profile?: any; shopAreas?: boolean; override?: (seen: Seen, route: Route) => Promise<unknown> | undefined } = {}) {
+async function mockApi(page: Page, opts: { permissions?: string[]; userType?: string; profile?: any; shopAreas?: boolean; tools?: Record<string, unknown>; products?: any[]; override?: (seen: Seen, route: Route) => Promise<unknown> | undefined } = {}) {
   const seen: Seen[] = [];
   const state: State = {
     enquiries: [
@@ -37,7 +37,7 @@ async function mockApi(page: Page, opts: { permissions?: string[]; userType?: st
     ],
     staff: [{ id: 'stf_1', displayName: 'Juma Desk', email: 'juma@example.com', phone: '+255712000009', vendorRole: 'orders_manager', vendorPermissions: ['orders'], accountStatus: 'active', createdAt: '2026-10-01T00:00:00.000Z' }],
     profile: opts.profile ?? {},
-    products: [{ id: 'prd_1', vendorId: 'usr_vendor', name: 'Whey Protein', category: 'supplements_nutrition', priceTzs: 85000, stock: 10, status: 'active', approvalStatus: 'approved', images: [], variants: [] }],
+    products: opts.products ?? [{ id: 'prd_1', vendorId: 'usr_vendor', name: 'Whey Protein', category: 'supplements_nutrition', priceTzs: 85000, stock: 10, status: 'active', approvalStatus: 'approved', images: [], variants: [] }],
   };
   await page.route(/^https?:\/\/(?!localhost[:/])/, route => route.abort());
   await page.route(`${API}/**`, async route => {
@@ -50,7 +50,7 @@ async function mockApi(page: Page, opts: { permissions?: string[]; userType?: st
     const custom = opts.override?.(hit, route);
     if (custom) return custom;
     const { method, path } = hit;
-    if (path === '/vendor/me') return route.fulfill({ json: { vendorId: 'usr_vendor', businessName: 'Dar Fitness Gear', userType: opts.userType ?? 'vendor', vendorRole: null, permissions: opts.permissions ?? ALL, approvalStatus: 'approved', accountStatus: 'active', tools: { portal: true, stockLedger: false, customers: true, ...(opts.shopAreas ? { merch: { shopAreas: true } } : {}) } } });
+    if (path === '/vendor/me') return route.fulfill({ json: { vendorId: 'usr_vendor', businessName: 'Dar Fitness Gear', userType: opts.userType ?? 'vendor', vendorRole: null, permissions: opts.permissions ?? ALL, approvalStatus: 'approved', accountStatus: 'active', tools: { portal: true, stockLedger: false, customers: true, ...(opts.shopAreas ? { merch: { shopAreas: true } } : {}), ...(opts.tools ?? {}) } } });
     if (path === '/shop/categories') return route.fulfill({ json: { categories: [{ key: 'supplements_nutrition', en: 'Supplements & nutrition', sw: 'Virutubisho' }, { key: 'equipment', en: 'Equipment', sw: 'Vifaa' }] } });
     if (path === '/shop/areas') return route.fulfill({ json: { areas: AREAS } });
     if (path === '/vendor/profile' && method === 'GET') return route.fulfill({ json: state.profile });
@@ -79,6 +79,10 @@ async function mockApi(page: Page, opts: { permissions?: string[]; userType?: st
     const off = path.match(/^\/vendor\/staff\/(\w+)\/disable$/);
     if (off) { const s = state.staff.find(x => x.id === off[1]); s.accountStatus = 'suspended'; return route.fulfill({ json: s }); }
     if (path === '/vendor/products' && method === 'GET') return route.fulfill({ json: state.products });
+    if (path === '/vendor/tax-rates') return route.fulfill({ json: { codes: [{ code: 'A', nameEn: 'Standard rate', ratePct: 18 }, { code: 'E', nameEn: 'Exempt', exempt: true, ratePct: null }] } });
+    if (path === '/vendor/products' && method === 'POST') { await new Promise(r => setTimeout(r, 300)); const row = { id: `prd_${state.products.length + 1}`, vendorId: 'usr_vendor', status: 'active', approvalStatus: 'pending', ...body }; state.products = [...state.products, row]; return route.fulfill({ status: 201, json: row }); }
+    const put = method === 'PUT' && path.match(/^\/vendor\/products\/(prd_\w+)$/);
+    if (put && put[1] !== 'prd_1') { const i = state.products.findIndex(p => p.id === put[1]); state.products[i] = { ...state.products[i], ...body }; return route.fulfill({ json: state.products[i] }); }
     if (path === '/vendor/products/prd_1' && method === 'PUT') { state.products[0] = { ...state.products[0], ...body }; return route.fulfill({ json: state.products[0] }); }
     if (path === '/vendor/products/prd_1/duplicate') { await new Promise(r => setTimeout(r, 300)); const copy = { ...state.products[0], id: `prd_${state.products.length + 1}`, name: 'Whey Protein Copy', approvalStatus: 'pending' }; state.products = [...state.products, copy]; return route.fulfill({ status: 201, json: copy }); }
     if (path === '/vendor/products/prd_1' && method === 'DELETE') {
@@ -328,6 +332,178 @@ test.describe('flag on', () => {
     for (const id of ['profile-save', 'profile-logo-pick', 'profile-payout']) await expect(page.getByTestId(id)).toHaveCount(0);
     expect(api.calls('PUT', '/vendor/profile')).toHaveLength(0);
   });
+
+  test('adding a product: problems are marked, then it is saved once and the form turns into an edit', async ({ page }) => {
+    await signIn(page, VENDOR);
+    const api = await mockApi(page, { products: [] });
+    await page.goto('/vendor/products/');
+    await page.getByTestId('product-add').click();
+    await expect(page.getByTestId('pf-title')).toHaveText('Add a product');
+    await page.getByTestId('pf-price').fill('85000');
+    await page.getByTestId('pf-discount').fill('90000');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-error')).toContainText('Fix the marked fields first.');
+    await expect(page.getByTestId('pf-form')).toContainText('Enter a name.');
+    await expect(page.getByTestId('pf-form')).toContainText('must be lower than the price');
+    expect(api.calls('POST', '/vendor/products')).toHaveLength(0);
+
+    await page.getByTestId('pf-name').fill('Whey Protein 1kg');
+    await page.getByTestId('pf-description').fill('Vanilla and chocolate.');
+    await page.getByTestId('pf-category').selectOption('supplements_nutrition');
+    await page.getByTestId('pf-discount').fill('80000');
+    await page.getByTestId('pf-stock').fill('20');
+    await page.getByTestId('pf-variant-names').fill('Vanilla, Chocolate ,');
+    await page.getByTestId('pf-photo-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await expect(page.getByTestId('pf-photo-error')).toContainText('could not be read as a photo');
+    await page.getByTestId('pf-photo-file').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+    await expect(page.getByTestId('pf-photo-0')).toBeVisible();
+    await page.getByTestId('pf-photo-file').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: PNG });
+    await expect(page.getByTestId('pf-photo-1')).toBeVisible();
+    await expect(page.getByTestId('pf-photo-add')).toHaveCount(0); // two photos, as in the app
+    await page.getByTestId('pf-save').dblclick();
+    await expect(page.getByTestId('pf-notice')).toContainText('Whey Protein 1kg was added');
+    const sent = api.calls('POST', '/vendor/products');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toMatchObject({
+      name: 'Whey Protein 1kg', description: 'Vanilla and chocolate.', category: 'supplements_nutrition', brand: '', sku: '', priceTzs: 85000, discountPriceTzs: 80000,
+      weightKg: null, visibility: 'visible', stock: 20, variants: [{ name: 'Vanilla' }, { name: 'Chocolate' }],
+    });
+    expect(sent[0].body.images).toHaveLength(2);
+    expect(sent[0].body.images[0]).toMatch(/^data:image\/jpeg;base64,/);
+    for (const key of ['stockSeen', 'costTzs', 'reorderLevel', 'vatCode', 'targetGender', 'barcodes']) expect(key in sent[0].body).toBe(false);
+
+    await expect(page).toHaveURL(/id=prd_1/);
+    await expect(page.getByTestId('pf-title')).toHaveText('Edit product');
+    await page.getByTestId('pf-brand').fill('MyoFuel');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('was saved');
+    expect(api.calls('POST', '/vendor/products')).toHaveLength(1); // never a second product
+  });
+
+  test('editing without the stock ledger: stock travels only when changed, with the count the form loaded', async ({ page }) => {
+    await signIn(page, VENDOR);
+    const api = await mockApi(page, { products: [{ id: 'prd_9', vendorId: 'usr_vendor', name: 'Yoga Mat', category: 'old free text', priceTzs: 40000, stock: 7, status: 'active', approvalStatus: 'approved', images: ['/storage/c1/mat.webp'], variants: [{ name: 'Blue' }] }] });
+    await page.goto('/vendor/products/');
+    await page.getByTestId('edit-prd_9').locator('visible=true').first().click();
+    await expect(page.getByTestId('pf-name')).toHaveValue('Yoga Mat');
+    await expect(page.getByTestId('pf-photo-0')).toHaveAttribute('src', /\/storage\/c1\/mat\.webp$/);
+    await expect(page.getByTestId('pf-category')).toContainText('Keep "old free text"');
+    await page.getByTestId('pf-name').fill('Yoga Mat 6mm');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('Yoga Mat 6mm was saved');
+    const first = api.calls('PUT', '/vendor/products/prd_9')[0].body;
+    expect(first).toMatchObject({ name: 'Yoga Mat 6mm', priceTzs: 40000, discountPriceTzs: null, images: ['/storage/c1/mat.webp'], variants: [{ name: 'Blue' }] });
+    for (const key of ['stock', 'stockSeen', 'category']) expect(key in first).toBe(false);
+
+    await page.getByTestId('pf-stock').fill('5');
+    await page.getByTestId('pf-save').click();
+    await expect.poll(() => api.calls('PUT', '/vendor/products/prd_9').length).toBe(2);
+    expect(api.calls('PUT', '/vendor/products/prd_9')[1].body).toMatchObject({ stock: 5, stockSeen: 7 });
+  });
+
+  test('with the stock ledger: variations carry their own starting stock, cost and reorder level', async ({ page }) => {
+    await signIn(page, VENDOR);
+    const api = await mockApi(page, { products: [], tools: { stockLedger: true, canSeeCost: true, vat: true, merch: { productTargets: true } } });
+    await page.goto('/vendor/products/edit/');
+    await page.getByTestId('pf-name').fill('Resistance Band');
+    await page.getByTestId('pf-price').fill('15000');
+    await page.getByTestId('pf-cost').fill('9000');
+    await page.getByTestId('pf-reorder').fill('4');
+    await page.getByTestId('pf-variant-add').click();
+    await page.getByTestId('pf-variant-add').click();
+    await expect(page.getByTestId('pf-stock-by-variant')).toBeVisible();
+    await page.getByTestId('pf-variant-name-0').fill('Light');
+    await page.getByTestId('pf-variant-stock-0').fill('6');
+    await page.getByTestId('pf-variant-name-1').fill('light');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-variant-error-1')).toContainText('same name');
+    expect(api.calls('POST', '/vendor/products')).toHaveLength(0);
+    await page.getByTestId('pf-variant-name-1').fill('Heavy');
+    await page.getByTestId('pf-variant-stock-1').fill('4');
+    await page.getByTestId('pf-variant-cost-1').fill('11000');
+    await page.getByTestId('pf-vat').selectOption('E');
+    await page.getByTestId('pf-gender').selectOption('women');
+    await page.getByTestId('pf-age-30_44').check();
+    await page.getByTestId('pf-age-18_29').check();
+    await page.getByTestId('pf-visible').uncheck();
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('Resistance Band was added');
+    expect(api.calls('POST', '/vendor/products')[0].body).toMatchObject({
+      name: 'Resistance Band', priceTzs: 15000, stock: 10, costTzs: 9000, reorderLevel: 4, visibility: 'hidden', vatCode: 'E', targetGender: 'women', targetAgeBands: ['18_29', '30_44'],
+      variants: [{ name: 'Light', stock: 6, costTzs: null, reorderLevel: null }, { name: 'Heavy', stock: 4, costTzs: 11000, reorderLevel: null }],
+    });
+  });
+
+  test('with the stock ledger an edit never sends stock, and a variation holding stock cannot be renamed or removed', async ({ page }) => {
+    await signIn(page, VENDOR);
+    let refuse = true;
+    const api = await mockApi(page, {
+      tools: { stockLedger: true },
+      products: [{ id: 'prd_5', vendorId: 'usr_vendor', name: 'Shaker', priceTzs: 12000, stock: 9, status: 'active', approvalStatus: 'approved', images: [], reorderLevel: 3, variants: [{ name: 'Black', stock: 9 }, { name: 'Clear', stock: 0 }] }],
+      override: (s, route) => (refuse && s.method === 'PUT' && s.path === '/vendor/products/prd_5' ? route.fulfill({ status: 409, json: { error: 'variant_has_reservations', variant: 'Clear' } }) : undefined),
+    });
+    await page.goto('/vendor/products/edit/?id=prd_5');
+    await expect(page.getByTestId('pf-stock-readonly')).toContainText('9');
+    await expect(page.getByTestId('pf-stock')).toHaveCount(0);
+    await expect(page.getByTestId('pf-cost')).toHaveCount(0); // not allowed to see cost
+    await page.getByTestId('pf-variant-remove-0').click();
+    await expect(page.getByTestId('pf-variant-error-0')).toContainText('still has stock');
+    await expect(page.getByTestId('pf-variant-name-0')).toHaveValue('Black');
+    await page.getByTestId('pf-variant-name-0').fill('Matte black');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-variant-error-0')).toContainText('cannot be renamed');
+    expect(api.calls('PUT', '/vendor/products/prd_5')).toHaveLength(0);
+    await page.getByTestId('pf-variant-name-0').fill('Black');
+
+    await page.getByTestId('pf-variant-remove-1').click();
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-error')).toContainText('The variation Clear is in orders that are not finished yet');
+    refuse = false;
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('Shaker was saved');
+    const body = api.calls('PUT', '/vendor/products/prd_5')[1].body;
+    expect(body.variants).toEqual([{ name: 'Black', reorderLevel: null }]);
+    for (const key of ['stock', 'stockSeen', 'costTzs']) expect(key in body).toBe(false);
+    expect(body.reorderLevel).toBe(3);
+  });
+
+  test('a price locked by a flash sale is shown but not sent', async ({ page }) => {
+    await signIn(page, VENDOR);
+    const api = await mockApi(page, { products: [{ id: 'prd_7', vendorId: 'usr_vendor', name: 'Creatine', priceTzs: 60000, discountPriceTzs: 55000, stock: 3, status: 'active', approvalStatus: 'approved', images: [], variants: [], priceLock: { saleId: 'sale_1', startsAt: '2026-12-01T00:00:00.000Z', endsAt: '2026-12-10T00:00:00.000Z' } }] });
+    await page.goto('/vendor/products/edit/?id=prd_7');
+    await expect(page.getByTestId('pf-locked')).toBeVisible();
+    await expect(page.getByTestId('pf-price')).not.toBeEditable();
+    await page.getByTestId('pf-sku').fill('CRE-300');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('Creatine was saved');
+    const body = api.calls('PUT', '/vendor/products/prd_7')[0].body;
+    expect(body.sku).toBe('CRE-300');
+    for (const key of ['priceTzs', 'discountPriceTzs']) expect(key in body).toBe(false);
+  });
+
+  test('a new product with no answer is not sent again; an unknown product says so', async ({ page }) => {
+    await signIn(page, VENDOR);
+    const api = await mockApi(page, { products: [], override: (s, route) => (s.method === 'POST' && s.path === '/vendor/products' ? route.abort('connectionreset') : undefined) });
+    await page.goto('/vendor/products/edit/');
+    await page.getByTestId('pf-name').fill('Foam Roller');
+    await page.getByTestId('pf-price').fill('25000');
+    await page.getByTestId('pf-save').click();
+    await expect(page.getByTestId('pf-notice')).toContainText('could not confirm the product was saved');
+    expect(api.calls('POST', '/vendor/products')).toHaveLength(1);
+    await expect(page.getByTestId('pf-name')).toHaveValue('Foam Roller'); // nothing typed is lost
+
+    await page.goto('/vendor/products/edit/?id=prd_nope');
+    await expect(page.getByTestId('pf-missing')).toBeVisible();
+  });
+
+  test('staff without the products permission cannot open the product form', async ({ page }) => {
+    await signIn(page, STAFF);
+    const api = await mockApi(page, { permissions: ['orders'], userType: 'vendor_staff' });
+    await page.goto('/vendor/products/edit/?id=prd_1');
+    await expect(page.locator('a[href^="/vendor/orders"]').first()).toBeAttached();
+    await expect(page.getByTestId('pf-form')).toHaveCount(0);
+    expect(api.calls('GET', '/vendor/products')).toHaveLength(0);
+  });
 });
 
 test.describe('flag off', () => {
@@ -338,7 +514,8 @@ test.describe('flag off', () => {
     const api = await mockApi(page);
     await page.goto('/vendor/products/');
     await expect(page.getByText('Whey Protein').locator('visible=true').first()).toBeVisible();
-    for (const id of ['pause-prd_1', 'duplicate-prd_1', 'delete-prd_1']) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const id of ['pause-prd_1', 'duplicate-prd_1', 'delete-prd_1', 'edit-prd_1', 'product-add']) await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByText('To add or edit a product, use the FitFlex app.')).toBeVisible();
     await expect(page.locator('a[href^="/vendor/enquiries"], a[href^="/vendor/staff"]')).toHaveCount(0);
     await expect(page.getByTestId('vendor-staff-in-app').first()).toBeAttached();
 
@@ -347,6 +524,8 @@ test.describe('flag off', () => {
     await page.goto('/vendor/staff/');
     await expect(page.getByText('Not available here yet')).toBeVisible();
     await page.goto('/vendor/profile/');
+    await expect(page.getByText('Not available here yet')).toBeVisible();
+    await page.goto('/vendor/products/edit/');
     await expect(page.getByText('Not available here yet')).toBeVisible();
     expect(api.seen.filter(s => s.path === '/vendor/enquiries' || s.path === '/vendor/staff' || s.path === '/vendor/profile')).toHaveLength(0);
   });
