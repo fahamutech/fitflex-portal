@@ -1576,6 +1576,12 @@ export const api = {
   },
   myKycAddSettlementAccount: (token: string, body: { method: 'bank' | 'mobile_money'; provider: string; accountName: string; accountNumber: string; branch?: string }) =>
     request<MyKyc>('/me/kyc/settlement-accounts', { method: 'POST', body: JSON.stringify(body) }, token),
+  /** A document's details (the file is attached separately). Fields left out keep their stored value. */
+  myKycDocumentDetails: (token: string, requirementKey: string, body: { docType?: string; documentNumber?: string | null; issuer?: string | null; issuedOn?: string | null; expiresOn?: string | null }) =>
+    request<MyKyc>(`/me/kyc/documents/${encodeURIComponent(requirementKey)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
+  /** Removes a payout account that has not been verified yet. */
+  myKycRemoveSettlementAccount: (token: string, accountId: string) =>
+    request<MyKyc>(`/me/kyc/settlement-accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' }, token),
   myKycAgreements: (token: string, lang: 'en' | 'sw') => request<{ agreements: MyKycAgreement[] }>(`/me/kyc/agreements${qs({ lang })}`, {}, token),
   myKycAcceptAgreement: (token: string, body: { agreementType: string; version: string }) =>
     request<MyKyc>('/me/kyc/agreements', { method: 'POST', body: JSON.stringify(body) }, token),
