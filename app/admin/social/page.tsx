@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { Lock, RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, SocialReport, SocialReportStatus } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, PageHeader, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, SkeletonText } from '@/components/shared';
+import { ConfirmDialog } from '@/components/dialog';
+import { oldestFirst, waitingText } from '@/lib/waiting';
 
 const TABS: { value: SocialReportStatus; label: string }[] = [
   { value: 'open', label: 'Open' },
@@ -30,23 +32,26 @@ function describe(r: SocialReport) {
 
 /** Admin: reports members made about comments, activities, people and groups. */
 export default function AdminSocialPage() {
-  const { token } = useApp();
+  const { token, t } = useApp();
   const [tab, setTab] = useState<SocialReportStatus>('open');
   const [rows, setRows] = useState<SocialReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Phase 2B S7: the list failed to load (shown with a retry, never as "Nothing here"), and the action
+  // waiting on the portal's own confirm dialog.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [asking, setAsking] = useState<{ report: SocialReport; action: 'remove' | 'clear_username' } | null>(null);
 
   const load = async () => {
     if (!token) return;
     setError(null);
-    try { setRows((await api.socialReports(token, tab)).reports); } catch { setError('Could not load reports.'); setRows([]); }
+    try { setRows((await api.socialReports(token, tab)).reports); setLoadFailed(false); } catch { setLoadFailed(true); setRows([]); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [token, tab]);
 
-  const resolve = async (r: SocialReport, action: 'remove' | 'dismiss' | 'clear_username') => {
+  const resolve = async (r: SocialReport, action: 'remove' | 'dismiss' | 'clear_username', confirmed = false) => {
     if (!token) return;
-    if (action === 'remove' && !window.confirm(`${REMOVE_LABEL[r.targetType]}? This is logged.`)) return;
-    if (action === 'clear_username' && !window.confirm(`Clear @${r.target?.username}? The member keeps their name and can pick another username, but never this one. This is logged.`)) return;
+    if (action !== 'dismiss' && !confirmed) { setAsking({ report: r, action }); return; }
     try { await api.resolveSocialReport(token, r.id, action); await load(); } catch { setError('Could not update that report.'); }
   };
 
@@ -58,28 +63,50 @@ export default function AdminSocialPage() {
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />Refresh</Button>}
       />
       {error && <Alert tone="error">{error}</Alert>}
-      <div role="tablist" className="flex gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1">
-        {TABS.map(t => (
-          <button key={t.value} role="tab" aria-selected={tab === t.value} onClick={() => setTab(t.value)}
-            className={`rounded-md px-3 py-1.5 text-sm ${tab === t.value ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
-            {t.label}
-          </button>
-        ))}
+      {loadFailed && (
+        <div data-testid="reports-load-error">
+          <ErrorState title="Reports could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+      <ConfirmDialog
+        open={!!asking}
+        onClose={() => setAsking(null)}
+        onConfirm={() => { const a = asking; setAsking(null); if (a) void resolve(a.report, a.action, true); }}
+        title={asking?.action === 'clear_username' ? `Clear @${asking.report.target?.username}?` : asking ? `${REMOVE_LABEL[asking.report.targetType]}?` : ''}
+        description={asking?.action === 'clear_username' ? 'The member keeps their name and can pick another username, but never this one. This is logged.' : 'This is logged.'}
+        confirmLabel={asking?.action === 'clear_username' ? 'Clear username' : asking ? REMOVE_LABEL[asking.report.targetType] : undefined}
+        cancelLabel="Cancel"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Report status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+          {TABS.map(x => (
+            <button key={x.value} role="tab" aria-selected={tab === x.value} onClick={() => setTab(x.value)}
+              className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${tab === x.value ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'open' && (rows ?? []).length > 0 && <p className="text-sm text-[var(--color-fg-tertiary)]" data-testid="reports-order-note">{t('wait.oldestFirst')}</p>}
       </div>
+      {loadFailed ? null : (
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : rows.length === 0 ? (
-            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]">Nothing here.</p>
+          {rows == null ? <div className="space-y-4 p-4" aria-busy="true" data-testid="reports-loading"><SkeletonText lines={3} /><SkeletonText lines={3} /></div> : rows.length === 0 ? (
+            <div className="p-4"><EmptyState title="Nothing here." /></div>
           ) : (
             <ul className="divide-y divide-[var(--color-border-secondary)]" data-testid="report-list">
-              {rows.map(r => (
+              {/* Open reports: longest-waiting first. Decided ones keep the server's order. */}
+              {(tab === 'open' ? oldestFirst(rows, r => r.createdAt) : rows).map(r => (
                 <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[min(100%,16rem)] flex-1">
                     <p className="flex items-center gap-2"><Badge tone="gray">{r.targetType}</Badge><span className="font-medium">{describe(r)}</span></p>
                     <p className="mt-1 text-xs text-[var(--color-fg-quaternary)]">
                       Reported by {r.reporter ?? 'a member'} · {new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
                       {r.reason ? ` · “${r.reason}”` : ''}
                     </p>
+                    {r.status === 'open' && waitingText(r.createdAt, t) && (
+                      <p className="mt-1 text-xs font-medium text-[var(--color-fg-primary)]" data-testid={`report-wait-${r.id}`}>{t('wait.column')}: {waitingText(r.createdAt, t)}</p>
+                    )}
                   </div>
                   {r.status === 'open' && (
                     <div className="flex gap-2">
@@ -94,6 +121,7 @@ export default function AdminSocialPage() {
           )}
         </CardContent>
       </Card>
+      )}
       <p className="flex items-start gap-2 text-xs text-[var(--color-fg-quaternary)]">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Reports show only what was reported. Routes, calories and other members’ activity are never shown here.

@@ -4,7 +4,7 @@ import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ModerationCounts, ModerationEntityType, ModerationRow, ModerationStatus } from '@/lib/api';
 import { ENTITY_TYPES, STATUS_KEY, STATUS_TAB_ORDER, STATUS_TONE, TYPE_KEY, dateTime, errorKey } from '@/lib/moderation';
-import { Alert, Badge, Button, Card, CardContent, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, PageHeader, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ModerationEntityView } from '@/components/moderation-entity';
 
 const PAGE = 25;
@@ -87,10 +87,10 @@ export default function ModerationPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Moderation status" className="flex flex-wrap gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1">
+        <div role="tablist" aria-label="Moderation status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {STATUS_TAB_ORDER.map(s => (
             <button key={s} role="tab" aria-selected={status === s} onClick={() => { setStatus(s); setRows(null); }} data-testid={`moderation-tab-${s}`}
-              className={`flex min-h-10 items-center gap-2 rounded-md px-3 py-1.5 text-sm ${status === s ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+              className={`flex min-h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${status === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
               {t(STATUS_KEY[s])}
               <span className="rounded-full bg-[var(--color-bg-tertiary)] px-1.5 text-xs tabular-nums">{counts ? (counts[s] ?? 0) : '·'}</span>
             </button>
@@ -101,9 +101,8 @@ export default function ModerationPage() {
 
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : rows.length === 0 ? (error ? null : <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="moderation-empty">
-              <ShieldCheck className="h-6 w-6" />
-              {status === 'pending' ? t('mod.empty.pending') : t('mod.empty.other')}
+          {rows == null ? <div className="p-4" aria-busy="true" data-testid="moderation-loading"><SkeletonTable rows={5} columns={3} /></div> : rows.length === 0 ? (error ? null : <div className="p-4" data-testid="moderation-empty">
+              <EmptyState icon={<ShieldCheck />} title={status === 'pending' ? t('mod.empty.pending') : t('mod.empty.other')} />
             </div>
           ) : (
             <Table aria-label={t('mod.title')} wrapperClassName="rounded-none border-0" className="min-w-[640px]" data-testid="moderation-table">

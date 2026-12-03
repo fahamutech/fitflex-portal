@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, KycCaseRow, KycCaseStatus, KycPartnerType } from '@/lib/api';
-import { CASE_STATUS, PARTNER_TYPE_LABEL, QUEUE_TABS, day, errorMessage } from '@/lib/kyc';
-import { Alert, Badge, Button, Card, CardContent, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { CASE_STATUS, PARTNER_TYPE_LABEL, QUEUE_TABS, day } from '@/lib/kyc';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
+import { oldestFirst, waitingText } from '@/lib/waiting';
 import { KycCaseView } from '@/components/kyc-case';
 
 const TYPES: Array<KycPartnerType | 'all'> = ['all', 'gym_owner', 'trainer', 'vendor', 'corporate'];
@@ -14,12 +15,14 @@ const TYPES: Array<KycPartnerType | 'all'> = ['all', 'gym_owner', 'trainer', 've
  * (?case=<id>) to review documents, payout accounts and site visits and decide.
  */
 export default function KycPage() {
-  const { token, user } = useApp();
+  const { token, user, t } = useApp();
   const [rows, setRows] = useState<KycCaseRow[] | null>(null);
   const [tab, setTab] = useState<KycCaseStatus>('submitted');
   const [type, setType] = useState<KycPartnerType | 'all'>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Phase 2B S7: the queue failed to load. Shown with a retry, never as an empty queue.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // The open case lives in the URL so it survives a refresh and can be shared.
   useEffect(() => {
@@ -39,12 +42,21 @@ export default function KycPage() {
     setError(null);
     try {
       setRows(await api.kycCases(token));
-    } catch (err) {
-      setError(errorMessage(err));
-      setRows([]);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
+      setRows(prev => prev ?? []);
     }
   }, [token]);
   useEffect(() => { load(); }, [load]);
+
+  // Phase 2B S7: cases still waiting on FitFlex (submitted, in review) are listed longest-waiting first;
+  // the other tabs keep the server's order. Search and paging run in the browser over the loaded cases.
+  const WAITING: KycCaseStatus[] = ['submitted', 'in_review'];
+  const waitingTab = WAITING.includes(tab);
+  const inTab = (rows ?? []).filter(r => (type === 'all' || r.partnerType === type) && r.status === tab);
+  const ordered = waitingTab ? oldestFirst(inTab, r => r.submittedAt) : inTab;
+  const list = usePagedSearch(ordered, r => [r.partnerName, r.legalName], 25, `${tab}:${type}`);
 
   if (!token || user?.userType !== 'admin') return null;
 
@@ -55,7 +67,6 @@ export default function KycPage() {
 
   const ofType = (rows ?? []).filter(r => type === 'all' || r.partnerType === type);
   const count = (s: KycCaseStatus) => ofType.filter(r => r.status === s).length;
-  const shown = ofType.filter(r => r.status === tab);
 
   return (
     <div className="space-y-6">
@@ -65,12 +76,17 @@ export default function KycPage() {
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />Refresh</Button>}
       />
       {error && <Alert tone="error">{error}</Alert>}
+      {loadFailed && (
+        <div data-testid="kyc-load-error">
+          <ErrorState title={t('adminLoad.queueTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="flex flex-wrap gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1">
+        <div role="tablist" aria-label="Case status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {QUEUE_TABS.map(s => (
             <button key={s} role="tab" aria-selected={tab === s} onClick={() => setTab(s)} data-testid={`kyc-tab-${s}`}
-              className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${tab === s ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+              className={`flex min-h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
               {CASE_STATUS[s].label}
               <span className="rounded-full bg-[var(--color-bg-tertiary)] px-1.5 text-xs tabular-nums">{count(s)}</span>
             </button>
@@ -84,13 +100,21 @@ export default function KycPage() {
         </label>
       </div>
 
+      {inTab.length > 0 && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <ListSearch label={t('queue.search')} value={list.query} onChange={list.setQuery} testId="kyc-search" />
+          {waitingTab && <p className="text-sm text-[var(--color-fg-tertiary)]" data-testid="kyc-order-note">{t('wait.oldestFirst')}</p>}
+        </div>
+      )}
+
+      {loadFailed && !(rows ?? []).length ? null : (
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : shown.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--color-fg-quaternary)]">
-              <ShieldCheck className="h-6 w-6" />
-              {tab === 'submitted' ? 'Nothing waiting for review. Cases appear here when partners submit.' : `No ${CASE_STATUS[tab].label.toLowerCase()} cases.`}
-            </div>
+          {rows == null ? <div className="p-4" aria-busy="true" data-testid="kyc-loading"><SkeletonTable rows={5} columns={5} /></div> : inTab.length === 0 ? (
+            <div className="p-4"><EmptyState icon={<ShieldCheck />} title={tab === 'submitted' ? 'Nothing waiting for review' : `No ${CASE_STATUS[tab].label.toLowerCase()} cases.`}
+              body={tab === 'submitted' ? 'Cases appear here when partners submit.' : undefined} /></div>
+          ) : list.matching.length === 0 ? (
+            <div className="p-4" data-testid="kyc-no-match"><EmptyState title={t('queue.noMatch')} /></div>
           ) : (
             <Table aria-label="Partner verification" wrapperClassName="rounded-none border-0" className="min-w-[720px]" data-testid="kyc-table">
               <THead>
@@ -99,11 +123,12 @@ export default function KycPage() {
                   <Th>Type</Th>
                   <Th>Status</Th>
                   <Th>Submitted</Th>
+                  {waitingTab && <Th>{t('wait.column')}</Th>}
                   <Th>Last activity</Th>
                 </Tr>
               </THead>
               <TBody>
-                {shown.map(r => (
+                {list.shown.map(r => (
                   <Tr key={r.id} className="cursor-pointer hover:bg-[var(--color-bg-secondary)]" onClick={() => open(r.id)} data-testid={`kyc-row-${r.id}`}>
                     <Td>
                       <Button variant="link" className="h-auto px-0 text-left font-medium text-[var(--color-fg-primary)]" onClick={e => { e.stopPropagation(); open(r.id); }}>
@@ -120,6 +145,7 @@ export default function KycPage() {
                       )}
                     </Td>
                     <Td className="whitespace-nowrap">{day(r.submittedAt)}</Td>
+                    {waitingTab && <Td className="whitespace-nowrap font-medium" data-testid={`kyc-wait-${r.id}`}>{waitingText(r.submittedAt, t) || '—'}</Td>}
                     <Td className="whitespace-nowrap">{day(r.updatedAt)}</Td>
                   </Tr>
                 ))}
@@ -128,6 +154,8 @@ export default function KycPage() {
           )}
         </CardContent>
       </Card>
+      )}
+      <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="kyc-pager" />
     </div>
   );
 }
