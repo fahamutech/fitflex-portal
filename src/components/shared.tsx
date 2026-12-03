@@ -119,7 +119,9 @@ export function MetricCard({
     neutral: 'text-[var(--color-fg-tertiary)] bg-[var(--color-bg-tertiary)]',
   };
   return (
-    <Card>
+    // min-w-0: as a grid item the card may be narrower than its longest one-line (truncated) text.
+    // Without it a long label or sub-line sets the column's width and the page scrolls sideways on a phone.
+    <Card className="min-w-0">
       <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
@@ -579,7 +581,9 @@ export function Segmented({
   className?: string;
 }) {
   return (
-    <div className={cn('flex gap-0.5 rounded-[var(--radius-lg)] bg-[var(--color-bg-tertiary)] p-1', className)}>
+    // max-w-full + overflow-x-auto: a row with more options than fit scrolls inside its own box
+    // instead of pushing the page sideways (organisation Billing at phone width).
+    <div className={cn('flex max-w-full gap-0.5 overflow-x-auto rounded-[var(--radius-lg)] bg-[var(--color-bg-tertiary)] p-1', className)}>
       {options.map(([id, label]) => (
         <button
           key={id}
