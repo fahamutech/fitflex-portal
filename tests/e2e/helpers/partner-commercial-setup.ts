@@ -37,9 +37,17 @@ export default async function setup() {
           'DELETE FROM "PartnerSubscription"', 'DELETE FROM "PartnerBillingPolicyVersion"', 'DELETE FROM "PartnerTaxPolicyVersion"', 'DELETE FROM "PartnerFinancialRequest"', 'DELETE FROM "PartnerCohort"', 'DELETE FROM "PartnerBillingAccount"',
           `DELETE FROM "PartnerPlanVersion" WHERE "planId" NOT LIKE 'pplan_%_free' AND "planId" NOT LIKE 'pplan_%_sim_%'`, `DELETE FROM "PartnerPlan" WHERE id NOT LIKE 'pplan_%_free' AND id NOT LIKE 'pplan_%_sim_%'`,
           `DELETE FROM "PartnerFeature" WHERE "createdBy" <> 'migration'`,
+          'DELETE FROM "PartnerAddOnFamily"', 'DELETE FROM "PartnerShadowFailureDaily"',
         ]) await trx.raw(sql);
       });
     }
+    // Two TEST capabilities for the add-on run. The free default plan gives everything that is built and included by
+    // default, and an add-on is only sold when it adds something: so the run needs capabilities the free plan does not
+    // already give in full. They are test rows (removed by the clean-up above on the next run), not product features.
+    await db('PartnerFeature').insert([
+      { key: 'trainer.e2e_slots', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'limit', limitKind: 'stock', unit: 'slots', nameEn: 'Test slots (e2e)', defaultAccess: 'excluded', defaultLimit: 3, availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+      { key: 'trainer.e2e_extra', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+    ]).onConflict('key').ignore();
     const now = new Date();
     for (const [id, gymName] of [['uat_gym_arena', 'Arena Fitness (test)'], ['uat_gym_coast', 'Coast Gym (test)'], ['uat_gym_shared', 'Shared Studio (test)']]) {
       await db('Gym').insert({ id, name: gymName, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }).onConflict('id').ignore();

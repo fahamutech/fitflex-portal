@@ -83,7 +83,7 @@ export interface Receivables {
 export interface Reconciliation {
   balanced: boolean; failedActivations: Notice[];
   paymentsNeedingReview: { at: string; noticeId: string; reason: string; amountTzs: number; invoiceId?: string; partner: BillingPartner | null }[];
-  unusedPrepaidReviews: { at: string; subscriptionId: string; daysLeft: number; daysInPeriod: number; paidTzs: number; suggestedCreditTzs: number; partner: BillingPartner | null }[];
+  unusedPrepaidReviews: { at: string; subscriptionId: string; addOn?: boolean; reason?: string; daysLeft: number; daysInPeriod: number; paidTzs: number; suggestedCreditTzs: number; partner: BillingPartner | null }[];
   invoicesNotMatchingAllocations: { id: string; number: string | null; paidTzs: number; allocatedTzs: number }[];
   accountCredits: { partner: BillingPartner | null; billingAccountId: string; creditTzs: number; negative: boolean }[];
 }

@@ -11,7 +11,7 @@ export type Entitlements = { features: Record<string, boolean>; limits: Record<s
 export interface Feature {
   key: string; partnerTypes: PartnerType[]; category: string; entitlementType: 'boolean' | 'limit'; unit: string | null;
   nameEn: string; nameSw: string | null; description: string | null; defaultAccess: 'included' | 'excluded'; defaultLimit: number | null;
-  dependsOn: string[]; availability: 'implemented' | 'planned'; releaseFlag: string | null; availableNow: boolean; status: 'active' | 'retired';
+  dependsOn: string[]; availability: 'implemented' | 'partial' | 'planned'; releaseFlag: string | null; availableNow: boolean; status: 'active' | 'retired';
   limitKind?: 'stock' | 'flow' | null; neverGated?: boolean;
 }
 export interface Issues { errors: { code: string; key: string | null; needs?: string }[]; warnings: { code: string; key?: string | null }[] }
@@ -89,7 +89,7 @@ export interface ShadowOverview {
   byPartnerType: { partnerType: PartnerType; partners: number; active: number; wouldNeedUpgrade: number }[];
   byCohort: { cohortId: string; key: string; name: string; protected: boolean; members: number; active: number }[];
   registry: { features: number; planned: number; neverGated: number };
-  health: { observed: number; recorded: number; duplicates: number; failures: number };
+  health: { observed: number; recorded: number; duplicates: number; failures: number; observationFailures?: { failedToday: number | null; failedLast30Days: number | null; alertThreshold: number; alert: boolean; byDay: { day: string; featureKey: string; count: number; lastError: string | null }[] } };
 }
 export interface AdoptionRow {
   key: string; nameEn: string; partnerTypes: PartnerType[]; type: 'boolean' | 'limit'; limitKind: string | null; availability: string; neverGated: boolean;

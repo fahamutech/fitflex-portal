@@ -466,7 +466,15 @@ function ReconciliationView() {
       {({ rec, alloc, reversals }) => (
         <div className="space-y-5">
           <Alert tone={rec.balanced ? 'success' : 'error'}><span data-testid="rev-recon-balanced">{tc(rec.balanced ? 'rev.recon.balanced' : 'rev.recon.unbalanced', { count: rec.invoicesNotMatchingAllocations.length })}</span></Alert>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.reversals')}</h3><p className={muted}>{tc('rev.recon.reversalsNote')}</p>
+          {/* What needs a person, at a glance; each count jumps to its list. */}
+          <nav aria-label={tc('rev.recon.attention')} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="rev-recon-summary">
+            {([['reversals', reversals.rows.filter(r => r.state === 'open').length], ['failed', rec.failedActivations.length], ['review', rec.paymentsNeedingReview.length], ['unused', rec.unusedPrepaidReviews.length], ['credits', rec.accountCredits.length]] as const).map(([k, count]) => (
+              <a key={k} href={`#rev-recon-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`rev-recon-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3 text-sm hover:bg-[var(--color-bg-secondary)]" data-testid={`rev-recon-count-${k}`}>
+                <span className="block text-xl font-semibold tabular-nums">{count}</span><span className={muted}>{tc(`rev.recon.short.${k}`)}</span>
+              </a>
+            ))}
+          </nav>
+          <section className="space-y-2" id="rev-recon-reversals"><h3 className={title}>{tc('rev.recon.reversals')}</h3><p className={muted}>{tc('rev.recon.reversalsNote')}</p>
             <Table tc={tc} testId="rev-recon-reversals" empty={tc('rev.recon.none')} rows={reversals.rows.map(r => ({ ...r, id: r.noticeId }))} columns={[
               { key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'reference', cell: r => r.reference },
               { key: 'reversed', cell: r => dayTime(r.reversedAt, locale) }, { key: 'status', cell: r => <State value={r.state === 'open' ? 'pending' : 'done'} tc={tc} /> },
@@ -474,16 +482,16 @@ function ReconciliationView() {
             ]} />
           </section>
           {openCase && <ReversalDialog noticeId={openCase} onClose={() => { setOpenCase(null); setTick(n => n + 1); }} />}
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.failed')}</h3>
+          <section className="space-y-2" id="rev-recon-failed"><h3 className={title}>{tc('rev.recon.failed')}</h3>
             <Table tc={tc} testId="rev-recon-failed" empty={tc('rev.recon.none')} rows={rec.failedActivations} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'reference', cell: r => r.reference }, { key: 'problem', cell: r => r.activationError ?? '' }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.review')}</h3>
+          <section className="space-y-2" id="rev-recon-review"><h3 className={title}>{tc('rev.recon.review')}</h3>
             <Table tc={tc} testId="rev-recon-review" empty={tc('rev.recon.none')} rows={rec.paymentsNeedingReview.map(r => ({ ...r, id: `${r.noticeId}-${r.reason}` }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'problem', cell: r => tc(`rev.review.${r.reason}`) }, { key: 'date', cell: r => dayTime(r.at, locale) }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.unused')}</h3><p className={muted}>{tc('rev.recon.unusedNote')}</p>
-            <Table tc={tc} testId="rev-recon-unused" empty={tc('rev.recon.none')} rows={rec.unusedPrepaidReviews.map(r => ({ ...r, id: r.subscriptionId }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'days', cell: r => tc('rev.recon.days', { left: r.daysLeft, total: r.daysInPeriod }) }, { key: 'paid', right: true, cell: r => tzs(r.paidTzs, locale) }, { key: 'suggested', right: true, cell: r => tzs(r.suggestedCreditTzs, locale) }]} />
+          <section className="space-y-2" id="rev-recon-unused"><h3 className={title}>{tc('rev.recon.unused')}</h3><p className={muted}>{tc('rev.recon.unusedNote')}</p>
+            <Table tc={tc} testId="rev-recon-unused" empty={tc('rev.recon.none')} rows={rec.unusedPrepaidReviews.map(r => ({ ...r, id: `${r.subscriptionId}-${r.reason ?? ''}` }))} columns={[{ key: 'partner', cell: r => <>{partnerCell(r.partner, tc)}<div className={muted}>{tc(r.addOn ? 'rev.recon.forAddOn' : 'rev.recon.forSubscription')}{r.reason ? ` · ${tc(`rev.recon.why.${r.reason}`) === `rev.recon.why.${r.reason}` ? r.reason : tc(`rev.recon.why.${r.reason}`)}` : ''}</div></> }, { key: 'days', cell: r => tc('rev.recon.days', { left: r.daysLeft, total: r.daysInPeriod }) }, { key: 'paid', right: true, cell: r => tzs(r.paidTzs, locale) }, { key: 'suggested', right: true, cell: r => tzs(r.suggestedCreditTzs, locale) }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.credits')}</h3>
+          <section className="space-y-2" id="rev-recon-credits"><h3 className={title}>{tc('rev.recon.credits')}</h3>
             <Table tc={tc} testId="rev-recon-credits" empty={tc('rev.recon.none')} rows={rec.accountCredits.map(r => ({ ...r, id: r.billingAccountId }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'credit', right: true, cell: r => <span className={r.negative ? 'text-[var(--color-fg-error-primary)]' : ''}>{tzs(r.creditTzs, locale)}</span> }]} />
           </section>
           <section className="space-y-2"><h3 className={title}>{tc('rev.recon.allocations')}</h3><p className={muted}>{tc('rev.recon.allocationsNote')}</p>
