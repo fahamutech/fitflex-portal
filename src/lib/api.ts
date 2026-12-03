@@ -354,6 +354,17 @@ export type OwnerMemberDetail = {
   paymentHistory: Array<{ id: string; amountTzs: number; tier: string | null; status: string; requestedAt: string }>;
 };
 
+/** One customer conversation (GET /vendor/enquiries), newest activity first. */
+export type VendorEnquiry = {
+  id: string; buyerId?: string; productId?: string | null; subject?: string | null; status: 'open' | 'resolved' | string; updatedAt?: string | null; createdAt?: string | null;
+  messages?: Array<{ senderRole: 'customer' | 'vendor' | string; message: string; at?: string | null }>;
+};
+/** GET /vendor/staff: exactly these fields (missing → null). */
+export type VendorStaffMember = {
+  id: string; displayName: string | null; email: string | null; phone: string | null; vendorRole: string | null;
+  vendorPermissions: string[] | null; accountStatus: string | null; createdAt: string | null;
+};
+
 export const api = {
   firebaseSession: (idToken: string, requestedRole: 'member' | 'trainer' | 'gym_owner' | 'gym_operator' | 'admin' = 'gym_operator') =>
     request<{ token: string; user: { id: string; userType: string; gymId?: string; email?: string; portalUser?: boolean; aclPermissions?: string[] } }>(
@@ -409,6 +420,29 @@ export const api = {
   vendorMe: (token: string) => request<VendorMe>('/vendor/me', {}, token),
   vendorProducts: (token: string) => request<VendorProduct[]>('/vendor/products', {}, token),
   vendorLowStock: (token: string) => request<LowStockRow[]>('/vendor/stock/low', {}, token),
+  // Vendor workspace (flag NEXT_PUBLIC_VENDOR_WORKSPACE): the routes the app's Enquiries, Staff and product menu call.
+  vendorEnquiries: (token: string, search?: string) =>
+    request<VendorEnquiry[]>(`/vendor/enquiries${qs({ search: search || undefined })}`, {}, token),
+  /** Appends the vendor's message and reopens the conversation. Not repeat-safe on the server: send once. */
+  vendorReplyEnquiry: (token: string, enquiryId: string, message: string) =>
+    request<VendorEnquiry>(`/vendor/enquiries/${encodeURIComponent(enquiryId)}/reply`, { method: 'POST', body: JSON.stringify({ message }) }, token),
+  vendorResolveEnquiry: (token: string, enquiryId: string) =>
+    request<VendorEnquiry>(`/vendor/enquiries/${encodeURIComponent(enquiryId)}/resolve`, { method: 'POST' }, token),
+  vendorStaffList: (token: string) => request<VendorStaffMember[]>('/vendor/staff', {}, token),
+  /** Business owner only. 400 staff_fields_missing { missing }, 400 invalid_staff_role, 409 duplicate_staff_email, 400 credentials_not_accepted (invitations on). */
+  vendorCreateStaff: (token: string, data: { name: string; email: string; phone: string; password: string; role: string; permissions: string[] }) =>
+    request<VendorStaffMember>('/vendor/staff', { method: 'POST', body: JSON.stringify(data) }, token),
+  /** Business owner only. Turning off an already turned-off member answers the same row. */
+  vendorDisableStaff: (token: string, staffId: string) =>
+    request<VendorStaffMember>(`/vendor/staff/${encodeURIComponent(staffId)}/disable`, { method: 'POST' }, token),
+  /** Pause a product or put it back on sale: only `status` is sent, nothing else on the product changes. */
+  vendorSetProductStatus: (token: string, productId: string, status: 'active' | 'paused') =>
+    request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ status }) }, token),
+  /** A copy named "<name> Copy", waiting for approval. Not repeat-safe: each call makes another copy. */
+  vendorDuplicateProduct: (token: string, productId: string) =>
+    request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}/duplicate`, { method: 'POST' }, token),
+  vendorDeleteProduct: (token: string, productId: string) =>
+    request<unknown>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'DELETE' }, token),
   /** S8: the product's whole set of codes (replace). Send only while tools.barcodes is true. */
   vendorSetBarcodes: (token: string, productId: string, barcodes: BarcodeInput[]) =>
     request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ barcodes }) }, token),

@@ -1,4 +1,5 @@
 // Small helpers for the vendor area (S2). No strings here: every label is an i18n key.
+import { VENDOR_WORKSPACE } from './flags';
 import {
   ApiError, type AgingBucket, type ProductVariant, type VendorCustomerOpenSale, type VendorCustomerPayment, type VendorCustomerProfile, type VendorOrder,
   type VendorSale, type VendorTools, VENDOR_SALE_CUSTOMER_TYPES,
@@ -177,6 +178,8 @@ export const VENDOR_AREAS: ReadonlyArray<{ href: string; permission: string | nu
   // Smart import (functions#326): the tool on (fails closed: missing = off) and the `import` permission. With the tool
   // off a deep link goes home with no message (dormant); without the permission it says "no access".
   { href: '/vendor/import', permission: 'import', tool: 'import', quietWhenOff: true, noAccessKey: 'vendor.import.noAccess' },
+  // Vendor workspace (flag NEXT_PUBLIC_VENDOR_WORKSPACE): customer conversations need `customers`, the staff list `staff`.
+  ...(VENDOR_WORKSPACE ? [{ href: '/vendor/enquiries', permission: 'customers' }, { href: '/vendor/staff', permission: 'staff' }] : []),
   { href: '/vendor/payouts', permission: 'payments' },
   // S5: the document view needs documents switched on (fails closed); each kind checks its own permission on the
   // page (sale: sales or customers · payment, statement: customers · order: orders). Not a nav item.
