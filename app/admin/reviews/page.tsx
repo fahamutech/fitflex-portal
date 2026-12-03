@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, AdminReview, ReviewAction, ReviewKind, ReviewStatus } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, PageHeader, Segmented, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, Segmented, SkeletonText } from '@/components/shared';
+import { ConfirmDialog } from '@/components/dialog';
 import { Stars } from '@/components/reviews';
 
 type Tab = 'all' | ReviewStatus;
@@ -18,25 +19,29 @@ const ACTIONS: Record<ReviewStatus, [ReviewAction, string][]> = {
 
 /** Admin: member reviews of gyms and trainers — hide, flag or restore. */
 export default function AdminReviewsPage() {
-  const { token } = useApp();
+  const { token, t } = useApp();
   const [kind, setKind] = useState<ReviewKind>('gym');
   const [tab, setTab] = useState<Tab>('all');
   const [rows, setRows] = useState<AdminReview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Phase 2B S7: the list failed to load (shown with a retry, never as "No reviews here"), and the
+  // review an admin asked to hide while the portal's own confirm dialog is open.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [hiding, setHiding] = useState<AdminReview | null>(null);
 
   const load = async () => {
     if (!token) return;
     setError(null);
     setRows(null);
-    try { setRows(await api.adminReviews(token, kind, tab === 'all' ? undefined : tab)); } catch { setError('Could not load reviews.'); setRows([]); }
+    try { setRows(await api.adminReviews(token, kind, tab === 'all' ? undefined : tab)); setLoadFailed(false); } catch { setLoadFailed(true); setRows([]); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [token, kind, tab]);
 
-  const moderate = async (r: AdminReview, action: ReviewAction) => {
+  const moderate = async (r: AdminReview, action: ReviewAction, confirmed = false) => {
     if (!token) return;
-    if (action === 'hide' && !window.confirm('Hide this review? It disappears from the app and stops counting toward the rating. This is logged.')) return;
+    if (action === 'hide' && !confirmed) { setHiding(r); return; }
     setBusyId(r.id);
     try { await api.moderateReview(token, kind, r.id, action); await load(); } catch { setError('Could not update that review.'); } finally { setBusyId(null); }
   };
@@ -49,26 +54,41 @@ export default function AdminReviewsPage() {
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />Refresh</Button>}
       />
       {error && <Alert tone="error">{error}</Alert>}
+      {loadFailed && (
+        <div data-testid="reviews-load-error">
+          <ErrorState title="Reviews could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+      <ConfirmDialog
+        open={!!hiding}
+        onClose={() => setHiding(null)}
+        onConfirm={() => { const r = hiding; setHiding(null); if (r) void moderate(r, 'hide', true); }}
+        title="Hide this review?"
+        description="It disappears from the app and stops counting toward the rating. This is logged."
+        confirmLabel="Hide review"
+        cancelLabel="Keep review"
+      />
       <div className="flex flex-wrap items-center gap-3">
         <Segmented value={kind} options={[['gym', 'Gyms'], ['trainer', 'Trainers']]} onChange={v => setKind(v as ReviewKind)} />
-        <div role="tablist" className="flex gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1">
+        <div role="tablist" aria-label="Review status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {TABS.map(([value, label]) => (
             <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
-              className={`rounded-md px-3 py-1.5 text-sm ${tab === value ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+              className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${tab === value ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
               {label}
             </button>
           ))}
         </div>
       </div>
+      {loadFailed ? null : (
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : rows.length === 0 ? (
-            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]">No reviews here.</p>
+          {rows == null ? <div className="space-y-4 p-4" aria-busy="true" data-testid="reviews-loading"><SkeletonText lines={3} /><SkeletonText lines={3} /></div> : rows.length === 0 ? (
+            <div className="p-4"><EmptyState title="No reviews here." /></div>
           ) : (
             <ul className="divide-y divide-[var(--color-border-secondary)]" data-testid="review-list">
               {rows.map(r => (
                 <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[min(100%,16rem)] flex-1">
                     <p className="flex flex-wrap items-center gap-2">
                       <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
                       <Stars rating={r.rating} />
@@ -92,6 +112,7 @@ export default function AdminReviewsPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

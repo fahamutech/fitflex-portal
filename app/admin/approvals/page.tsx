@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { RefreshCw, CheckCircle2, XCircle } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ApiError, RoleApproval } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, Card, ErrorState, SkeletonTable } from '@/components/shared';
+import { oldestFirst, waitingText } from '@/lib/waiting';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/dialog';
 import { statusTone, statusLabel } from '@/lib/admin-utils';
@@ -12,9 +13,11 @@ import { statusTone, statusLabel } from '@/lib/admin-utils';
 type ApprovalFilter = 'pending_approval' | 'approved' | 'rejected' | 'all';
 
 export default function ApprovalsPage() {
-  const { token, user } = useApp();
+  const { token, user, t } = useApp();
   const [approvals, setApprovals] = useState<RoleApproval[]>([]);
   const [loading, setLoading]     = useState(true);
+  // Phase 2B S7: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError]         = useState<string | null>(null);
   // The server refuses to approve a new partner here: they are approved through Partner Verification.
   const [useKyc, setUseKyc]       = useState<string | null>(null);
@@ -28,8 +31,9 @@ export default function ApprovalsPage() {
     try {
       setApprovals(await api.roleApprovals(token));
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -38,7 +42,11 @@ export default function ApprovalsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [token]);
 
-  const filtered = filter === 'all' ? approvals : approvals.filter(a => a.approvalStatus === filter);
+  // Phase 2B S7: pending requests are listed longest-waiting first (a column sort still overrides this);
+  // the other filters keep the server's order.
+  const waitingTab = filter === 'pending_approval';
+  const inFilter = filter === 'all' ? approvals : approvals.filter(a => a.approvalStatus === filter);
+  const filtered = waitingTab ? oldestFirst(inFilter, a => a.createdAt) : inFilter;
 
   async function handleAction() {
     if (!token || !actionTarget) return;
@@ -82,13 +90,17 @@ export default function ApprovalsPage() {
     { key: 'userType', header: 'Role', sortable: true, cell: (a) => <span className="capitalize text-xs">{a.userType.replace('_', ' ')}</span> },
     { key: 'approvalStatus', header: 'Status', sortable: true, cell: (a) => <Badge tone={statusTone(a.approvalStatus)}>{statusLabel(a.approvalStatus)}</Badge> },
     { key: 'createdAt', header: 'Requested', sortable: true, cell: (a) => <span className="text-xs tabular-nums">{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '—'}</span> },
+    ...(waitingTab ? [{
+      key: 'waiting', header: t('wait.column'),
+      cell: (a: RoleApproval) => <span className="whitespace-nowrap text-xs font-medium" data-testid={`approval-wait-${a.id}`}>{waitingText(a.createdAt, t) || '—'}</span>,
+    }] : []),
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Role Approvals"
-        description={`${approvals.filter(a => a.approvalStatus === 'pending_approval').length} pending role requests.`}
+        description={(loading || loadFailed) && !approvals.length ? undefined : `${approvals.filter(a => a.approvalStatus === 'pending_approval').length} pending role requests.`}
         actions={
           <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
@@ -107,8 +119,14 @@ export default function ApprovalsPage() {
         </Alert>
       )}
 
-      {loading && !approvals.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {loadFailed && (
+        <div data-testid="approvals-load-error">
+          <ErrorState title={t('adminLoad.queueTitle')} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {loadFailed && !approvals.length ? null : loading && !approvals.length ? (
+        <div aria-busy="true" data-testid="approvals-loading"><SkeletonTable rows={6} columns={5} /></div>
       ) : (
         <Card>
           <div className="p-5">
