@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Trainer portal specs (tests/e2e/trainer-portal.spec.ts and trainer-portal-work.spec.ts) run against a mocked API: no backend is started.
+ * Trainer portal specs (tests/e2e/trainer-portal*.spec.ts) run against a mocked API: no backend is started.
  * NEXT_PUBLIC_TRAINER_PORTAL is inlined when the portal is built, so the flag value is fixed at start:
  * TRAINER_PORTAL_FLAG=true (default) serves the flag-on specs on port 3143; TRAINER_PORTAL_FLAG=false serves the
  * flag-off specs on port 3144. Each flag value gets its own dev dist dir.
@@ -15,7 +15,7 @@ const apiURL = process.env.FITFLEX_API_URL || 'http://localhost:3000';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /trainer-portal(-work)?\.spec\.ts$/,
+  testMatch: /trainer-portal(-work|-people)?\.spec\.ts$/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
