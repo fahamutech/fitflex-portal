@@ -100,6 +100,7 @@ export default defineConfig({
     /partner-own-media\.spec\.ts$/,
     /partner-inbox\.spec\.ts$/,
     /partner-account\.spec\.ts$/,
+    /trainer-portal\.spec\.ts$/,
   ],
   timeout: 30_000,
   // next dev compiles a page on its first visit, and again once it has been idle: on CI that can outlast the default 5s.
