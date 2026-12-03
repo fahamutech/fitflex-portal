@@ -139,3 +139,12 @@ export const PARTNER_INBOX = process.env.NEXT_PUBLIC_PARTNER_INBOX === 'true';
  * (/me, /me/profile, /me/identifiers…); the server's Identity V2 flags decide what is offered. Default off.
  */
 export const PARTNER_ACCOUNT = process.env.NEXT_PUBLIC_PARTNER_ACCOUNT === 'true';
+
+/**
+ * Trainer workspace on the web (Partner Portal parity, slice 4; owner decision 2026-12-03): a trainer who already has
+ * a FitFlex trainer profile may sign in to the portal and gets the /trainer area. Slice 4A part 1: dashboard,
+ * professional profile and weekly hours. Off, the sign-in page refuses a trainer as before, no trainer persona is
+ * offered and /trainer shows "not available yet". Only routes the app already calls (/trainer/me, PUT /trainer/me…).
+ * Default off.
+ */
+export const TRAINER_PORTAL = process.env.NEXT_PUBLIC_TRAINER_PORTAL === 'true';

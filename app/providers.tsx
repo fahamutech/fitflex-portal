@@ -1,4 +1,5 @@
 'use client';
+import { TRAINER_PORTAL } from '@/lib/flags';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Locale, MessageKey, t as translate } from '@/lib/i18n';
 import { api, ApiError, setOnPasswordChangeRequired, setOnUnauthorized, tokenRequiresPasswordChange, type PersonaSummary } from '@/lib/api';
@@ -53,7 +54,7 @@ interface AppCtx {
 
 // Only personas the portal has screens for; members and trainers use the app,
 // and admin personas are never switched into. Vendors have a web area (S2).
-const PORTAL_PERSONA_TYPES = new Set(['gym_operator', 'gym_staff', 'corporate_hr', 'vendor', 'vendor_staff', 'event_organizer', 'organizer_staff']);
+const PORTAL_PERSONA_TYPES = new Set(['gym_operator', 'gym_staff', 'corporate_hr', 'vendor', 'vendor_staff', 'event_organizer', 'organizer_staff', ...(TRAINER_PORTAL ? ['trainer'] : [])]);
 
 const Ctx = createContext<AppCtx | null>(null);
 

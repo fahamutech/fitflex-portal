@@ -1,5 +1,7 @@
 // Thin client for the bfast-functions backend.
 
+import { TRAINER_PORTAL } from './flags';
+
 const BASE = process.env.NEXT_PUBLIC_API_BASE || 'https://fitflex-faas.bfast.smartstock.co.tz';
 /** The API server address (for feature modules that build their own requests, e.g. src/lib/shop-banners.ts). */
 export const API_BASE = BASE;
@@ -89,6 +91,9 @@ const PORTAL_SIGN_IN_ROLES = [
   // Running-event organizers and their staff (events S2, decision D3). Never created here: POST /me/organizer does.
   { requestedRole: 'event_organizer', existingOnly: true },
   { requestedRole: 'organizer_staff', existingOnly: true },
+  // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL). Last: someone who also runs a gym or a shop lands
+  // there first and can switch. Never created here.
+  ...(TRAINER_PORTAL ? [{ requestedRole: 'trainer', existingOnly: true }] : []),
 ];
 /** Session user types that open the vendor area (/vendor). */
 export const VENDOR_USER_TYPES = new Set(['vendor', 'vendor_staff']);

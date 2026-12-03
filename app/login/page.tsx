@@ -17,6 +17,7 @@ import { Button, Card, CardContent, Alert, Spinner, Field } from '@/components/s
 import { PhotoPanel, LOGIN_HERO_PHOTO } from '@/components/photo-panel';
 import { EVENTS_MODULE, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI } from '@/lib/flags';
 import { adoptPinSignIn } from '@/lib/member-api';
+import { TRAINER_PORTAL } from '@/lib/flags';
 
 export default function LoginPage() {
   const { t, signIn } = useApp();
@@ -48,11 +49,12 @@ export default function LoginPage() {
     // An organisation user lands on what their role is for: its people, else its billing, else its programmes.
     const roles = user.organizationRoles ?? [];
     const orgHome = roles.some(r => ORG_PEOPLE_ROLES.has(r)) ? '/org/people' : roles.some(r => ORG_BILLING_ROLES.has(r)) ? '/org' : '/org/programmes';
-    router.replace(VENDOR_USER_TYPES.has(user.userType) ? '/vendor/' : user.userType === 'admin' ? '/admin' : user.organizationUser ? orgHome : user.userType === 'corporate_hr' ? '/hr' : '/dashboard');
+    router.replace(VENDOR_USER_TYPES.has(user.userType) ? '/vendor/' : TRAINER_PORTAL && user.userType === 'trainer' ? '/trainer/' : user.userType === 'admin' ? '/admin' : user.organizationUser ? orgHome : user.userType === 'corporate_hr' ? '/hr' : '/dashboard');
   }
 
   // Portal personas a member or trainer session can move to, the business first.
-  const PIN_SWITCH_ORDER = ['vendor', 'vendor_staff', 'gym_operator', 'gym_staff', 'corporate_hr'];
+  // With the trainer workspace on, a trainer persona is the last resort: a business or gym role comes first.
+  const PIN_SWITCH_ORDER = ['vendor', 'vendor_staff', 'gym_operator', 'gym_staff', 'corporate_hr', ...(TRAINER_PORTAL ? ['trainer'] : [])];
   const PORTAL_TYPES = new Set(['admin', 'gym_operator', 'gym_staff', 'corporate_hr', 'vendor', 'vendor_staff']);
 
   async function onPinSignIn(e: React.FormEvent) {
@@ -69,7 +71,9 @@ export default function LoginPage() {
       // A member or trainer session: move to a portal persona of the same person, or refuse (nothing stored).
       const personas: PersonaSummary[] = Array.isArray(res.personas) ? res.personas : [];
       const usable = personas.filter(p => !p.portalOnly && p.accountStatus !== 'suspended' && p.approvalStatus !== 'rejected');
-      const target = PIN_SWITCH_ORDER.map(type => usable.find(p => p.userType === type)).find(Boolean);
+      const target = PIN_SWITCH_ORDER.map(type => usable.find(p => p.userType === type)).find(p => p && p.id !== res.user!.id);
+      // Already signed in as the trainer and no business or gym role to prefer: open the trainer workspace.
+      if (!target && TRAINER_PORTAL && res.user.userType === 'trainer') { handleSuccess(res.token, res.user); return; }
       if (target) {
         const switched = await api.switchPersona(res.token, target.id);
         handleSuccess(switched.token, switched.user);

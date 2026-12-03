@@ -59,7 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA } from '@/lib/flags';
+import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -165,6 +165,13 @@ const OPERATOR_NAV: NavItem[] = [
   ...(PARTNER_VERIFICATION ? [{ href: '/owner/verification', labelKey: 'pv.nav' as const, icon: BadgeCheck, aclScope: 'owner_only' }] : []),
 ];
 
+// A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL).
+const TRAINER_NAV: NavItem[] = [
+  { href: '/trainer', labelKey: 'tr.nav.home', icon: LayoutDashboard },
+  { href: '/trainer/availability', labelKey: 'tr.nav.hours', icon: CalendarDays },
+  { href: '/trainer/profile', labelKey: 'tr.nav.profile', icon: CircleUser },
+];
+
 // A business that sells on FitFlex (vendor portal, S2): each item needs its permission.
 function vendorNav(permissions: string[], tools: VendorTools | null | undefined, lowCount: number | null, waitingCount: number | null, bannersOn = false): NavItem[] {
   const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell, '/vendor/account': CircleUser };
@@ -195,6 +202,7 @@ export function homeFor(user: { userType?: string; organizationUser?: boolean; o
   if (!user) return '/login';
   if (VENDOR_USER_TYPES.has(user.userType ?? '')) return '/vendor';
   if (ORGANIZER_USER_TYPES.has(user.userType ?? '')) return '/organizer';
+  if (TRAINER_PORTAL && user.userType === 'trainer') return '/trainer';
   if (user.userType === 'admin') return '/admin';
   // B5b: a company HR login the server marked for the organisation area (ORG_ONLY_SPONSORS) opens /org.
   if (isHrInOrg(user)) return orgHome(user.organizationRoles);
@@ -212,6 +220,7 @@ function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; po
     : type === 'admin' ? t('shell.role.admin')
     : type === 'corporate_hr' ? t('nav.personaHr')
     : user?.organizationUser ? t('shell.role.organization')
+    : type === 'trainer' ? t('tr.role')
     : type === 'gym_operator' ? t('nav.personaOwner')
     : type === 'gym_staff' ? t('nav.personaStaff')
     : type;
@@ -401,7 +410,7 @@ function usePersonaSwitch() {
 }
 
 const personaLabel = (t: (key: MessageKey) => string, p: { userType?: string; approvalStatus?: string }) =>
-  `${p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}${p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}`;
+  `${p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}${p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}`;
 
 /* ── Sidebar links, flat or in collapsible groups ── */
 const NAV_GROUPS_KEY = 'ff.nav.groups';
@@ -702,7 +711,7 @@ function SidebarContent({
             <>
               <p className="truncate text-sm font-semibold text-white">FitFlex Af</p>
               <p className="truncate text-xs text-[var(--color-gray-400)]">
-                {user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
+                {user?.userType === 'trainer' ? t('tr.subtitle') : user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
               </p>
             </>
           )}
@@ -749,7 +758,7 @@ function SidebarContent({
               <option value="" disabled>{t('nav.switchRoleChoose')}</option>
               {switchablePersonas.map(p => (
                 <option key={p.id} value={p.id}>
-                  {p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}
+                  {p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}
                   {p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}
                 </option>
               ))}
@@ -805,6 +814,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const isPortalStaff = isAdminUser && user?.portalUser === true;
   const isVendor      = !!token && VENDOR_USER_TYPES.has(user?.userType ?? '');
   const isOrganizer   = !!token && ORGANIZER_USER_TYPES.has(user?.userType ?? '');
+  const isTrainer     = TRAINER_PORTAL && !!token && user?.userType === 'trainer';
   const adminEvents = useAdminEventsSummary(token, !!isAdminUser && hasPermission('events'));
   // Phase 2B S3: listings waiting for moderation, from the light counts endpoint (one small request).
   const moderationPending = useModerationPending(token, !!isAdminUser && (hasPermission('moderation') || hasPermission('moderation_decide')));
@@ -844,6 +854,7 @@ export function Shell({ children }: { children: ReactNode }) {
         : item.href === '/admin/moderation' && moderationPending > 0
         ? { ...item, count: { n: moderationPending, labelKey: 'admin.nav.moderationCount' as MessageKey, tone: 'warning' as const } }
         : item))
+    : isTrainer ? TRAINER_NAV
     : isOrgUser ? orgNav(user?.organizationRoles, corporateEvents)
     : isHr ? hrNav(corporateEvents)
     : OPERATOR_NAV.filter(item => !item.aclScope || user?.userType !== 'gym_staff' || scopesOf(item).some(hasPermission));
@@ -883,6 +894,11 @@ export function Shell({ children }: { children: ReactNode }) {
     const inOrganizerArea = path === '/organizer' || path.startsWith('/organizer/');
     if (isOrganizer) return inOrganizerArea ? null : '/organizer/';
     if (inOrganizerArea && path !== '/organizer/onboarding') return homeFor(user);
+
+    // A trainer (flag NEXT_PUBLIC_TRAINER_PORTAL) only ever sees /trainer; nobody else does.
+    const inTrainerArea = path === '/trainer' || path.startsWith('/trainer/');
+    if (isTrainer) return inTrainerArea ? null : '/trainer/';
+    if (inTrainerArea) return homeFor(user);
 
     // B5b: company HR in the organisation area: an old /hr page opens the /org page of the same name.
     if (isOrgUser && isHrInOrg(user)) {
