@@ -82,7 +82,7 @@ export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
  * Vendor workspace on the web (Partner Portal parity, slice 2): the vendor pages that used to say "use the FitFlex
  * app". Slice 2a: Customer enquiries (/vendor/enquiries), Staff (/vendor/staff) and, on Products, pause / put back on
  * sale, duplicate and delete. Slice 2b: Shop profile (/vendor/profile): details, logo and banner, where you sell,
- * payout account text and publish. Off, the nav items and the row actions are absent, both pages show "not available yet"
+ * payout account text and publish. Slice 2c: add and edit a product (/vendor/products/edit). Off, the nav items and the row actions are absent, both pages show "not available yet"
  * and make no request, and the "Manage staff in the FitFlex app" note stays. Only routes the app already calls; the
  * server decides what each person may do. Default off.
  */

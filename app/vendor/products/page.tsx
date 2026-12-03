@@ -228,6 +228,7 @@ function ProductsInner() {
       )}
       {canManage && !variant && (
         <>
+          <Link href={`/vendor/products/edit/?id=${encodeURIComponent(p.id)}`} className={`${linkBtn} max-md:flex-1`} aria-label={fmt(t('vw.pf.editFor'), { name: p.name })} data-testid={`edit-${p.id}`}>{t('vw.pf.edit')}</Link>
           <Button variant="ghost" size="sm" className="min-h-11 min-w-0 max-md:flex-1" loading={rowBusy === `pause:${p.id}` || rowBusy === `resume:${p.id}`} disabled={!!rowBusy}
             aria-label={fmt(t(p.status === 'paused' ? 'vw.prod.resumeFor' : 'vw.prod.pauseFor'), { name: p.name })}
             onClick={() => rowAction(p, p.status === 'paused' ? 'resume' : 'pause')} data-testid={`pause-${p.id}`}>
@@ -250,7 +251,7 @@ function ProductsInner() {
   const body = () => {
     if (rows == null) return (<div aria-busy="true"><SkeletonTable rows={6} columns={6} className="hidden md:block" /><div className="space-y-3 md:hidden"><SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard /></div></div>);
     if (failed) return <ErrorState title={t('vendor.products.failed')} onRetry={load} retryLabel={t('common.tryAgain')} />;
-    if (rows.length === 0) return <EmptyState icon={<PackageOpen />} title={t('vendor.products.empty')} body={t('vendor.products.emptyBody')} />;
+    if (rows.length === 0) return <EmptyState icon={<PackageOpen />} title={t('vendor.products.empty')} body={canManage ? undefined : t('vendor.products.emptyBody')} action={canManage ? <Link href="/vendor/products/edit/" className={linkBtn} data-testid="product-add-first">{t('vw.pf.add')}</Link> : undefined} />;
     if (shown.length === 0) {
       if (filter === 'low' && !q && status === 'all') return <EmptyState title={t('vendor.stock.lowEmpty')} action={<Button variant="secondary" size="sm" onClick={() => setParam({ filter: null })}>{t('vendor.stock.all')}</Button>} />;
       if (filter === 'noCost' && !q && status === 'all') return <EmptyState title={t('vendor.products.noCostEmpty')} action={<Button variant="secondary" size="sm" onClick={() => setParam({ filter: null })}>{t('vendor.stock.all')}</Button>} />;
@@ -376,9 +377,12 @@ function ProductsInner() {
       <PageHeader
         title={t('vendor.nav.products')}
         description={t('vendor.products.description')}
-        actions={<Button variant="secondary" size="sm" className="min-h-11" onClick={load}><RefreshCw aria-hidden="true" className="h-4 w-4" />{t('admin.action.refresh')}</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          {canManage && <Link href="/vendor/products/edit/" className={`${linkBtn} bg-[var(--color-brand-500)] !text-[var(--color-fg-primary)]`} data-testid="product-add">{t('vw.pf.add')}</Link>}
+          <Button variant="secondary" size="sm" className="min-h-11" onClick={load}><RefreshCw aria-hidden="true" className="h-4 w-4" />{t('admin.action.refresh')}</Button>
+        </div>}
       />
-      <p className="-mt-3 text-sm text-[var(--color-fg-tertiary)]">{t('vendor.products.editInApp')}</p>
+      {!canManage && <p className="-mt-3 text-sm text-[var(--color-fg-tertiary)]">{t('vendor.products.editInApp')}</p>}
 
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
         <Input

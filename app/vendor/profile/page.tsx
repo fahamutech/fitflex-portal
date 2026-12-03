@@ -5,15 +5,12 @@ import { VENDOR_WORKSPACE } from '@/lib/flags';
 import { MessageKey, messages } from '@/lib/i18n';
 import { categoryLabel, errorBody, errorCode, fmt, type Category } from '@/lib/vendor';
 import { indexAreas, localiseAreas, regionOf, usableAreas } from '@/lib/vendor-areas';
+import { fileToPhoto } from '@/lib/photo-data-uri';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, EmptyState, Field, Input, PageHeader, Spinner, Textarea } from '@/components/shared';
 import { VendorAreaPicker } from '@/components/vendor-area-picker';
 import { useVendor } from '@/components/vendor-context';
 import { useApp } from '../../providers';
 
-// The server stores a photo as a data URI of at most 1.4 MB decoded and 2048 px a side (media-src.mjs); the apps
-// and the portal send at most 1280 px.
-const PHOTO_MAX_SIDE = 1280;
-const PHOTO_MAX_BYTES = 1_400_000;
 const TEXT_FIELDS = ['businessName', 'description', 'contactNumber', 'email', 'address'] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 type Draft = Record<TextField, string> & { hours: string; payout: string; categories: string[]; logo: string | null; banner: string | null; cityId: string | null; deliveryAreaIds: string[] };
@@ -34,35 +31,6 @@ function draftOf(p: VendorShopProfile): Draft {
     logo: typeof p.logo === 'string' && p.logo ? p.logo : null, banner: typeof p.banner === 'string' && p.banner ? p.banner : null,
     cityId: typeof p.cityId === 'string' ? p.cityId : null, deliveryAreaIds: Array.isArray(p.deliveryAreaIds) ? p.deliveryAreaIds : [],
   };
-}
-
-/** A picked file as a JPEG data URI no larger than the server accepts, or a reason it cannot be used. */
-async function fileToPhoto(file: File): Promise<{ src: string } | { problem: 'bad' | 'tooBig' }> {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return { problem: 'bad' };
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el); el.onerror = () => reject(new Error('decode'));
-      el.src = url;
-    });
-    for (const side of [PHOTO_MAX_SIDE, 960, 640]) {
-      const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { problem: 'bad' };
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); // a transparent PNG gets a white ground
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const src = canvas.toDataURL('image/jpeg', 0.85);
-      const bytes = Math.floor(((src.length - src.indexOf(',') - 1) * 3) / 4);
-      if (src.startsWith('data:image/jpeg;base64,') && bytes <= PHOTO_MAX_BYTES) return { src };
-    }
-    return { problem: 'tooBig' };
-  } catch {
-    return { problem: 'bad' };
-  } finally { URL.revokeObjectURL(url); }
 }
 
 /**

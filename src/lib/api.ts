@@ -450,6 +450,17 @@ export const api = {
   /** Business owner only. Turning off an already turned-off member answers the same row. */
   vendorDisableStaff: (token: string, staffId: string) =>
     request<VendorStaffMember>(`/vendor/staff/${encodeURIComponent(staffId)}/disable`, { method: 'POST' }, token),
+  /**
+   * Create (no id) or update a product: the app's product form. Refusals carry `error` and sometimes `field`,
+   * `variant`, `reason`: name_required, priceTzs_required, invalid_stock, invalid_category, invalid_field,
+   * invalid_media_src, invalid_vat_code, duplicate_variant, variant_has_stock, variant_has_reservations,
+   * variant_stock_mixed, stock_changed, cost_forbidden, 409 sale_conflict, 404 product_not_found.
+   */
+  vendorSaveProduct: (token: string, body: Record<string, unknown>, productId?: string) =>
+    request<VendorProduct>(productId ? `/vendor/products/${encodeURIComponent(productId)}` : '/vendor/products', { method: productId ? 'PUT' : 'POST', body: JSON.stringify(body) }, token),
+  /** The VAT codes a product may use (VENDOR_VAT on; 404 while off). */
+  vendorTaxRates: (token: string) =>
+    request<{ codes?: Array<{ code: string; nameEn?: string; nameSw?: string; exempt?: boolean; ratePct?: number | null }> }>('/vendor/tax-rates', {}, token),
   /** Pause a product or put it back on sale: only `status` is sent, nothing else on the product changes. */
   vendorSetProductStatus: (token: string, productId: string, status: 'active' | 'paused') =>
     request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ status }) }, token),
