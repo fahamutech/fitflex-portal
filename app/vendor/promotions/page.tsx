@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { PARTNER_VERIFICATION } from '@/lib/flags';
 import { ArrowLeft, ImageIcon, Megaphone, Plus } from 'lucide-react';
 import { api, type VendorProduct, type VendorTools } from '@/lib/api';
 import { eatDateTime, fmt } from '@/lib/vendor';
@@ -193,7 +194,7 @@ function BannersTab({ tabs, title, onOff }: { tabs: ReactNode; title: 'merch.tit
     <div className="rounded-[var(--radius-xl)] border border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] p-5" data-testid="merch-pending-vendor">
       <p className="font-semibold">{t('merch.pendingTitle')}</p>
       <p className="mt-1 text-sm text-[var(--color-fg-tertiary)]">{t('merch.pendingBody')}</p>
-      <p className="mt-2 text-sm text-[var(--color-fg-secondary)]" data-testid="merch-pending-verification">{t('merch.pendingVerification')}</p>
+      <p className="mt-2 text-sm text-[var(--color-fg-secondary)]" data-testid="merch-pending-verification">{PARTNER_VERIFICATION ? <>{t('pv.finishHere')} <Link className="underline" href="/vendor/verification/">{t('pv.open')}</Link></> : t('merch.pendingVerification')}</p>
     </div>
   );
   const formView = view.creating || view.edit || view.copy;

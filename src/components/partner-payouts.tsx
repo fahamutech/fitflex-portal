@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PARTNER_VERIFICATION } from '@/lib/flags';
 import { ArrowLeft, Play, RefreshCw, Wallet } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import {
@@ -446,7 +447,9 @@ function PartnerOwnPayouts() {
   const blocked = list && list.payoutReady === false ? (
     <Alert tone="warning">
       <span data-testid="vendor-payout-blocked">{fmt(t('vendor.payouts.blocked'), { reason: t(payoutWhyKey(list.payoutBlockedBy)) })}</span>
-      <span className="mt-1 block font-normal">{t('vendor.payouts.fixInApp')}</span>
+      {PARTNER_VERIFICATION
+        ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/vendor/verification/" data-testid="payout-open-verification">{t('pv.open')}</Link></span>
+        : <span className="mt-1 block font-normal">{t('vendor.payouts.fixInApp')}</span>}
     </Alert>
   ) : null;
 

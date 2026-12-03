@@ -96,6 +96,7 @@ export default defineConfig({
     /partner-billing\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
     /vendor-workspace\.spec\.ts$/,
+    /partner-verification\.spec\.ts$/,
   ],
   timeout: 30_000,
   // next dev compiles a page on its first visit, and again once it has been idle: on CI that can outlast the default 5s.

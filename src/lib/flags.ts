@@ -96,3 +96,12 @@ export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
  * server decides what each person may do. Default off.
  */
 export const VENDOR_WORKSPACE = process.env.NEXT_PUBLIC_VENDOR_WORKSPACE === 'true';
+
+/**
+ * Verification centre on the web (Partner Portal parity, slice 3a): /owner/verification for gym owners and
+ * /vendor/verification for vendor business owners. The partner's own verification record: business details, the
+ * named person, documents, payout accounts, partner agreements, and submit / withdraw. Off, the nav items are absent
+ * and both pages show "not available yet" and make no request. Only the /me/kyc routes the app already calls; the
+ * server decides what may be changed and when. Default off.
+ */
+export const PARTNER_VERIFICATION = process.env.NEXT_PUBLIC_PARTNER_VERIFICATION === 'true';
