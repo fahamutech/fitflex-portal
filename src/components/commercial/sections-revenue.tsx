@@ -12,9 +12,11 @@ import { commercialApi, PartnerRow } from '@/lib/partner-commercial';
 import { billingApi, BilledSubscription, Configuration, FinancialRequest, Filters, Invoice, Notice } from '@/lib/partner-billing';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Select, Stat, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
+import { PARTNER_ADDONS_ADMIN } from '@/lib/flags';
+import { AddOnsView } from './sections-addons';
 import { day, dayTime, Loadable, PartnerPicker, row, tableHead, td, th, tzs, useCom, versionChoices, Tc } from './common';
 
-const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
+const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
 type View = typeof VIEWS[number];
 type Tone = 'success' | 'warning' | 'gray' | 'danger' | 'info' | 'brand';
 const TONE: Record<string, Tone> = {
@@ -23,10 +25,10 @@ const TONE: Record<string, Tone> = {
   held: 'warning', approved_not_disbursed: 'warning', draft: 'gray', waived: 'gray', withdrawn: 'gray', expired: 'gray', cancelled: 'gray', not_applicable: 'gray',
   void: 'danger', rejected: 'danger', reversed: 'danger', failed: 'danger',
 };
-const title = 'text-base font-semibold text-[var(--color-fg-primary)]';
-const muted = 'text-xs text-[var(--color-fg-tertiary)]';
+export const title = 'text-base font-semibold text-[var(--color-fg-primary)]';
+export const muted = 'text-xs text-[var(--color-fg-tertiary)]';
 
-function useRev() {
+export function useRev() {
   const com = useCom();
   const { hasPermission } = useApp();
   return {
@@ -39,9 +41,9 @@ function useRev() {
   };
 }
 
-const State = ({ value, tc }: { value: string; tc: Tc }) => <Badge tone={TONE[value] ?? 'gray'} dot>{tc(`rev.state.${value}`)}</Badge>;
+export const State = ({ value, tc }: { value: string; tc: Tc }) => <Badge tone={TONE[value] ?? 'gray'} dot>{tc(`rev.state.${value}`)}</Badge>;
 /** Why an action was refused: words we have for the code, or the code itself. */
-function why(tc: Tc, err: unknown): string {
+export function why(tc: Tc, err: unknown): string {
   if (!(err instanceof ApiError)) return tc('rev.err.generic');
   const b = err.body as { error?: string; field?: string } | null;
   if (b?.error && tc(`rev.refused.${b.error}`) !== `rev.refused.${b.error}`) return tc(`rev.refused.${b.error}`);
@@ -49,7 +51,7 @@ function why(tc: Tc, err: unknown): string {
   return b?.error ? tc('rev.err.code', { code: b.field ? `${b.error} (${b.field})` : b.error }) : tc('rev.err.generic');
 }
 interface Column<T> { key: string; cell: (r: T) => ReactNode; right?: boolean }
-function Table<T extends { id?: string }>({ rows, columns, tc, testId, empty }: { rows: T[]; columns: Column<T>[]; tc: Tc; testId: string; empty: string }) {
+export function Table<T extends { id?: string }>({ rows, columns, tc, testId, empty }: { rows: T[]; columns: Column<T>[]; tc: Tc; testId: string; empty: string }) {
   if (!rows.length) return <EmptyState title={empty} />;
   return (
     <Card><CardContent className="overflow-x-auto p-0">
@@ -60,7 +62,7 @@ function Table<T extends { id?: string }>({ rows, columns, tc, testId, empty }: 
     </CardContent></Card>
   );
 }
-const partnerCell = (p: { name: string; partnerType: string } | null | undefined, tc: Tc) => (p ? <><span className="font-medium">{p.name}</span><div className={muted}>{tc(`com.pt.${p.partnerType}`)}</div></> : '—');
+export const partnerCell = (p: { name: string; partnerType: string } | null | undefined, tc: Tc) => (p ? <><span className="font-medium">{p.name}</span><div className={muted}>{tc(`com.pt.${p.partnerType}`)}</div></> : '—');
 
 /** Filters every list shares: partner category, status and a date range. */
 function FilterBar({ value, onChange, statuses, tc }: { value: Filters; onChange: (f: Filters) => void; statuses?: string[]; tc: Tc }) {
@@ -88,7 +90,7 @@ export function RevenueSection() {
   return (
     <div className="space-y-4">
       <Alert tone="warning"><span data-testid="rev-test-banner"><strong>{tc('rev.banner.title')}</strong> {tc('rev.banner.body')}</span></Alert>
-      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
+      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(k => k !== 'addons' || PARTNER_ADDONS_ADMIN).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
       <div key={view} data-testid={`rev-view-${view}`}>
         {view === 'overview' && <OverviewView go={setView} />}
         {view === 'charges' && <ChargesView />}
@@ -101,6 +103,7 @@ export function RevenueSection() {
         {view === 'approvals' && <ApprovalsView />}
         {view === 'history' && <HistoryView />}
         {view === 'reports' && <ReportsView />}
+        {view === 'addons' && PARTNER_ADDONS_ADMIN && <AddOnsView />}
       </div>
     </div>
   );
@@ -191,7 +194,7 @@ function ChargesView() {
 }
 
 /** Every finance change goes through this: its fields, a reason, "Send for approval". Nothing changes until someone else approves. */
-function FinanceDialog({ title: heading, kind, payload, children, valid = true, onClose, onSent, note }: { title: string; kind: string; payload: () => Record<string, unknown>; children?: ReactNode; valid?: boolean; onClose: () => void; onSent: () => void; note?: string }) {
+export function FinanceDialog({ title: heading, kind, payload, children, valid = true, onClose, onSent, note }: { title: string; kind: string; payload: () => Record<string, unknown>; children?: ReactNode; valid?: boolean; onClose: () => void; onSent: () => void; note?: string }) {
   const { token, tc } = useRev();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -218,8 +221,8 @@ function FinanceDialog({ title: heading, kind, payload, children, valid = true, 
     </Dialog>
   );
 }
-const amountOf = (v: string) => (/^\d{1,10}$/.test(v) ? Number(v) : 0);
-function PickedPartner({ partner, onPick, onClear, tc }: { partner: PartnerRow | null; onPick: (p: PartnerRow) => void; onClear: () => void; tc: Tc }) {
+export const amountOf = (v: string) => (/^\d{1,10}$/.test(v) ? Number(v) : 0);
+export function PickedPartner({ partner, onPick, onClear, tc }: { partner: PartnerRow | null; onPick: (p: PartnerRow) => void; onClear: () => void; tc: Tc }) {
   return partner
     ? <p className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3 text-sm" data-testid="rev-picked-partner"><span><span className="font-medium">{partner.name}</span> <span className={muted}>{tc(`com.pt.${partner.partnerType}`)}</span></span><Button type="button" size="sm" variant="ghost" onClick={onClear}>{tc('rev.change')}</Button></p>
     : <PartnerPicker onPick={onPick} autoSearch />;
@@ -437,7 +440,7 @@ function PaymentsView() {
     </div>
   );
 }
-function ReasonDialog({ title: heading, onClose, onSubmit }: { title: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
+export function ReasonDialog({ title: heading, onClose, onSubmit }: { title: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
   const { tc } = useRev();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -463,7 +466,15 @@ function ReconciliationView() {
       {({ rec, alloc, reversals }) => (
         <div className="space-y-5">
           <Alert tone={rec.balanced ? 'success' : 'error'}><span data-testid="rev-recon-balanced">{tc(rec.balanced ? 'rev.recon.balanced' : 'rev.recon.unbalanced', { count: rec.invoicesNotMatchingAllocations.length })}</span></Alert>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.reversals')}</h3><p className={muted}>{tc('rev.recon.reversalsNote')}</p>
+          {/* What needs a person, at a glance; each count jumps to its list. */}
+          <nav aria-label={tc('rev.recon.attention')} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="rev-recon-summary">
+            {([['reversals', reversals.rows.filter(r => r.state === 'open').length], ['failed', rec.failedActivations.length], ['review', rec.paymentsNeedingReview.length], ['unused', rec.unusedPrepaidReviews.length], ['credits', rec.accountCredits.length]] as const).map(([k, count]) => (
+              <a key={k} href={`#rev-recon-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`rev-recon-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3 text-sm hover:bg-[var(--color-bg-secondary)]" data-testid={`rev-recon-count-${k}`}>
+                <span className="block text-xl font-semibold tabular-nums">{count}</span><span className={muted}>{tc(`rev.recon.short.${k}`)}</span>
+              </a>
+            ))}
+          </nav>
+          <section className="space-y-2" id="rev-recon-reversals"><h3 className={title}>{tc('rev.recon.reversals')}</h3><p className={muted}>{tc('rev.recon.reversalsNote')}</p>
             <Table tc={tc} testId="rev-recon-reversals" empty={tc('rev.recon.none')} rows={reversals.rows.map(r => ({ ...r, id: r.noticeId }))} columns={[
               { key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'reference', cell: r => r.reference },
               { key: 'reversed', cell: r => dayTime(r.reversedAt, locale) }, { key: 'status', cell: r => <State value={r.state === 'open' ? 'pending' : 'done'} tc={tc} /> },
@@ -471,16 +482,16 @@ function ReconciliationView() {
             ]} />
           </section>
           {openCase && <ReversalDialog noticeId={openCase} onClose={() => { setOpenCase(null); setTick(n => n + 1); }} />}
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.failed')}</h3>
+          <section className="space-y-2" id="rev-recon-failed"><h3 className={title}>{tc('rev.recon.failed')}</h3>
             <Table tc={tc} testId="rev-recon-failed" empty={tc('rev.recon.none')} rows={rec.failedActivations} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'reference', cell: r => r.reference }, { key: 'problem', cell: r => r.activationError ?? '' }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.review')}</h3>
+          <section className="space-y-2" id="rev-recon-review"><h3 className={title}>{tc('rev.recon.review')}</h3>
             <Table tc={tc} testId="rev-recon-review" empty={tc('rev.recon.none')} rows={rec.paymentsNeedingReview.map(r => ({ ...r, id: `${r.noticeId}-${r.reason}` }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'problem', cell: r => tc(`rev.review.${r.reason}`) }, { key: 'date', cell: r => dayTime(r.at, locale) }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.unused')}</h3><p className={muted}>{tc('rev.recon.unusedNote')}</p>
-            <Table tc={tc} testId="rev-recon-unused" empty={tc('rev.recon.none')} rows={rec.unusedPrepaidReviews.map(r => ({ ...r, id: r.subscriptionId }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'days', cell: r => tc('rev.recon.days', { left: r.daysLeft, total: r.daysInPeriod }) }, { key: 'paid', right: true, cell: r => tzs(r.paidTzs, locale) }, { key: 'suggested', right: true, cell: r => tzs(r.suggestedCreditTzs, locale) }]} />
+          <section className="space-y-2" id="rev-recon-unused"><h3 className={title}>{tc('rev.recon.unused')}</h3><p className={muted}>{tc('rev.recon.unusedNote')}</p>
+            <Table tc={tc} testId="rev-recon-unused" empty={tc('rev.recon.none')} rows={rec.unusedPrepaidReviews.map(r => ({ ...r, id: `${r.subscriptionId}-${r.reason ?? ''}` }))} columns={[{ key: 'partner', cell: r => <>{partnerCell(r.partner, tc)}<div className={muted}>{tc(r.addOn ? 'rev.recon.forAddOn' : 'rev.recon.forSubscription')}{r.reason ? ` · ${tc(`rev.recon.why.${r.reason}`) === `rev.recon.why.${r.reason}` ? r.reason : tc(`rev.recon.why.${r.reason}`)}` : ''}</div></> }, { key: 'days', cell: r => tc('rev.recon.days', { left: r.daysLeft, total: r.daysInPeriod }) }, { key: 'paid', right: true, cell: r => tzs(r.paidTzs, locale) }, { key: 'suggested', right: true, cell: r => tzs(r.suggestedCreditTzs, locale) }]} />
           </section>
-          <section className="space-y-2"><h3 className={title}>{tc('rev.recon.credits')}</h3>
+          <section className="space-y-2" id="rev-recon-credits"><h3 className={title}>{tc('rev.recon.credits')}</h3>
             <Table tc={tc} testId="rev-recon-credits" empty={tc('rev.recon.none')} rows={rec.accountCredits.map(r => ({ ...r, id: r.billingAccountId }))} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'credit', right: true, cell: r => <span className={r.negative ? 'text-[var(--color-fg-error-primary)]' : ''}>{tzs(r.creditTzs, locale)}</span> }]} />
           </section>
           <section className="space-y-2"><h3 className={title}>{tc('rev.recon.allocations')}</h3><p className={muted}>{tc('rev.recon.allocationsNote')}</p>

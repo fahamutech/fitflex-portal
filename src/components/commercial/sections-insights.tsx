@@ -4,9 +4,9 @@
 // numbers on the revenue card are estimates from prices typed for the calculation and stored nowhere.
 import { useState } from 'react';
 import { Download, Plus } from 'lucide-react';
-import { commercialApi, Feature, ImpactResult, PartnerType, Plan, RevenueResult } from '@/lib/partner-commercial';
+import { commercialApi, Cohort, Feature, ImpactResult, PartnerRow, PartnerType, Plan, RevenueResult } from '@/lib/partner-commercial';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Select, Tabs } from '@/components/shared';
-import { day, fromDateField, Loadable, refusal, RequestDialog, row, StateBadge, tableHead, td, th, tzs, useCom, windowText } from './common';
+import { day, fromDateField, Loadable, PartnerPicker, refusal, RequestDialog, row, StateBadge, tableHead, td, th, tzs, useCom, windowText } from './common';
 
 const PARTNER_TYPES: PartnerType[] = ['gym', 'trainer', 'vendor'];
 const title = 'text-base font-semibold text-[var(--color-fg-primary)]';
@@ -109,6 +109,12 @@ function ShadowOverviewView({ filter }: { filter: Record<string, string | undefi
                 )}
               </CardContent></Card>
             </div>
+            {o.health.observationFailures && (
+              <Alert tone={o.health.observationFailures.alert ? 'warning' : 'info'}>
+                <span data-testid="com-ins-failures">{tc(o.health.observationFailures.alert ? 'com.ins.failuresAlert' : 'com.ins.failures', { today: o.health.observationFailures.failedToday ?? 0, month: o.health.observationFailures.failedLast30Days ?? 0, threshold: o.health.observationFailures.alertThreshold })}</span>
+                {o.health.observationFailures.byDay.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{o.health.observationFailures.byDay.slice(0, 5).map(d => <li key={`${d.day}${d.featureKey}`}>{d.day} · {d.featureKey} · {d.count}</li>)}</ul>}
+              </Alert>
+            )}
           </div>
         );
       }}
@@ -366,26 +372,36 @@ export function RulesSection() {
 }
 
 function RuleDialog({ features, onClose, onSent }: { features: Feature[]; onClose: () => void; onSent: () => void }) {
-  const { tc } = useCom();
+  const { tc, token } = useCom();
+  const [cohorts, setCohorts] = useState<Cohort[] | null>(null);
+  const [cohortId, setCohortId] = useState('');
+  const [partner, setPartner] = useState<PartnerRow | null>(null);
+  const loadCohorts = async () => { if (cohorts || !token) return; try { setCohorts((await commercialApi.cohorts(token)).cohorts.filter(c => c.status === 'active')); } catch { setCohorts([]); } };
   const [scope, setScope] = useState('global');
   const [mode, setMode] = useState('shadow');
   const [partnerType, setPartnerType] = useState('gym');
   const [featureKey, setFeatureKey] = useState('');
   const [ends, setEnds] = useState('');
-  const valid = scope === 'global' || (scope === 'partner_type' && Boolean(partnerType)) || (scope === 'feature' && Boolean(featureKey));
+  const valid = scope === 'global' || (scope === 'partner_type' && Boolean(partnerType)) || (scope === 'feature' && Boolean(featureKey)) || (scope === 'cohort' && Boolean(cohortId)) || (scope === 'account' && Boolean(partner));
   return (
     <RequestDialog title={tc('com.rules.new')} kind="enforcement_rule_set" effectiveField note={tc('com.rules.note')} valid={valid}
-      payload={() => ({ scope, mode, ...(scope === 'partner_type' ? { partnerType } : {}), ...(scope === 'feature' ? { featureKey } : {}), endsAt: fromDateField(ends) })} onClose={onClose} onSent={onSent}>
+      payload={() => ({ scope, mode, ...(scope === 'partner_type' ? { partnerType } : {}), ...(scope === 'feature' || ((scope === 'cohort' || scope === 'account') && featureKey) ? { featureKey } : {}), ...(scope === 'cohort' ? { cohortId } : {}), ...(scope === 'account' && partner ? { subjectType: partner.subjectType, subjectId: partner.subjectId } : {}), endsAt: fromDateField(ends) })} onClose={onClose} onSent={onSent}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tc('com.rules.col.scope')} required>
-          <Select value={scope} onChange={e => setScope(e.target.value)} data-testid="com-rule-scope">{(['global', 'partner_type', 'feature'] as const).map(s => <option key={s} value={s}>{tc(`com.rules.scope.${s}`)}</option>)}</Select>
+          <Select value={scope} onChange={(e) => { setScope(e.target.value); if (e.target.value === 'cohort') void loadCohorts(); }} data-testid="com-rule-scope">{(['global', 'partner_type', 'feature', 'cohort', 'account'] as const).map(s => <option key={s} value={s}>{tc(`com.rules.scope.${s}`)}</option>)}</Select>
         </Field>
         <Field label={tc('com.rules.col.mode')} hint={tc('com.rules.modeHint')} required>
           <Select value={mode} onChange={e => setMode(e.target.value)} data-testid="com-rule-mode">{(['shadow', 'off'] as const).map(m => <option key={m} value={m}>{tc(`com.rules.mode.${m}`)}</option>)}</Select>
         </Field>
         {scope === 'partner_type' && <Field label={tc('com.plans.field.partnerType')} required><Select value={partnerType} onChange={e => setPartnerType(e.target.value)} data-testid="com-rule-type">{PARTNER_TYPES.map(p => <option key={p} value={p}>{tc(`com.pt.${p}`)}</option>)}</Select></Field>}
-        {scope === 'feature' && (
-          <Field label={tc('com.ovr.feature')} required>
+        {scope === 'cohort' && <Field label={tc('com.arr.field.cohort')} required><Select value={cohortId} onChange={e => setCohortId(e.target.value)} data-testid="com-rule-cohort"><option value="">—</option>{(cohorts ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
+        {scope === 'account' && (
+          <div className="sm:col-span-2" data-testid="com-rule-partner">
+            {partner ? <p className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3 text-sm"><span className="font-medium" data-testid="com-rule-partner-name">{partner.name}</span><Button type="button" size="sm" variant="ghost" onClick={() => setPartner(null)}>{tc('com.rules.changePartner')}</Button></p> : <PartnerPicker autoSearch onPick={setPartner} />}
+          </div>
+        )}
+        {(scope === 'feature' || scope === 'cohort' || scope === 'account') && (
+          <Field label={tc('com.ovr.feature')} required={scope === 'feature'} hint={scope === 'feature' ? undefined : tc('com.rules.featureOptional')}>
             <Select value={featureKey} onChange={e => setFeatureKey(e.target.value)} data-testid="com-rule-feature"><option value="">—</option>{features.filter(f => f.status === 'active' && f.availability === 'implemented').map(f => <option key={f.key} value={f.key}>{f.nameEn} ({f.key})</option>)}</Select>
           </Field>
         )}

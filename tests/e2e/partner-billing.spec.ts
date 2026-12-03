@@ -287,6 +287,9 @@ test.describe('Revenue (partner billing), real backend, TEST documents only', ()
     const c = await page.context().browser()!.newContext();
     const admin = await c.newPage();
     await open(admin, 'uat_billing', 'reconciliation');
+    // What needs a person is counted at the top; each count jumps to its list.
+    await expect(admin.getByTestId('rev-recon-count-reversals')).toContainText('1');
+    await expect(admin.getByTestId('rev-recon-summary').locator('a')).toHaveCount(5);
     await admin.locator('[data-testid^="rev-reversal-open-"]').first().click();
     await expect(admin.getByTestId('rev-reversal-payment')).toContainText('TZS 17,700');
     await expect(admin.getByTestId('rev-reversal-outstanding')).toHaveText('TZS 17,700');

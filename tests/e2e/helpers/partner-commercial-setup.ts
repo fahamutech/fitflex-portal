@@ -27,6 +27,9 @@ export default async function setup() {
           `DELETE FROM "PaymentRequest" WHERE "partnerNoticeId" IS NOT NULL`, 'DELETE FROM "PartnerSubscriptionAgreement"', 'DELETE FROM "PartnerBillingNotification"', 'DELETE FROM "PartnerBillingEvent"',
           'DELETE FROM "PartnerFinancialAdjustment"', 'DELETE FROM "PartnerCreditEntry"', 'DELETE FROM "PartnerCreditNote"', 'DELETE FROM "PartnerPaymentAllocation"', 'DELETE FROM "PartnerPaymentNotice"',
           'DELETE FROM "PartnerInvoiceLine"', 'UPDATE "PartnerCharge" SET "invoiceId" = NULL', 'DELETE FROM "PartnerInvoice"', 'DELETE FROM "PartnerCharge"', 'DELETE FROM "PartnerPlanPrice"',
+          // P4b add-ons (they point at accounts and at the requests that approved them).
+          'DELETE FROM "PartnerAddOnOrder"', 'DELETE FROM "PartnerAddOnInstance"', 'DELETE FROM "PartnerAddOnPrice"', 'DELETE FROM "PartnerAddOnEligibility"', 'DELETE FROM "PartnerAddOnDependency"',
+          'DELETE FROM "PartnerAddOnVersion"', 'DELETE FROM "PartnerAddOn"', 'DELETE FROM "PartnerAddOnEvent"',
           'DELETE FROM "PartnerInvoiceNumberCounter"',
           'DELETE FROM "PartnerShadowObservation"', 'DELETE FROM "PartnerShadowDaily"', 'DELETE FROM "PartnerEnforcementRule"', 'DELETE FROM "PartnerCommercialDate"',
           'DELETE FROM "PartnerSubscriptionEvent"', 'DELETE FROM "PartnerCommercialRequest"', 'DELETE FROM "PartnerGymBillingOwner"',
@@ -34,9 +37,17 @@ export default async function setup() {
           'DELETE FROM "PartnerSubscription"', 'DELETE FROM "PartnerBillingPolicyVersion"', 'DELETE FROM "PartnerTaxPolicyVersion"', 'DELETE FROM "PartnerFinancialRequest"', 'DELETE FROM "PartnerCohort"', 'DELETE FROM "PartnerBillingAccount"',
           `DELETE FROM "PartnerPlanVersion" WHERE "planId" NOT LIKE 'pplan_%_free' AND "planId" NOT LIKE 'pplan_%_sim_%'`, `DELETE FROM "PartnerPlan" WHERE id NOT LIKE 'pplan_%_free' AND id NOT LIKE 'pplan_%_sim_%'`,
           `DELETE FROM "PartnerFeature" WHERE "createdBy" <> 'migration'`,
+          'DELETE FROM "PartnerAddOnFamily"', 'DELETE FROM "PartnerShadowFailureDaily"',
         ]) await trx.raw(sql);
       });
     }
+    // Two TEST capabilities for the add-on run. The free default plan gives everything that is built and included by
+    // default, and an add-on is only sold when it adds something: so the run needs capabilities the free plan does not
+    // already give in full. They are test rows (removed by the clean-up above on the next run), not product features.
+    await db('PartnerFeature').insert([
+      { key: 'trainer.e2e_slots', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'limit', limitKind: 'stock', unit: 'slots', nameEn: 'Test slots (e2e)', defaultAccess: 'excluded', defaultLimit: 3, availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+      { key: 'trainer.e2e_extra', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+    ]).onConflict('key').ignore();
     const now = new Date();
     for (const [id, gymName] of [['uat_gym_arena', 'Arena Fitness (test)'], ['uat_gym_coast', 'Coast Gym (test)'], ['uat_gym_shared', 'Shared Studio (test)']]) {
       await db('Gym').insert({ id, name: gymName, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }).onConflict('id').ignore();
@@ -60,6 +71,8 @@ export default async function setup() {
       u('uat_owner_b', 'gym_operator', 'Baraka Owner (test)', { gymIds: ['uat_gym_coast', 'uat_gym_shared'], createdAt: new Date('2026-09-15T00:00:00Z') }),
       u('uat_trainer_1', 'trainer', 'Neema Trainer (test)', { createdAt: new Date('2026-09-01T00:00:00Z') }),
       u('uat_vendor_1', 'vendor', 'Kilimanjaro Gear (test)', { approvalStatus: 'approved' }),
+      // Stays on the free default plan in every run: the add-on tests show that no paid plan is needed.
+      u('uat_trainer_2', 'trainer', 'Juma Trainer (test)', { createdAt: new Date('2026-10-01T00:00:00Z') }),
     ];
     for (const row of [...admins, ...partners]) await db('User').insert(row).onConflict('id').ignore();
     const sessions: Record<string, unknown> = {};

@@ -78,6 +78,14 @@ export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCI
 export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEXT_PUBLIC_PARTNER_BILLING === 'true';
 
 /**
+ * Add-ons inside the Revenue section (partner add-ons P4b; backend fitflex-functions docs/partner-addons-api.md): the
+ * add-on catalogue, versions and prices, add-ons held by partners, orders and grants. Needs the Revenue flag too. Off,
+ * the tab is absent and no add-on request is made. The server has its own PARTNER_ADDONS switch. Every record is a
+ * test record; an add-on can only add to what a partner is entitled to. Default off.
+ */
+export const PARTNER_ADDONS_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_ADDONS === 'true';
+
+/**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
  * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
  * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls
