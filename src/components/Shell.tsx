@@ -103,7 +103,7 @@ function matchAdminNav(path: string): NavItem | undefined {
 }
 
 // Section roots highlight only on themselves, not on their sub-pages.
-const ROOTS = new Set(['/admin', '/hr', '/org', '/vendor', '/organizer']);
+const ROOTS = new Set(['/admin', '/hr', '/org', '/vendor', '/organizer', '/trainer']);
 
 // Someone who looks after a B2B organisation's billing: that, and nothing else.
 // What each role is offered; the server decides what each page shows.
@@ -168,7 +168,10 @@ const OPERATOR_NAV: NavItem[] = [
 // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL).
 const TRAINER_NAV: NavItem[] = [
   { href: '/trainer', labelKey: 'tr.nav.home', icon: LayoutDashboard },
+  { href: '/trainer/sessions', labelKey: 'tr.nav.sessions', icon: ClipboardList },
   { href: '/trainer/availability', labelKey: 'tr.nav.hours', icon: CalendarDays },
+  { href: '/trainer/payouts', labelKey: 'tr.nav.payouts', icon: HandCoins },
+  { href: '/trainer/reviews', labelKey: 'nav.reviews', icon: Star },
   { href: '/trainer/profile', labelKey: 'tr.nav.profile', icon: CircleUser },
 ];
 
