@@ -1,5 +1,5 @@
 // Small helpers for the vendor area (S2). No strings here: every label is an i18n key.
-import { PARTNER_OWN_MEDIA, PARTNER_VERIFICATION, VENDOR_WORKSPACE } from './flags';
+import { PARTNER_INBOX, PARTNER_OWN_MEDIA, PARTNER_VERIFICATION, VENDOR_WORKSPACE } from './flags';
 import {
   ApiError, type AgingBucket, type ProductVariant, type VendorCustomerOpenSale, type VendorCustomerPayment, type VendorCustomerProfile, type VendorOrder,
   type VendorSale, type VendorTools, VENDOR_SALE_CUSTOMER_TYPES,
@@ -186,6 +186,8 @@ export const VENDOR_AREAS: ReadonlyArray<{ href: string; permission: string | nu
   ...(PARTNER_VERIFICATION ? [{ href: '/vendor/verification', permission: null }] : []),
   // Home photo and logo (flag NEXT_PUBLIC_PARTNER_OWN_MEDIA): every active staff member may see them; the server says who edits.
   ...(PARTNER_OWN_MEDIA ? [{ href: '/vendor/brand-media', permission: null }] : []),
+  // Notifications (flag NEXT_PUBLIC_PARTNER_INBOX): every signed-in person has their own inbox.
+  ...(PARTNER_INBOX ? [{ href: '/vendor/notifications', permission: null }] : []),
   { href: '/vendor/payouts', permission: 'payments' },
   // S5: the document view needs documents switched on (fails closed); each kind checks its own permission on the
   // page (sale: sales or customers · payment, statement: customers · order: orders). Not a nav item.
