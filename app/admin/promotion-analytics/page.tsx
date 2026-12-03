@@ -7,7 +7,7 @@ import { TYPE_KEY as ENTITY_TYPE_KEY } from '@/lib/moderation';
 import { PLACEMENTS, PLACEMENT_KEY, PROMOTION_TYPES, STATUS_KEY, STATUS_TONE, TYPE_KEY, addDays, eatToday, errorKey, isYmd, pct } from '@/lib/promotions';
 import { money } from '@/lib/admin-utils';
 import type { MessageKey } from '@/lib/i18n';
-import { Alert, Badge, Button, Card, CardContent, Field, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Field, PageHeader, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { MetricTiles, NotTrackedNotice, PromotionPerformanceView, UnverifiedNotice } from '@/components/promotion-analytics';
 
 const ENTITY_TYPES: ModerationEntityType[] = ['gym', 'trainer', 'vendor', 'product'];
@@ -123,7 +123,7 @@ export default function PromotionAnalyticsPage() {
       </Card>
 
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={() => setTick(n => n + 1)} data-testid="pan-retry">{t('pro.retry')}</Button></span></Alert>}
-      {!data && !error && <Spinner className="h-6 w-6" />}
+      {!data && !error && <div aria-busy="true" data-testid="pan-loading"><SkeletonTable rows={5} columns={6} /></div>}
       {data && (
         <>
           <MetricTiles totals={data.totals ?? {}} />

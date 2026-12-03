@@ -5,7 +5,7 @@ import { useApp } from '../../providers';
 import { api, GeoArea, Promotion } from '@/lib/api';
 import { TYPE_KEY as ENTITY_TYPE_KEY } from '@/lib/moderation';
 import { PLACEMENT_KEY, STATUS_KEY, STATUS_TONE, TABS, TAB_KEY, Tab, TYPE_KEY, dateTime, errorKey, tabOf } from '@/lib/promotions';
-import { Alert, Badge, Button, Card, CardContent, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { PromotionWizard } from '@/components/promotion-wizard';
 import { PromotionDetailView } from '@/components/promotion-detail';
 
@@ -53,6 +53,10 @@ export default function PromotionsPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (token) api.geoAreas(token).then(r => setAreas(r.areas)).catch(() => setAreas([])); }, [token]);
 
+  // Phase 2B S8: search by name and 25 a page, in the browser over the promotions already loaded.
+  const inTab = (rows ?? []).filter(r => tabOf(r) === tab);
+  const list = usePagedSearch(inTab, r => [r.entity?.name, r.label], 25, tab);
+
   if (!token || user?.userType !== 'admin') return null;
 
   if (view.creating || view.edit) {
@@ -63,7 +67,7 @@ export default function PromotionsPage() {
   }
 
   const counts = (s: Tab) => (rows ?? []).filter(r => tabOf(r) === s).length;
-  const shown = (rows ?? []).filter(r => tabOf(r) === tab);
+  const shown = inTab;
 
   return (
     <div className="space-y-6">
@@ -78,20 +82,23 @@ export default function PromotionsPage() {
         )}
       />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={load} data-testid="promotion-retry">{t('pro.retry')}</Button></span></Alert>}
-      <div role="tablist" className="flex flex-wrap gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1 w-fit max-w-full">
+      <div role="tablist" className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
         {TABS.map(s => (
           <button key={s} role="tab" aria-selected={tab === s} onClick={() => setTab(s)} data-testid={`promotion-tab-${s}`}
-            className={`flex min-h-10 items-center gap-2 rounded-md px-3 py-1.5 text-sm ${tab === s ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+            className={`flex min-h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
             {t(TAB_KEY[s])}<span className="rounded-full bg-[var(--color-bg-tertiary)] px-1.5 text-xs tabular-nums">{rows ? counts(s) : '·'}</span>
           </button>
         ))}
       </div>
+      {shown.length > 0 && <ListSearch label={t('queue.search')} value={list.query} onChange={list.setQuery} testId="promotion-search" />}
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : shown.length === 0 ? (error ? null :
+          {rows == null ? <div className="p-4" aria-busy="true" data-testid="promotion-loading"><SkeletonTable rows={5} columns={5} /></div> : shown.length === 0 ? (error ? null :
             <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="promotion-empty">
               <Megaphone className="h-6 w-6" />{tab === 'requests' ? t('pro.empty.requests') : t('pro.empty.other')}
             </div>
+          ) : list.matching.length === 0 ? (
+            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="promotion-no-match">{t('queue.noMatch')}</p>
           ) : (
             <Table aria-label={t('pro.title')} wrapperClassName="rounded-none border-0" className="min-w-[760px]" data-testid="promotion-table">
               <THead>
@@ -105,7 +112,7 @@ export default function PromotionsPage() {
                 </Tr>
               </THead>
               <TBody>
-                {shown.map(p => (
+                {list.shown.map(p => (
                   <Tr key={p.id} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') go(`item=${encodeURIComponent(p.id)}`); }} className="cursor-pointer hover:bg-[var(--color-bg-secondary)]" onClick={() => go(`item=${encodeURIComponent(p.id)}`)} data-testid={`promotion-row-${p.id}`}>
                     <Td className="max-w-[18rem] [overflow-wrap:anywhere]">
                       <span className="font-medium">{p.entity?.name ?? p.entityId}</span>
@@ -123,6 +130,7 @@ export default function PromotionsPage() {
           )}
         </CardContent>
       </Card>
+      <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="promotion-pager" />
     </div>
   );
 }
