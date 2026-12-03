@@ -105,3 +105,11 @@ export const VENDOR_WORKSPACE = process.env.NEXT_PUBLIC_VENDOR_WORKSPACE === 'tr
  * server decides what may be changed and when. Default off.
  */
 export const PARTNER_VERIFICATION = process.env.NEXT_PUBLIC_PARTNER_VERIFICATION === 'true';
+
+/**
+ * A partner's own home photo and logo on the web (Partner Portal parity, slice 3b): /owner/brand-media (gym owner and
+ * staff, per gym) and /vendor/brand-media. See what is live, replace it, remove it. Off, the nav items are absent and
+ * both pages show "not available yet" and make no request. Only the /partner/media routes the app already calls; the
+ * server (flag PARTNER_MEDIA) decides who may edit. Default off.
+ */
+export const PARTNER_OWN_MEDIA = process.env.NEXT_PUBLIC_PARTNER_OWN_MEDIA === 'true';
