@@ -54,7 +54,7 @@ function Table<T extends { id?: string }>({ rows, columns, tc, testId, empty }: 
   return (
     <Card><CardContent className="overflow-x-auto p-0">
       <table className="w-full text-sm" data-testid={testId}>
-        <thead className={tableHead}><tr>{columns.map(c => <th key={c.key} scope="col" className={`${th} ${c.right ? 'text-right' : ''}`}>{c.key.startsWith('_') ? <span className="sr-only">{tc('rev.col.actions')}</span> : tc(`rev.col.${c.key}`)}</th>)}</tr></thead>
+        <thead className={tableHead}><tr>{columns.map(c => <th key={c.key} scope="col" className={`${th} ${c.right ? 'text-right' : ''}`} aria-label={c.key.startsWith('_') ? tc('rev.col.actions') : undefined}>{c.key.startsWith('_') ? null : tc(`rev.col.${c.key}`)}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.id ?? i} className={row} data-testid={r.id ? `${testId}-${r.id}` : undefined}>{columns.map(c => <td key={c.key} className={`${td} ${c.right ? 'text-right tabular-nums' : ''}`}>{c.cell(r)}</td>)}</tr>)}</tbody>
       </table>
     </CardContent></Card>

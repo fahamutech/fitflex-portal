@@ -314,5 +314,12 @@ test.describe('Revenue (partner billing), real backend, TEST documents only', ()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '39-revenue-mobile.png') });
+    // Every section with a table, at phone width: the table scrolls inside its card and the page does not.
+    for (const view of ['charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'credits', 'reports']) {
+      await page.locator(`#rev-tab-${view}`).click();
+      await expect(page.getByTestId(`rev-view-${view}`)).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), view).toBeLessThanOrEqual(1);
+    }
   });
 });
