@@ -170,6 +170,7 @@ const TRAINER_NAV: NavItem[] = [
   { href: '/trainer', labelKey: 'tr.nav.home', icon: LayoutDashboard },
   { href: '/trainer/sessions', labelKey: 'tr.nav.sessions', icon: ClipboardList },
   { href: '/trainer/clients', labelKey: 'tr.nav.clients', icon: Users },
+  { href: '/trainer/workouts', labelKey: 'tr.nav.workouts', icon: Dumbbell },
   { href: '/trainer/enquiries', labelKey: 'tr.nav.enquiries', icon: MessagesSquare },
   { href: '/trainer/availability', labelKey: 'tr.nav.hours', icon: CalendarDays },
   { href: '/trainer/payouts', labelKey: 'tr.nav.payouts', icon: HandCoins },
