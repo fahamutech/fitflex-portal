@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ApiError, B2BJobRun, B2BJobStatus, B2BOpsException, B2BOpsOverview } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, PageHeader, Segmented, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, Field, PageHeader, Segmented, SkeletonCard, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { Dialog } from '@/components/dialog';
 
 const ERRORS: Record<string, string> = {
@@ -45,7 +45,7 @@ const TRIGGER: Record<string, string> = { schedule: 'On schedule', catch_up: 'Ca
  * went wrong and needs a person, and what is waiting on someone.
  */
 export default function B2BOperationsPage() {
-  const { token, user, hasPermission } = useApp();
+  const { token, user, hasPermission, t } = useApp();
   const [data, setData] = useState<B2BOpsOverview | null>(null);
   const [exceptions, setExceptions] = useState<B2BOpsException[] | null>(null);
   const [filter, setFilter] = useState('live');
@@ -105,9 +105,10 @@ export default function B2BOperationsPage() {
     <div className="space-y-5" data-testid="b2b-ops">
       <PageHeader title="B2B operations" description="The recurring work: what ran, what did not, what needs a person, and what is waiting."
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />Refresh</Button>} />
-      {error && <Alert tone="error">{error}</Alert>}
+      {/* Phase 2B S8: when nothing has loaded yet, the failure is shown with a retry; later failures stay an alert above the last figures. */}
+      {error && (data ? <Alert tone="error">{error}</Alert> : <div data-testid="ops-load-error"><ErrorState title={error} message={t('adminLoad.billingBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>)}
       {info && <Alert tone="success">{info}</Alert>}
-      {!data ? !error && <Spinner className="h-6 w-6" /> : (
+      {!data ? !error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" data-testid="ops-loading">{[0, 1, 2, 3].map(i => <SkeletonCard key={i} lines={2} />)}</div> : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="ops-summary">
             {([['Jobs healthy', `${data.jobs.ok + data.jobs.running} of ${data.jobs.total}`, [data.jobs.failed && `${data.jobs.failed} failed`, data.jobs.retrying && `${data.jobs.retrying} retrying`, data.jobs.delayed && `${data.jobs.delayed} delayed`, data.jobs.paused && `${data.jobs.paused} paused`].filter(Boolean).join(' · ') || 'All on schedule', data.jobs.failed > 0],

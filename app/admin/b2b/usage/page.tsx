@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowLeft, RefreshCw, Undo2 } from 'lucide-react';
 import { useApp } from '../../../providers';
 import { api, ApiError, B2BConsumption, B2BConsumptionFilters, B2BOrganization, B2BUsageMoney } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, PageHeader, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, Field, PageHeader, SkeletonText, Spinner } from '@/components/shared';
 import { money } from '@/lib/admin-utils';
 
 const TONE: Record<string, 'success' | 'warning' | 'gray' | 'danger'> = {
@@ -25,7 +25,9 @@ type Detail = { consumption: B2BConsumption; sourceEvent: Record<string, unknown
  * allowance back.
  */
 export default function AdminB2BUsagePage() {
-  const { token } = useApp();
+  const { token, t } = useApp();
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as "No benefit usage matches".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [orgs, setOrgs] = useState<B2BOrganization[]>([]);
   const [filters, setFilters] = useState<B2BConsumptionFilters>(EMPTY);
   const [rows, setRows] = useState<B2BConsumption[] | null>(null);
@@ -44,8 +46,9 @@ export default function AdminB2BUsagePage() {
       setRows(r.items);
       setTotal(r.total);
       setTotals(r.totals);
+      setLoadFailed(false);
     } catch {
-      setError('Could not load benefit usage.');
+      setLoadFailed(true);
       setRows([]);
     }
   };
@@ -150,7 +153,9 @@ export default function AdminB2BUsagePage() {
             </div>
           </CardHeader>
           <CardContent>
-            {rows == null ? <Spinner className="h-6 w-6" /> : rows.length === 0 ? (
+            {rows == null ? <div aria-busy="true" data-testid="usage-loading"><SkeletonText lines={6} /></div> : loadFailed ? (
+              <div data-testid="usage-load-error"><ErrorState title="Benefit usage could not be loaded" message={t('adminLoad.listBody')} onRetry={() => load()} retryLabel={t('common.tryAgain')} /></div>
+            ) : rows.length === 0 ? (
               <p className="text-sm text-[var(--color-fg-quaternary)]">No benefit usage matches.</p>
             ) : (
               <ul className="divide-y divide-[var(--color-border-secondary)] text-sm" data-testid="usage-list">

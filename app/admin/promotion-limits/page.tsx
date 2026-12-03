@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, PlacementLimit } from '@/lib/api';
 import { PLACEMENTS, PLACEMENT_KEY, TYPE_KEY, errorKey } from '@/lib/promotions';
-import { Alert, Badge, Button, Card, CardContent, Field, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Field, PageHeader, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { Dialog } from '@/components/dialog';
 
 /** How many promotions each placement holds, how hard a promotion may push, and how ties rotate. */
@@ -32,7 +32,7 @@ export default function PromotionLimitsPage() {
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={load} data-testid="limits-retry">{t('pro.retry')}</Button></span></Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
       {!canEdit && <Alert tone="info">{t('pro.lim.viewOnly')}</Alert>}
-      {rows == null ? <Spinner className="h-6 w-6" /> : (error && rows.length === 0) ? null : PLACEMENTS.map(pl => (
+      {rows == null ? <div aria-busy="true" data-testid="limits-loading"><SkeletonTable rows={4} columns={5} /></div> : (error && rows.length === 0) ? null : PLACEMENTS.map(pl => (
         <Card key={pl}>
           <CardContent className="p-0">
             <h2 className="border-b border-[var(--color-border-secondary)] px-4 py-3 font-semibold">{t(PLACEMENT_KEY[pl])}</h2>

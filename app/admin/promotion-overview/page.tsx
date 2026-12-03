@@ -7,7 +7,7 @@ import { api, PromotionOverview } from '@/lib/api';
 import { TYPE_KEY as ENTITY_TYPE_KEY } from '@/lib/moderation';
 import { TYPE_KEY, dateTime, errorKey } from '@/lib/promotions';
 import type { MessageKey } from '@/lib/i18n';
-import { Alert, Button, Card, CardContent, CardHeader, PageHeader, Spinner } from '@/components/shared';
+import { Alert, Button, Card, CardContent, CardHeader, PageHeader, SkeletonCard } from '@/components/shared';
 
 /** Where moderation and promotion stand right now, and what needs a person. */
 export default function PromotionOverviewPage() {
@@ -38,7 +38,7 @@ export default function PromotionOverviewPage() {
       <PageHeader title={t('pro.ov.title')} description={t('pro.ov.description')}
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />{t('mod.refresh')}</Button>} />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={load} data-testid="overview-retry">{t('pro.retry')}</Button></span></Alert>}
-      {!data && !error && <Spinner className="h-6 w-6" />}
+      {!data && !error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" data-testid="overview-loading">{[0, 1, 2, 3].map(i => <SkeletonCard key={i} lines={2} />)}</div>}
       {data && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-3" data-testid="overview-tiles">

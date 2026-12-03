@@ -262,9 +262,19 @@ test.describe('one organisation', () => {
     await expect.poll(() => mock.writes(/payments\/pay-1\/allocate$/).length).toBe(1);
     expect(mock.writes(/payments\/pay-1\/allocate$/)[0].body).toEqual({ allocations: [{ invoiceId: 'inv-1', amountTzs: 30000 }] });
 
-    // Reverse asks for a reason in a browser prompt.
-    page.once('dialog', d => d.accept('Bounced cheque'));
+    // Reverse asks for a reason in the portal's dialog (Phase 2B S8; it was a browser prompt). Keep sends
+    // nothing, an empty reason cannot be sent, and the request is the same as before.
+    let nativeDialogs = 0;
+    page.on('dialog', d => { nativeDialogs += 1; void d.dismiss(); });
     await page.getByTestId('payment-reverse-pay-1').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Keep payment' }).click();
+    await expect(page.getByTestId('payment-reverse-form')).toHaveCount(0);
+    expect(mock.writes(/payments\/pay-1\/reverse$/)).toHaveLength(0);
+    await page.getByTestId('payment-reverse-pay-1').click();
+    await expect(page.getByTestId('payment-reverse-submit')).toBeDisabled();
+    await page.getByTestId('payment-reverse-reason').fill('  Bounced cheque ');
+    await page.getByTestId('payment-reverse-submit').click();
+    expect(nativeDialogs).toBe(0);
     await expect.poll(() => mock.writes(/payments\/pay-1\/reverse$/).length).toBe(1);
     expect(mock.writes(/payments\/pay-1\/reverse$/)[0].body).toEqual({ reason: 'Bounced cheque' });
   });

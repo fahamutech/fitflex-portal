@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Building2, KeyRound, RefreshCw, UserPlus } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ApiError, CorporateAccount, HrUser } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, PageHeader, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, Field, ListSearch, PageHeader, Pager, SkeletonText, Spinner, usePagedSearch } from '@/components/shared';
 
 const ERRORS: Record<string, string> = {
   invalid_email: 'Enter a valid work email.',
@@ -18,7 +18,9 @@ const ERRORS: Record<string, string> = {
  * challenge totals.
  */
 export default function AdminCorporatePage() {
-  const { token } = useApp();
+  const { token, t } = useApp();
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as "No corporate accounts yet".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [accounts, setAccounts] = useState<CorporateAccount[] | null>(null);
   const [selected, setSelected] = useState<CorporateAccount | null>(null);
   const [hr, setHr] = useState<HrUser[] | null>(null);
@@ -31,13 +33,17 @@ export default function AdminCorporatePage() {
     if (!token) return;
     try {
       setAccounts(await api.corporateAccounts(token));
+      setLoadFailed(false);
     } catch {
-      setError('Could not load companies.');
-      setAccounts([]);
+      setLoadFailed(true);
+      setAccounts(prev => prev ?? []);
     }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [token]);
+
+  // Phase 2B S8: search by name and 25 a page, in the browser over the companies already loaded.
+  const list = usePagedSearch(accounts ?? [], a => [a.companyName], 25);
 
   const openAccount = async (a: CorporateAccount) => {
     if (!token) return;
@@ -91,11 +97,14 @@ export default function AdminCorporatePage() {
         <Card className="lg:col-span-2">
           <CardHeader><span className="text-sm font-semibold">Accounts</span></CardHeader>
           <CardContent>
-            {accounts == null ? <Spinner className="h-6 w-6" /> : accounts.length === 0 ? (
+            {loadFailed && <div data-testid="companies-load-error"><ErrorState title="Companies could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
+            {accounts == null ? <div aria-busy="true" data-testid="companies-loading"><SkeletonText lines={6} /></div> : loadFailed && accounts.length === 0 ? null : accounts.length === 0 ? (
               <p className="text-sm text-[var(--color-fg-quaternary)]">No corporate accounts yet.</p>
-            ) : (
+            ) : (<>
+              <ListSearch label={t('queue.search')} value={list.query} onChange={list.setQuery} testId="companies-search" className="mb-2" />
+              {list.matching.length === 0 && <p className="py-2 text-sm text-[var(--color-fg-quaternary)]" data-testid="companies-no-match">{t('queue.noMatch')}</p>}
               <ul className="divide-y divide-[var(--color-border-secondary)]">
-                {accounts.map(a => (
+                {list.shown.map(a => (
                   <li key={a.id}>
                     <button onClick={() => openAccount(a)} data-testid={`company-${a.id}`}
                       className={`flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm ${selected?.id === a.id ? 'font-semibold text-[var(--color-fg-brand)]' : ''}`}>
@@ -105,7 +114,8 @@ export default function AdminCorporatePage() {
                   </li>
                 ))}
               </ul>
-            )}
+              <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="companies-pager" className="mt-3" />
+            </>)}
           </CardContent>
         </Card>
 

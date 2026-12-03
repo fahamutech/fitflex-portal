@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, PortalUser, ApiError } from '@/lib/api';
-import { Button, PageHeader, Alert, Spinner, Card, Badge, Field, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Button, PageHeader, Alert, Spinner, Card, Badge, ErrorState, Field, ListSearch, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
 import { EVENTS_MODULE, HERO_IMAGES_ADMIN, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
 import { fmt } from '@/lib/vendor';
@@ -100,6 +100,8 @@ export default function PortalUsersPage() {
   const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
   const [users, setUsers]           = useState<PortalUser[]>([]);
   const [loading, setLoading]       = useState(true);
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as "No portal users yet".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError]           = useState<string | null>(null);
   const [success, setSuccess]       = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -144,8 +146,9 @@ export default function PortalUsersPage() {
       const list = await api.listPortalUsers(token);
       setUsers(list);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load portal users');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -263,6 +266,9 @@ export default function PortalUsersPage() {
     }
   }
 
+  // Phase 2B S8: search by name or email and 25 a page, in the browser over the users already loaded.
+  const list = usePagedSearch(users, u => [u.displayName, u.email], 25);
+
   if (!token || user?.userType !== 'admin') return null;
 
   return (
@@ -297,6 +303,8 @@ export default function PortalUsersPage() {
               They will sign in using their email and password on the login page.
             </p>
             <form onSubmit={handleCreate} className="space-y-4">
+              {/* Phase 2B S8: two headings split the form; the fields are unchanged. */}
+              <h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">Account</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Field label="Email" hint="Used to log in">
                   <input
@@ -327,6 +335,7 @@ export default function PortalUsersPage() {
                 </Field>
               </div>
 
+              <h4 className="border-t border-[var(--color-border-secondary)] pt-4 text-sm font-semibold text-[var(--color-fg-primary)]">Access</h4>
               <div>
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -484,12 +493,16 @@ export default function PortalUsersPage() {
       )}
 
       {/* Users table */}
-      {loading ? (
-        <div className="flex h-40 items-center justify-center"><Spinner className="h-7 w-7" /></div>
-      ) : (
+      {loadFailed && <div data-testid="users-load-error"><ErrorState title="Portal users could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
+      {users.length > 0 && <ListSearch label="Search by name or email" value={list.query} onChange={list.setQuery} testId="users-search" />}
+      {loading && !users.length ? (
+        <div aria-busy="true" data-testid="users-loading"><SkeletonTable rows={5} columns={5} /></div>
+      ) : loadFailed && !users.length ? null : (
         <Card>
           <div className="overflow-x-auto">
-            {users.length === 0 ? (
+            {users.length > 0 && list.matching.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="users-no-match">{t('queue.noMatch')}</p>
+            ) : users.length === 0 ? (
               <p className="px-6 py-10 text-center text-sm text-[var(--color-fg-quaternary)]">
                 No portal users yet. Create one above.
               </p>
@@ -506,7 +519,7 @@ export default function PortalUsersPage() {
                   </Tr>
                 </THead>
                 <TBody>
-                  {users.map(u => (
+                  {list.shown.map(u => (
                     <Tr key={u.id}>
                       <Td>
                         <div className="font-medium text-[var(--color-fg-primary)] text-sm">
@@ -591,6 +604,7 @@ export default function PortalUsersPage() {
           </div>
         </Card>
       )}
+      <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="users-pager" />
 
       <ConfirmDialog
         open={deleteTarget !== null}

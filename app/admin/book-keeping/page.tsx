@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { RefreshCw, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, BookKeepingEntry } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, ErrorState, SkeletonTable, Card } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { money, formatDateTime } from '@/lib/admin-utils';
 
@@ -31,7 +31,9 @@ function getStartDate(range: DateRange): Date | null {
 }
 
 export default function BookKeepingPage() {
-  const { token, user } = useApp();
+  const { token, user, t } = useApp();
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as an empty table.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [entries, setEntries] = useState<BookKeepingEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
@@ -47,8 +49,9 @@ export default function BookKeepingPage() {
       const data = await api.bookKeeping(token);
       setEntries(data);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -205,9 +208,10 @@ export default function BookKeepingPage() {
         </Card>
       </div>
 
+      {loadFailed && <div data-testid="books-load-error"><ErrorState title="The books could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
       {loading && !entries.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
-      ) : (
+        <div aria-busy="true" data-testid="books-loading"><SkeletonTable rows={6} columns={5} /></div>
+      ) : loadFailed && !entries.length ? null : (
         <Card>
           <div className="p-5">
             <DataTable

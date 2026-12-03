@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, B2BAnalyticsOverview, B2BDataQuality } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, PageHeader, SkeletonCard, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { OrgInsights, PERIODS } from '@/components/b2b-insights';
 import { day } from '@/components/b2b-finance';
 import { money } from '@/lib/admin-utils';
@@ -81,8 +81,9 @@ export default function B2BAnalyticsPage() {
         )}
         {data && <span className="text-xs text-[var(--color-fg-quaternary)]">{day(data.period.from)} to {day(data.period.to)} · East Africa Time · live figures</span>}
       </div>
-      {error && <Alert tone="error">{error}</Alert>}
-      {!data ? !error && <Spinner className="h-6 w-6" /> : (
+      {/* Phase 2B S8: when nothing has loaded yet, the failure is shown with a retry; later failures stay an alert above the last figures. */}
+      {error && (data ? <Alert tone="error">{error}</Alert> : <div data-testid="analytics-load-error"><ErrorState title={error} message={t('adminLoad.billingBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>)}
+      {!data ? !error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" data-testid="analytics-loading">{[0, 1, 2, 3, 4, 5].map(i => <SkeletonCard key={i} lines={2} />)}</div> : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="analytics-kpis">
             {cards.map(([label, value, sub]) => (

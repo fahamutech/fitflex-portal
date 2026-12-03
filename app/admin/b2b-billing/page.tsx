@@ -7,7 +7,7 @@ import {
   B2BSponsorInvoice, B2BStatement,
 } from '@/lib/api';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, Input, ListSearch, PageHeader, Pager, Segmented, Select, SkeletonCard, SkeletonTable, Spinner, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
-import { ConfirmDialog } from '@/components/dialog';
+import { ConfirmDialog, Dialog } from '@/components/dialog';
 import { Aging, Balances, InvoiceDocument, InvoiceStatus, PrintButton, StatementTable, INVOICE_KIND, PAYMENT_METHOD, day } from '@/components/b2b-finance';
 import { CollectionsPanel } from '@/components/b2b-collections';
 import { money } from '@/lib/admin-utils';
@@ -281,6 +281,11 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [org.id]);
 
+  // Phase 2B S8: the reason for reversing a payment is asked in the portal's dialog (it was the browser's
+  // prompt). A reason is still required, and the request sent is the same.
+  const [reversing, setReversing] = useState<{ id: string; number: string } | null>(null);
+  const [reverseWhy, setReverseWhy] = useState('');
+
   const run = async (fn: () => Promise<string | void>, fallback: string) => {
     setBusy(true); setError(null); setNotice(null);
     try {
@@ -536,7 +541,7 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
                                 <span className="flex justify-end gap-2">
                                   {p.unallocatedTzs > 0 && <Button size="sm" variant="secondary" disabled={busy || !can.pay} onClick={() => { setApplying(p); setPicked({}); }} data-testid={`payment-apply-open-${p.id}`}>Apply</Button>}
                                   <Button size="sm" variant="secondary" disabled={busy || !can.approve} data-testid={`payment-reverse-${p.id}`}
-                                    onClick={() => { const why = window.prompt('Why is this payment being reversed?'); if (why?.trim()) run(async () => { await api.reverseB2BPayment(token, p.id, why.trim()); }, 'Could not reverse the payment.'); }}>Reverse</Button>
+                                    onClick={() => { setReversing(p); setReverseWhy(''); }}>Reverse</Button>
                                 </span>
                               )}
                             </Td>
@@ -544,6 +549,26 @@ function OrganizationBilling({ token, org, can, userId, onBack }: { token: strin
                         ))}
                       </TBody>
                     </Table>
+                  )}
+                  {reversing && (
+                    <Dialog open onClose={() => setReversing(null)} title={`Reverse payment ${reversing.number}`} size="md">
+                      <form className="space-y-3" data-testid="payment-reverse-form" onSubmit={e => {
+                        e.preventDefault();
+                        const why = reverseWhy.trim();
+                        if (!why) return;
+                        const id = reversing.id;
+                        setReversing(null);
+                        run(async () => { await api.reverseB2BPayment(token, id, why); }, 'Could not reverse the payment.');
+                      }}>
+                        <Field label="Why is this payment being reversed?">
+                          <textarea className="ui-input" rows={3} required maxLength={500} value={reverseWhy} onChange={e => setReverseWhy(e.target.value)} data-testid="payment-reverse-reason" />
+                        </Field>
+                        <div className="flex justify-end gap-2 border-t border-[var(--color-border-secondary)] pt-3">
+                          <Button type="button" variant="secondary" onClick={() => setReversing(null)}>Keep payment</Button>
+                          <Button type="submit" variant="destructive" disabled={!reverseWhy.trim()} data-testid="payment-reverse-submit">Reverse payment</Button>
+                        </div>
+                      </form>
+                    </Dialog>
                   )}
                   {applying && (
                     <div className="mt-3 space-y-2 border-t border-[var(--color-border-secondary)] pt-3 text-sm" data-testid="payment-apply-panel">
