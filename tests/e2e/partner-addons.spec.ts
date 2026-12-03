@@ -96,8 +96,13 @@ test.describe('Add-ons, real backend, TEST records only', () => {
     await page.getByTestId('ado-rule-kind-0').selectOption('max_plan_rank');
     await page.getByTestId('ado-rule-value-0').fill('900');
     await page.getByTestId('ado-rule-add').click();
+    // "Already has a capability" picks from the registry. (Not kept on this add-on: the partners in this run are on
+    // different test plans, and the rule would rightly refuse the ones whose plan lacks the capability.)
     await page.getByTestId('ado-rule-kind-1').selectOption('requires_feature');
-    await page.getByTestId('ado-rule-ref-1').selectOption('trainer.profile');
+    await expect(page.getByTestId('ado-rule-ref-1').locator('option[value="trainer.profile"]')).toHaveCount(1);
+    await expect(page.getByTestId('ado-rule-effect-1')).toBeDisabled();
+    await page.getByTestId('ado-rule-kind-1').selectOption('min_plan_rank');
+    await page.getByTestId('ado-rule-value-1').fill('0');
     await shot(page, '41-addons-draft-version');
     await page.getByTestId('ado-draft-save').click();
     await expect(page.getByTestId('ado-notice')).toContainText('Draft saved');
