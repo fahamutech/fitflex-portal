@@ -16,6 +16,7 @@ import {
   Globe,
   Building2,
   Users,
+  MessagesSquare,
   UserCheck,
   Dumbbell,
   CalendarDays,
@@ -53,7 +54,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -151,10 +152,10 @@ const OPERATOR_NAV: NavItem[] = [
 
 // A business that sells on FitFlex (vendor portal, S2): each item needs its permission.
 function vendorNav(permissions: string[], tools: VendorTools | null | undefined, lowCount: number | null, waitingCount: number | null, bannersOn = false): NavItem[] {
-  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark };
-  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title' };
+  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store };
+  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile' };
   // S5: Settings → Tax details (VAT on; owner or staff with `payments`).
-  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings' };
+  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings' };
   return VENDOR_AREAS.filter(a => a.nav !== false && vendorAreaOpen(a, permissions, tools) && (a.href !== '/vendor/promotions' || bannersOn)).map(a => ({
     href: a.href, labelKey: labels[a.href], icon: icons[a.href], ...(groups[a.href] ? { groupKey: groups[a.href] } : {}),
     ...(a.href === '/vendor/products' && lowCount ? { count: { n: lowCount, labelKey: 'vendor.nav.productsLow' as MessageKey, tone: 'warning' as const } } : {}),
@@ -262,7 +263,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/approvals',     labelKey: 'admin.nav.approvals',      icon: ShieldCheck,     groupKey: 'nav.group.operations', aclScope: 'approvals' },
   { href: '/admin/settings',      labelKey: 'admin.nav.settings',       icon: Settings,        groupKey: 'nav.group.system',   aclScope: 'settings' },
   // Commercial Management Centre (partner plans P2): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Charging and enforcement are off.
-  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve'] }] : []),
+  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve', ...(PARTNER_BILLING_ADMIN ? ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve'] : [])] }] : []),
   { href: '/admin/users',         labelKey: 'admin.nav.users',          icon: UserCog,         groupKey: 'nav.group.system',   aclScope: 'users' },
   { href: '/admin/audit',         labelKey: 'auditLog.nav',             icon: ScrollText,      groupKey: 'nav.group.system',   aclScope: 'audit' },
 ];
@@ -743,7 +744,7 @@ function SidebarContent({
         )}
 
         {/* Staff are managed in the app (no web staff screen in S2). */}
-        {isVendor && vendor.can('staff') && (
+        {isVendor && !VENDOR_WORKSPACE && vendor.can('staff') && (
           <p className="px-3 py-1 text-xs text-[var(--color-gray-400)]" data-testid="vendor-staff-in-app">{t('vendor.shell.staffInApp')}</p>
         )}
 
@@ -764,7 +765,7 @@ function SidebarContent({
           </button>
         </div>
       </div>
-      ) : isVendor && vendor.can('staff') ? (
+      ) : isVendor && !VENDOR_WORKSPACE && vendor.can('staff') ? (
         <p className="shrink-0 border-t border-[var(--color-gray-800)] px-6 py-4 text-xs text-[var(--color-gray-400)]" data-testid="vendor-staff-in-app">{t('vendor.shell.staffInApp')}</p>
       ) : null}
     </div>

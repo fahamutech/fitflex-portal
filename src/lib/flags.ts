@@ -69,6 +69,15 @@ export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === '
 export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL === 'true';
 
 /**
+ * Revenue section of the Commercial Management Centre (partner billing P4; backend fitflex-functions
+ * docs/partner-billing-api.md): charges, TEST invoices, payment notices, subscriptions, credits, approvals, reports, and
+ * the six finance permissions on the Portal Users page. Needs the commercial centre flag too. Off, the section and the
+ * permissions are absent and no billing request is made. The server has its own PARTNER_BILLING switches. Every record
+ * is a test record: nothing here charges a partner or restricts one. Default off.
+ */
+export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEXT_PUBLIC_PARTNER_BILLING === 'true';
+
+/**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
  * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
  * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls
@@ -77,3 +86,13 @@ export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCI
  * only, editing or removing a staff member and removing a trainer.
  */
 export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
+
+/**
+ * Vendor workspace on the web (Partner Portal parity, slice 2): the vendor pages that used to say "use the FitFlex
+ * app". Slice 2a: Customer enquiries (/vendor/enquiries), Staff (/vendor/staff) and, on Products, pause / put back on
+ * sale, duplicate and delete. Slice 2b: Shop profile (/vendor/profile): details, logo and banner, where you sell,
+ * payout account text and publish. Slice 2c: add and edit a product (/vendor/products/edit). Off, the nav items and the row actions are absent, both pages show "not available yet"
+ * and make no request, and the "Manage staff in the FitFlex app" note stays. Only routes the app already calls; the
+ * server decides what each person may do. Default off.
+ */
+export const VENDOR_WORKSPACE = process.env.NEXT_PUBLIC_VENDOR_WORKSPACE === 'true';

@@ -50,6 +50,9 @@ if (flagOn) {
       PARTNER_PLANS: 'on', PARTNER_COMMERCIAL: 'on',
       // P3: observe what partners use. The most this can be is shadow; nothing is restricted.
       PARTNER_PLANS_ENFORCE: 'shadow',
+      // P4: the billing engine and its own switches, against the isolated test database. Every document is a TEST document;
+      // nothing is sent, nothing is paid out, and enforcement stays at shadow.
+      PARTNER_BILLING: 'on', PARTNER_BILLING_INVOICING: 'on', PARTNER_BILLING_PAYMENTS: 'on', PARTNER_BILLING_JOBS: 'on', PARTNER_BILLING_NOTIFICATIONS: 'on',
     },
     port: apiPort, reuseExistingServer, timeout: 180_000,
   }];
@@ -58,7 +61,8 @@ process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /partner-commercial\.spec\.ts$/,
+  // The commercial centre first, then its Revenue section (partner billing).
+  testMatch: flagOn ? /partner-(commercial|billing)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
   globalSetup: flagOn ? './tests/e2e/helpers/partner-commercial-setup.ts' : undefined,
   timeout: 120_000,
   expect: { timeout: 20_000 },
@@ -69,7 +73,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: !process.env.CI, timeout: 120_000,
     },
   ] as never,

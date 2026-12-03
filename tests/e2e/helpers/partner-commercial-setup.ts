@@ -23,10 +23,15 @@ export default async function setup() {
       await db.transaction(async (trx: { raw: (sql: string) => Promise<unknown> }) => {
         await trx.raw("SET LOCAL fitflex.audit_test_bypass = 'on'");
         for (const sql of [
+          // P4 billing tables first (they point at subscriptions, accounts and plan versions).
+          `DELETE FROM "PaymentRequest" WHERE "partnerNoticeId" IS NOT NULL`, 'DELETE FROM "PartnerSubscriptionAgreement"', 'DELETE FROM "PartnerBillingNotification"', 'DELETE FROM "PartnerBillingEvent"',
+          'DELETE FROM "PartnerFinancialAdjustment"', 'DELETE FROM "PartnerCreditEntry"', 'DELETE FROM "PartnerCreditNote"', 'DELETE FROM "PartnerPaymentAllocation"', 'DELETE FROM "PartnerPaymentNotice"',
+          'DELETE FROM "PartnerInvoiceLine"', 'UPDATE "PartnerCharge" SET "invoiceId" = NULL', 'DELETE FROM "PartnerInvoice"', 'DELETE FROM "PartnerCharge"', 'DELETE FROM "PartnerPlanPrice"',
+          'DELETE FROM "PartnerInvoiceNumberCounter"',
           'DELETE FROM "PartnerShadowObservation"', 'DELETE FROM "PartnerShadowDaily"', 'DELETE FROM "PartnerEnforcementRule"', 'DELETE FROM "PartnerCommercialDate"',
           'DELETE FROM "PartnerSubscriptionEvent"', 'DELETE FROM "PartnerCommercialRequest"', 'DELETE FROM "PartnerGymBillingOwner"',
           'DELETE FROM "PartnerCommercialArrangement"', 'DELETE FROM "PartnerEntitlementOverride"', 'DELETE FROM "PartnerCohortMember"',
-          'DELETE FROM "PartnerSubscription"', 'DELETE FROM "PartnerCohort"', 'DELETE FROM "PartnerBillingAccount"',
+          'DELETE FROM "PartnerSubscription"', 'DELETE FROM "PartnerBillingPolicyVersion"', 'DELETE FROM "PartnerTaxPolicyVersion"', 'DELETE FROM "PartnerFinancialRequest"', 'DELETE FROM "PartnerCohort"', 'DELETE FROM "PartnerBillingAccount"',
           `DELETE FROM "PartnerPlanVersion" WHERE "planId" NOT LIKE 'pplan_%_free' AND "planId" NOT LIKE 'pplan_%_sim_%'`, `DELETE FROM "PartnerPlan" WHERE id NOT LIKE 'pplan_%_free' AND id NOT LIKE 'pplan_%_sim_%'`,
           `DELETE FROM "PartnerFeature" WHERE "createdBy" <> 'migration'`,
         ]) await trx.raw(sql);
@@ -42,6 +47,13 @@ export default async function setup() {
       u('uat_checker', 'admin', 'Checker Admin (test)', { portalUser: true, aclPermissions: ['partner_commercial_approve', 'audit'] }),
       u('uat_reader', 'admin', 'Read-only Admin (test)', { portalUser: true, aclPermissions: ['partner_plans'] }),
       u('uat_super', 'admin', 'Super Admin (test)'),
+      // Revenue (partner billing P4): one person per role, so every maker-checker rule is exercised by different people.
+      u('uat_billing', 'admin', 'Billing Admin (test)', { portalUser: true, aclPermissions: ['partner_billing', 'partner_plans'] }),
+      u('uat_verifier', 'admin', 'Payment Recorder (test)', { portalUser: true, aclPermissions: ['partner_billing_verify'] }),
+      u('uat_pay_checker', 'admin', 'Payment Approver (test)', { portalUser: true, aclPermissions: ['partner_billing_approve'] }),
+      u('uat_fin_maker', 'admin', 'Finance Maker (test)', { portalUser: true, aclPermissions: ['partner_finance_adjust'] }),
+      u('uat_fin_checker', 'admin', 'Finance Checker (test)', { portalUser: true, aclPermissions: ['partner_finance_approve', 'partner_billing_verify', 'partner_billing_approve'] }),
+      u('uat_fin_reader', 'admin', 'Finance Read-only (test)', { portalUser: true, aclPermissions: ['partner_finance_view'] }),
     ];
     const partners = [
       u('uat_owner_a', 'gym_operator', 'Asha Owner (test)', { gymIds: ['uat_gym_arena', 'uat_gym_shared'], createdAt: new Date('2026-08-01T00:00:00Z') }),
