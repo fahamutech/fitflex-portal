@@ -38,3 +38,83 @@ export const trainerApi = {
   /** Keeps the sign-in account's name and number the same as the profile just saved (one form for both, as in the app). */
   syncAccount: (token: string, data: { displayName: string; phone?: string }) => request<unknown>('/me/profile', { method: 'POST', body: JSON.stringify(data) }, token),
 };
+
+// ── Part 2: sessions, earnings, payout statements, reviews ──
+
+export type SessionStatus = 'payment_pending' | 'payment_rejected' | 'confirmed' | 'completed' | 'no_show' | 'cancelled' | 'scheduled';
+/** One row of the trainer's day: a member's booking, or a session the trainer recorded by hand. */
+export interface TrainerSession {
+  id: string;
+  source: 'booking' | 'manual';
+  date: string;
+  slot: string | null;
+  gym?: { id: string; name: string } | null;
+  locationType?: 'my_gym' | 'other_gym' | 'other_location';
+  locationLabel?: string | null;
+  amountTzs: number;
+  status: SessionStatus;
+  member?: { id: string; displayName: string | null } | null;
+  customerName?: string | null;
+  /** What the server allows now; missing when its session-outcomes switch is off. */
+  actions?: { canComplete: boolean; canMarkNoShow: boolean };
+}
+/** A booking as GET /trainer/bookings returns it (only what this workspace reads). */
+export interface TrainerBookingRow {
+  id: string; date: string; slot: string; status: SessionStatus; amountTzs?: number; trainerPayoutTzs?: number;
+  member?: { id: string; displayName: string | null } | null; gym?: { id: string; name: string } | null;
+  actions?: { canComplete: boolean; canMarkNoShow: boolean };
+}
+export interface TrainerEarnings { totalTzs: number; bookingTzs: number; manualTzs: number; bookingCount: number; manualSessionCount: number }
+export interface ScheduleDay {
+  date: string; weekday: string;
+  slots: Array<{ slot: string; status: 'available' | 'booked' | 'past'; booking?: { id: string; status: string; member?: { displayName: string | null } | null } }>;
+}
+export interface TrainerStatement {
+  id: string; periodStartDate: string; periodEndDate: string; status: string; sessionCount?: number; listTzs?: number; commissionTzs: number; finalNetTzs: number;
+  onHold?: boolean; holdReason?: string | null; paidAt?: string | null; paymentReference?: string | null;
+  paidTo?: { method: string | null; provider: string | null; accountLast4: string | null } | null;
+}
+export interface TrainerStatementLine {
+  id: string; date?: string; slot?: string | null; memberName?: string | null; basis?: 'completed' | 'no_show' | 'took_place';
+  listPriceTzs?: number; commissionTzs: number; payoutTzs: number;
+}
+export interface TrainerReview { id: string; rating: number; text?: string | null; createdAt: string; memberName?: string | null }
+
+/** Ids go into the path: anything that is not a plain id is refused before a request is made. */
+const idOf = (id: string) => { if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error('invalid_id'); return id; };
+const post = <T>(path: string, token: string, body?: unknown) => request<T>(path, { method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, token);
+
+export const trainerWork = {
+  sessions: (token: string, date: string) => request<{ date: string; sessions: TrainerSession[] }>(`/trainer/sessions?date=${encodeURIComponent(date)}`, {}, token),
+  bookings: (token: string) => request<TrainerBookingRow[]>('/trainer/bookings', {}, token),
+  schedule: (token: string) => request<{ days: ScheduleDay[] }>('/trainer/schedule?days=21', {}, token),
+  earnings: (token: string) => request<TrainerEarnings>('/trainer/earnings', {}, token),
+  complete: (token: string, id: string) => post<unknown>(`/trainer/bookings/${idOf(id)}/complete`, token),
+  noShow: (token: string, id: string) => post<unknown>(`/trainer/bookings/${idOf(id)}/no-show`, token),
+  cancel: (token: string, id: string) => post<{ refund?: unknown | null }>(`/trainer/bookings/${idOf(id)}/cancel`, token),
+  record: (token: string, body: Record<string, unknown>) => post<unknown>('/trainer/sessions', token, body),
+  statements: (token: string) => request<{ statements: TrainerStatement[]; payoutReady: boolean; payoutBlockedBy: string | null }>('/trainer/statements', {}, token),
+  statement: (token: string, id: string) => request<{ statement: TrainerStatement; lines: TrainerStatementLine[] }>(`/trainer/statements/${idOf(id)}`, {}, token),
+  reviews: (token: string) => request<{ summary: { averageRating: number | null; reviewCount: number; distribution: Record<string, number> }; reviews: TrainerReview[] }>('/trainer/reviews', {}, token),
+};
+
+/** When a session starts (East Africa Time), or NaN when the date or time cannot be read. */
+export const startOf = (date: string, slot: string | null | undefined) => Date.parse(`${date}T${slot ?? ''}:00+03:00`);
+export const bookingAsSession = (b: TrainerBookingRow): TrainerSession => ({
+  id: b.id, source: 'booking', date: b.date, slot: b.slot, gym: b.gym ?? null, amountTzs: b.trainerPayoutTzs ?? b.amountTzs ?? 0,
+  status: b.status, member: b.member ?? null, actions: b.actions,
+});
+/**
+ * What the page offers for a row. The server decides again on every request; this only hides buttons that would be
+ * refused. With the server's own `actions` missing (its switch is off) completing follows the same rule the app uses.
+ */
+export function offered(s: TrainerSession, now = Date.now()) {
+  if (s.source !== 'booking') return { complete: false, noShow: false, cancel: false };
+  const start = startOf(s.date, s.slot);
+  const started = !Number.isNaN(start) && start <= now;
+  return {
+    complete: s.actions ? s.actions.canComplete : s.status === 'confirmed' && started,
+    noShow: Boolean(s.actions?.canMarkNoShow),
+    cancel: (s.status === 'confirmed' || s.status === 'payment_pending') && !Number.isNaN(start) && !started,
+  };
+}
