@@ -17,6 +17,7 @@ import {
   Building2,
   Users,
   Bell,
+  CircleUser,
   MessagesSquare,
   UserCheck,
   Dumbbell,
@@ -58,7 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { PARTNER_INBOX, PARTNER_OWN_MEDIA } from '@/lib/flags';
+import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -154,6 +155,8 @@ const OPERATOR_NAV: NavItem[] = [
   { href: '/owner/reviews', labelKey: 'nav.reviews', icon: Star, aclScope: 'gyms' },
   // Owners always; gym staff only with the payments permission (read-only).
   { href: '/owner/statements', labelKey: 'nav.statements', icon: HandCoins, aclScope: 'payments' },
+  // My account: only in builds with NEXT_PUBLIC_PARTNER_ACCOUNT=true. Owners and every staff member (their own details).
+  ...(PARTNER_ACCOUNT ? [{ href: '/owner/account', labelKey: 'pa.nav' as const, icon: CircleUser }] : []),
   // Verification centre: only in builds with NEXT_PUBLIC_PARTNER_VERIFICATION=true, and only for the gym owner (staff
   // have no verification record of their own): an ACL scope no staff member holds keeps it out of their menu.
   // Home photo and logo: only in builds with NEXT_PUBLIC_PARTNER_OWN_MEDIA=true. Owners always; gym staff with the gyms
@@ -164,10 +167,10 @@ const OPERATOR_NAV: NavItem[] = [
 
 // A business that sells on FitFlex (vendor portal, S2): each item needs its permission.
 function vendorNav(permissions: string[], tools: VendorTools | null | undefined, lowCount: number | null, waitingCount: number | null, bannersOn = false): NavItem[] {
-  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell };
-  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav', '/vendor/notifications': 'pin.nav' };
+  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell, '/vendor/account': CircleUser };
+  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav', '/vendor/notifications': 'pin.nav', '/vendor/account': 'pa.nav' };
   // S5: Settings → Tax details (VAT on; owner or staff with `payments`).
-  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings', '/vendor/verification': 'vendor.nav.group.settings', '/vendor/brand-media': 'vendor.nav.group.settings' };
+  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings', '/vendor/verification': 'vendor.nav.group.settings', '/vendor/brand-media': 'vendor.nav.group.settings', '/vendor/account': 'vendor.nav.group.settings' };
   return VENDOR_AREAS.filter(a => a.nav !== false && vendorAreaOpen(a, permissions, tools) && (a.href !== '/vendor/promotions' || bannersOn)).map(a => ({
     href: a.href, labelKey: labels[a.href], icon: icons[a.href], ...(groups[a.href] ? { groupKey: groups[a.href] } : {}),
     ...(a.href === '/vendor/products' && lowCount ? { count: { n: lowCount, labelKey: 'vendor.nav.productsLow' as MessageKey, tone: 'warning' as const } } : {}),

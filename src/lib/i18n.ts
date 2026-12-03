@@ -6283,6 +6283,7 @@ export const messages = {
     ...partnerVerificationMessages.en,
     ...partnerOwnMediaMessages.en,
     ...partnerInboxMessages.en,
+    ...partnerAccountMessages.en,
     ...orgMessages.en,
     // ── Gym QR dialog (printable QR of the /g web link; flag NEXT_PUBLIC_WEB_GYM_PROFILE). Print, Close and Try again reuse existing keys. ──
     'gymQr.action': 'Gym QR',
@@ -12699,6 +12700,7 @@ export const messages = {
     ...partnerVerificationMessages.sw,
     ...partnerOwnMediaMessages.sw,
     ...partnerInboxMessages.sw,
+    ...partnerAccountMessages.sw,
     ...orgMessages.sw,
     // ── Ukurasa wa gym wa umma (/g); Kiswahili kinasubiri mapitio ya mzungumzaji asilia ──
     // Browser gym check-in: Swahili is a DRAFT for native review
@@ -12842,6 +12844,7 @@ import { vendorWorkspaceMessages } from './i18n-vendor-workspace';
 import { partnerVerificationMessages } from './i18n-partner-verification';
 import { partnerOwnMediaMessages } from './i18n-partner-own-media';
 import { partnerInboxMessages } from './i18n-partner-inbox';
+import { partnerAccountMessages } from './i18n-partner-account';
 import { orgMessages } from './i18n-org';
 
 export type MessageKey = keyof typeof messages['en'];

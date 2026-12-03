@@ -130,3 +130,12 @@ export const PARTNER_OWN_MEDIA = process.env.NEXT_PUBLIC_PARTNER_OWN_MEDIA === '
  * and /me/communication-preferences routes the app already calls. Default off.
  */
 export const PARTNER_INBOX = process.env.NEXT_PUBLIC_PARTNER_INBOX === 'true';
+
+/**
+ * A partner's own account on the web (Partner Portal parity, slice 3d): /owner/account (gym owner and staff) and
+ * /vendor/account. Name and contact number; the verified mobile numbers and emails they sign in with: prove one, add
+ * the other kind, replace one (their PIN, then a code sent to the new value); and the Help link. Off, the nav items
+ * are absent and both pages show "not available yet" and make no request. Only routes the app already calls
+ * (/me, /me/profile, /me/identifiers…); the server's Identity V2 flags decide what is offered. Default off.
+ */
+export const PARTNER_ACCOUNT = process.env.NEXT_PUBLIC_PARTNER_ACCOUNT === 'true';
