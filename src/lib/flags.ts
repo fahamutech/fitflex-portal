@@ -113,3 +113,12 @@ export const PARTNER_VERIFICATION = process.env.NEXT_PUBLIC_PARTNER_VERIFICATION
  * server (flag PARTNER_MEDIA) decides who may edit. Default off.
  */
 export const PARTNER_OWN_MEDIA = process.env.NEXT_PUBLIC_PARTNER_OWN_MEDIA === 'true';
+
+/**
+ * A partner's notification inbox on the web (Partner Portal parity, slice 3c): /owner/notifications (gym owner and
+ * staff, with the check-in notification switch) and /vendor/notifications. The same messages the app shows under the
+ * bell, each with a button to the portal page it is about when there is one, and an unread count in the menu. Off,
+ * the nav items are absent, both pages show "not available yet" and nothing is requested. Only the /me/notifications
+ * and /me/communication-preferences routes the app already calls. Default off.
+ */
+export const PARTNER_INBOX = process.env.NEXT_PUBLIC_PARTNER_INBOX === 'true';

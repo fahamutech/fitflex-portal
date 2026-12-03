@@ -13,7 +13,9 @@ export default function OwnerBrandMediaPage() {
   const [gymId, setGymId] = useState('');
   useEffect(() => {
     if (!PARTNER_OWN_MEDIA || !token) return;
-    api.ownerGyms(token).then(list => { setGyms(list); setGymId(current => current || list[0]?.id || ''); }).catch(() => setGyms([]));
+    // A link from a notification may name the gym; anything that is not one of this person's gyms is ignored.
+    const asked = new URLSearchParams(window.location.search).get('gymId');
+    api.ownerGyms(token).then(list => { setGyms(list); setGymId(current => current || (list.some(g => g.id === asked) ? asked! : list[0]?.id) || ''); }).catch(() => setGyms([]));
   }, [token]);
   if (!PARTNER_OWN_MEDIA) return <EmptyState title={t('pom.off.title')} body={t('pom.off.body')} />;
   return (

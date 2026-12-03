@@ -16,6 +16,7 @@ import {
   Globe,
   Building2,
   Users,
+  Bell,
   MessagesSquare,
   UserCheck,
   Dumbbell,
@@ -49,6 +50,7 @@ import { cn } from '@/lib/cn';
 import { api, ORGANIZER_USER_TYPES, VENDOR_USER_TYPES, type OrganizerRole, type OrganizerStatus, type VendorTools } from '@/lib/api';
 import type { MessageKey } from '@/lib/i18n';
 import { fmt, VENDOR_AREAS, vendorAreaOpen } from '@/lib/vendor';
+import { partnerSideOf, usePartnerUnread } from '@/lib/partner-inbox';
 import { Alert, Avatar, Badge, Button, Card, CardContent, SkeletonCard, useToast } from './shared';
 import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
@@ -56,7 +58,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { PARTNER_OWN_MEDIA } from '@/lib/flags';
+import { PARTNER_INBOX, PARTNER_OWN_MEDIA } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -139,6 +141,8 @@ const OPERATOR_NAV: NavItem[] = [
   { href: '/scan',      labelKey: 'nav.scan',       icon: QrCode },
   { href: '/checkins',  labelKey: 'nav.checkins',   icon: ClipboardList },
   { href: '/owner/manage', labelKey: 'nav.manageGym', icon: BriefcaseBusiness },
+  // Notifications: only in builds with NEXT_PUBLIC_PARTNER_INBOX=true. Owners and every staff member (each has their own).
+  ...(PARTNER_INBOX ? [{ href: '/owner/notifications', labelKey: 'pin.nav' as const, icon: Bell }] : []),
   // Members page: only in builds with NEXT_PUBLIC_OWNER_MEMBERS=true. Owners always; gym staff with the members permission.
   ...(OWNER_MEMBERS ? [{ href: '/owner/members', labelKey: 'nav.members' as const, icon: Users, aclScope: 'members' }] : []),
   // Custom gym passes: only in builds with NEXT_PUBLIC_GYM_CUSTOM_PASSES=true. Owners always; gym staff with any of the
@@ -160,8 +164,8 @@ const OPERATOR_NAV: NavItem[] = [
 
 // A business that sells on FitFlex (vendor portal, S2): each item needs its permission.
 function vendorNav(permissions: string[], tools: VendorTools | null | undefined, lowCount: number | null, waitingCount: number | null, bannersOn = false): NavItem[] {
-  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp };
-  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav' };
+  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell };
+  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav', '/vendor/notifications': 'pin.nav' };
   // S5: Settings → Tax details (VAT on; owner or staff with `payments`).
   const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings', '/vendor/verification': 'vendor.nav.group.settings', '/vendor/brand-media': 'vendor.nav.group.settings' };
   return VENDOR_AREAS.filter(a => a.nav !== false && vendorAreaOpen(a, permissions, tools) && (a.href !== '/vendor/promotions' || bannersOn)).map(a => ({
@@ -818,7 +822,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Build the visible nav — portal staff only see items their ACL permits.
   // Overview (/admin) is always visible to all admin users.
-  const visibleNav = isVendor
+  const unreadInbox = usePartnerUnread(token, PARTNER_INBOX && !!token && partnerSideOf(user?.userType) !== null);
+  const baseNav = isVendor
     ? (vendor.status === 'ready' ? vendorNav(vendor.me?.permissions ?? [], vendor.me?.tools, vendor.lowCount, vendor.waitingCount, bannersOn) : [])
     : isOrganizer
     ? (!EVENTS_MODULE ? [] : organizer.status === 'ready' ? organizerNav(organizer.organizer?.status ?? null, organizer.role, integrationsOn) : organizerNav(null, null))
@@ -839,6 +844,10 @@ export function Shell({ children }: { children: ReactNode }) {
     : isOrgUser ? orgNav(user?.organizationRoles, corporateEvents)
     : isHr ? hrNav(corporateEvents)
     : OPERATOR_NAV.filter(item => !item.aclScope || user?.userType !== 'gym_staff' || scopesOf(item).some(hasPermission));
+  // The partner inbox item carries the unread count.
+  const visibleNav: NavItem[] = unreadInbox > 0
+    ? baseNav.map(item => (item.href === '/owner/notifications' || item.href === '/vendor/notifications' ? { ...item, count: { n: unreadInbox, labelKey: 'pin.navUnread' as MessageKey, tone: 'fuel' as const } } : item))
+    : baseNav;
 
   // Where this person must go instead of the current page, or null when they may see it. One decision
   // drives both the redirect and the render: a page's content (and its requests) waits until it passes.
