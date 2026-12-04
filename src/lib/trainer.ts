@@ -118,3 +118,61 @@ export function offered(s: TrainerSession, now = Date.now()) {
     cancel: (s.status === 'confirmed' || s.status === 'payment_pending') && !Number.isNaN(start) && !started,
   };
 }
+
+// ── Slice 4B part 1: enquiries, clients, goals ──
+
+export interface Enquiry {
+  id: string; type: 'enquiry' | 'interest'; status: 'new' | 'read' | 'replied' | 'closed'; unread: boolean;
+  lastMessageAt?: string | null; createdAt?: string | null;
+  member?: { id: string; displayName: string | null } | null;
+  messages: Array<{ id: string; from: 'member' | 'trainer'; text: string; at: string }>;
+}
+export const SHARE_KEYS = ['steps', 'distance', 'activeMinutes', 'workoutHistory', 'workoutDetails', 'goals', 'streaks', 'challenges'] as const;
+export type ShareKey = (typeof SHARE_KEYS)[number];
+export interface GoalProgress { current: number; target: number; completed: boolean }
+export interface ClientSummary {
+  week: { workouts?: number; steps?: number; distanceKm?: number; activeMinutes?: number };
+  attention: Array<{ kind: 'attention' | 'positive'; code: string; value?: number | null }>;
+  goal?: { type: string; period: string } & GoalProgress;
+  streak?: { current: number; best: number };
+  plannedNext7Days?: number; lastWorkoutDate?: string | null;
+}
+export interface TrainerClient {
+  id: string; status: 'pending' | 'active' | 'declined' | 'ended'; requestedAt?: string; connectedAt?: string | null;
+  permissions?: Partial<Record<ShareKey, boolean>>;
+  member?: { id: string; displayName: string | null; username?: string } | null;
+  summary?: ClientSummary;
+}
+export type GoalType = 'workouts' | 'steps' | 'active_minutes' | 'distance_km' | 'custom';
+export type GoalPeriod = 'day' | 'week' | 'month' | 'custom';
+export interface AssignedGoal {
+  id: string; type: GoalType; period: GoalPeriod; target: number; startDate?: string | null; endDate?: string | null; title?: string | null;
+  challengeId?: string | null; status: 'active' | 'paused' | 'archived'; progress?: GoalProgress;
+}
+export interface ClientOverview {
+  client: TrainerClient;
+  summary: ClientSummary;
+  activity?: { days: Array<{ date: string; steps?: number; distanceKm?: number; activeMinutes?: number }> };
+  workouts?: Array<{ id: string; name: string; scheduledDate: string; assignedByYou: boolean; status?: string; setsCompleted?: number; setsTotal?: number; durationMinutes?: number | null }>;
+  goals?: Array<{ id: string; type: GoalType; period: GoalPeriod; title?: string | null; source?: string } & GoalProgress>;
+  streaks?: { activity?: { current: number; best: number } };
+  challenges?: Array<{ id: string; name: string; target: number; progress: number; completed: boolean; endDate: string }>;
+  assignedGoals: AssignedGoal[];
+  goalChallenges?: Array<{ id: string; name: string; type: string; target: number; startDate: string; endDate: string }>;
+}
+
+export const trainerPeople = {
+  enquiries: (token: string) => request<Enquiry[]>('/trainer/engagements', {}, token),
+  reply: (token: string, id: string, message: string) => post<{ engagement: Enquiry }>(`/trainer/engagements/${idOf(id)}/reply`, token, { message }),
+  read: (token: string, id: string) => post<{ engagement: Enquiry }>(`/trainer/engagements/${idOf(id)}/read`, token),
+  close: (token: string, id: string) => post<{ engagement: Enquiry }>(`/trainer/engagements/${idOf(id)}/close`, token),
+  clients: (token: string) => request<TrainerClient[] | { clients: TrainerClient[] }>('/trainer/clients', {}, token).then(r => (Array.isArray(r) ? r : r.clients ?? [])),
+  decide: (token: string, id: string, accept: boolean) => post<unknown>(`/trainer/clients/${idOf(id)}/${accept ? 'accept' : 'decline'}`, token),
+  end: (token: string, id: string) => post<unknown>(`/trainer/clients/${idOf(id)}/end`, token),
+  client: (token: string, id: string) => request<ClientOverview>(`/trainer/clients/${idOf(id)}`, {}, token),
+  setGoal: (token: string, id: string, body: Record<string, unknown>) => post<unknown>(`/trainer/clients/${idOf(id)}/goals`, token, body),
+  /** Only the fields sent are changed. */
+  updateGoal: (token: string, id: string, goalId: string, body: Record<string, unknown>) =>
+    request<unknown>(`/trainer/clients/${idOf(id)}/goals/${idOf(goalId)}`, { method: 'PATCH', body: JSON.stringify(body) }, token),
+};
+export const isPlainId = (id: string | null | undefined): id is string => !!id && /^[A-Za-z0-9_-]{1,100}$/.test(id);
