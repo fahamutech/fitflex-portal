@@ -21,7 +21,8 @@ const POLL_MAX = 45; // about three minutes, then "still waiting"
 const RESULT: Partial<Record<Step, { title: MessageKey; body: MessageKey; tone: 'warning' | 'error' | 'info' }>> = {
   failed: { title: 'member.pay.failedTitle', body: 'member.pay.failedBody', tone: 'error' },
   held: { title: 'member.pay.heldTitle', body: 'member.pay.heldBody', tone: 'warning' },
-  expired: { title: 'member.pay.expiredTitle', body: 'member.pay.expiredBody', tone: 'warning' },
+  // `none`: the server gave the request back. It does not say whether the prompt was declined or ran out, so neither is claimed.
+  expired: { title: 'member.pay.notDoneTitle', body: 'member.pay.notDoneBody', tone: 'warning' },
   slow: { title: 'member.pay.slowTitle', body: 'member.pay.slowBody', tone: 'info' },
 };
 
@@ -48,7 +49,7 @@ export function TrainerPayDialog({ paymentId, amountTzs, gymName, options, defau
 
   const settle = (state: PayState) => {
     if (state === 'completed') setStep('done'); else if (state === 'failed') setStep('failed'); else if (state === 'held') setStep('held');
-    // Not answered in time: the server gave the request back, so it can be paid again.
+    // Declined or not answered in time: the server gave the request back, so it can be paid again.
     else if (state === 'none') setStep('expired'); else return false;
     return true;
   };

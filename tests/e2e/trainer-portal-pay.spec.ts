@@ -167,7 +167,7 @@ test.describe('buying and paying on', () => {
     await page.getByTestId('tr-pay-again').click();
     await page.getByTestId('tr-pay-send').click();
     await page.getByTestId('tr-pay-check').click();
-    await expect(page.getByTestId('tr-pay-expired')).toContainText('ran out');
+    await expect(page.getByTestId('tr-pay-expired')).toContainText('was not completed'); // declined or timed out: the server does not say which
     await page.getByTestId('tr-pay-again').click();
     await page.getByTestId('tr-pay-send').click();
     await page.getByTestId('tr-pay-check').click();
