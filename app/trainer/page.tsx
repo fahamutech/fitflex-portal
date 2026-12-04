@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/admin-utils';
-import { TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
+import { PARTNER_VERIFICATION, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
 import { splitAvailability, trainerApi, WEEKDAYS, type TrainerMe } from '@/lib/trainer';
 import { errorCode, fmt } from '@/lib/vendor';
@@ -47,6 +47,9 @@ export default function TrainerHomePage() {
           <Badge tone={me.verified ? 'success' : 'gray'}>{t(me.verified ? 'tr.verified' : 'tr.notVerified')}</Badge>
         </p>
       </div>
+      {PARTNER_VERIFICATION && !me.verified && (
+        <div data-testid="tr-verify-prompt"><Alert tone="info">{t('tr.ver.next')} <Link className="underline" href="/trainer/verification/">{t('tr.ver.open')}</Link></Alert></div>
+      )}
       {status === 'pending_approval' && <Alert tone="info">{t('tr.status.pendingHint')}</Alert>}
       {status === 'rejected' && <Alert tone="warning">{t('tr.status.rejectedHint')}</Alert>}
 

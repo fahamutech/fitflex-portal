@@ -177,6 +177,8 @@ const TRAINER_NAV: NavItem[] = [
   { href: '/trainer/passes', labelKey: 'tr.nav.passes', icon: BadgeCheck },
   { href: '/trainer/payouts', labelKey: 'tr.nav.payouts', icon: HandCoins },
   { href: '/trainer/reviews', labelKey: 'nav.reviews', icon: Star },
+  // Verification centre: only in builds with NEXT_PUBLIC_PARTNER_VERIFICATION=true.
+  ...(PARTNER_VERIFICATION ? [{ href: '/trainer/verification', labelKey: 'tr.nav.verification' as MessageKey, icon: ShieldCheck }] : []),
   { href: '/trainer/profile', labelKey: 'tr.nav.profile', icon: CircleUser },
 ];
 
