@@ -176,3 +176,53 @@ export const trainerPeople = {
     request<unknown>(`/trainer/clients/${idOf(id)}/goals/${idOf(goalId)}`, { method: 'PATCH', body: JSON.stringify(body) }, token),
 };
 export const isPlainId = (id: string | null | undefined): id is string => !!id && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+
+// ── Slice 4B part 2: workout templates and assigning them ──
+
+export const WORKOUT_TYPES = ['strength', 'hiit', 'functional', 'mobility', 'stretching', 'sports', 'other'] as const;
+export const MUSCLE_GROUPS = ['chest', 'back', 'shoulders', 'arms', 'legs', 'hamstrings', 'glutes', 'calves', 'core', 'hips', 'full_body'] as const;
+export const AREA_GROUPS: Array<{ id: string; areas: string[] }> = [
+  { id: 'upper_body', areas: ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms'] },
+  { id: 'lower_body', areas: ['glutes', 'quadriceps', 'hamstrings', 'inner_thighs', 'calves'] },
+  { id: 'core', areas: ['abs', 'obliques', 'lower_back'] },
+  { id: 'general', areas: ['full_body', 'mobility', 'cardio'] },
+];
+export const MAX_TEMPLATE_EXERCISES = 20;
+export const MAX_ASSIGN_DATES = 12;
+/** One exercise in a template: what to do. Exactly one of reps and duration (seconds) is set. */
+export interface TemplateExercise {
+  exerciseName: string; libraryId?: string; muscleGroup?: string | null; sets: number; reps?: number | null; duration?: number | null;
+  instructions?: string | null; tracksWeight?: boolean;
+}
+export interface WorkoutTemplate {
+  id: string; name: string; description?: string | null; activityType: string; estimatedDuration?: number | null; exercises: TemplateExercise[];
+}
+export interface LibraryExercise {
+  id: string; name: string; targetAreas?: string[]; equipment?: string[]; defaultSets?: number; defaultReps?: number; defaultDuration?: number;
+  instructions?: string[] | string | null; tracksWeight?: boolean;
+}
+/** A library exercise as a template exercise (the same mapping the app uses). */
+export const fromLibrary = (e: LibraryExercise): TemplateExercise => {
+  const how = Array.isArray(e.instructions) ? e.instructions.join(' ') : (e.instructions ?? '');
+  const reps = e.defaultReps ?? (e.defaultDuration == null ? 10 : null);
+  return {
+    exerciseName: e.name, libraryId: e.id, muscleGroup: e.targetAreas?.[0] ?? null, sets: Math.min(10, Math.max(1, e.defaultSets ?? 3)),
+    reps, duration: reps == null ? e.defaultDuration ?? null : null, instructions: how.slice(0, 500) || null, tracksWeight: e.tracksWeight === true,
+  };
+};
+
+export const trainerWorkouts = {
+  templates: (token: string) => request<{ plans: WorkoutTemplate[] }>('/trainer/plans', {}, token).then(r => r.plans ?? []),
+  create: (token: string, body: Record<string, unknown>) => post<{ plan: WorkoutTemplate }>('/trainer/plans', token, body),
+  update: (token: string, id: string, body: Record<string, unknown>) => request<{ plan: WorkoutTemplate }>(`/trainer/plans/${idOf(id)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
+  remove: (token: string, id: string) => request<unknown>(`/trainer/plans/${idOf(id)}`, { method: 'DELETE' }, token),
+  library: (token: string, lang: string) => request<{ exercises: LibraryExercise[] }>(`/training/exercises?lang=${lang === 'sw' ? 'sw' : 'en'}`, {}, token).then(r => r.exercises ?? []),
+  assign: (token: string, clientId: string, planId: string, dates: string[]) => post<unknown>(`/trainer/clients/${idOf(clientId)}/workouts`, token, { planId: idOf(planId), dates }),
+  cancelAssigned: (token: string, workoutId: string) => request<unknown>(`/trainer/workouts/${idOf(workoutId)}`, { method: 'DELETE' }, token),
+};
+/** The label of a body area; an area this page has no label for is shown as its plain name. */
+export const areaLabel = (t: (key: never) => string, area: string) => {
+  const key = `tr.area.${area}`;
+  const text = (t as unknown as (k: string) => string)(key);
+  return text === key || !text ? area.replace(/_/g, ' ') : text;
+};

@@ -4,11 +4,12 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { TRAINER_PORTAL } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
+import Link from 'next/link';
 import {
-  isPlainId, SHARE_KEYS, trainerPeople,
-  type AssignedGoal, type ClientOverview, type ClientSummary, type GoalPeriod, type GoalType, type TrainerClient,
+  isPlainId, MAX_ASSIGN_DATES, SHARE_KEYS, trainerPeople, trainerWorkouts,
+  type AssignedGoal, type ClientOverview, type ClientSummary, type GoalPeriod, type GoalType, type TrainerClient, type WorkoutTemplate,
 } from '@/lib/trainer';
-import { dayMonth, eatDay, eatToday, errorCode, fmt } from '@/lib/vendor';
+import { addDays, dayMonth, eatDay, eatToday, errorCode, fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useApp } from '../../providers';
@@ -21,6 +22,7 @@ const REFUSALS: Record<string, MessageKey> = {
   not_pending: 'tr.cl.err.notPending', not_active: 'tr.cl.err.notActive', not_found: 'tr.cl.err.notFound',
   invalid_target: 'tr.goal.err.targetRefused', title_required: 'tr.goal.err.title', invalid_end_date: 'tr.goal.err.dates', invalid_start_date: 'tr.goal.err.dates',
   too_many_goals: 'tr.goal.err.tooMany', challenge_not_linkable: 'tr.goal.err.challenge', challenges_not_shared: 'tr.goal.err.notShared',
+  invalid_dates: 'tr.as.err.days', date_in_past: 'tr.as.err.past', plan_not_found: 'tr.as.err.plan', already_started: 'tr.as.err.started',
 };
 const refusalText = (t: T, err: ApiError) => t(REFUSALS[errorCode(err) ?? ''] ?? 'tr.err.generic');
 
@@ -166,7 +168,8 @@ function ClientPage({ id, onBack }: { id: string; onBack: (notice?: Notice) => v
   const [data, setData] = useState<ClientOverview | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'gone' | 'failed'>('loading');
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [dialog, setDialog] = useState<null | { kind: 'end' } | { kind: 'add' } | { kind: 'retarget' | 'archive'; goal: AssignedGoal }>(null);
+  type Workout = NonNullable<ClientOverview['workouts']>[number];
+  const [dialog, setDialog] = useState<null | { kind: 'end' } | { kind: 'add' } | { kind: 'assign' } | { kind: 'unassign'; workout: Workout } | { kind: 'retarget' | 'archive'; goal: AssignedGoal }>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
@@ -268,18 +271,26 @@ function ClientPage({ id, onBack }: { id: string; onBack: (notice?: Notice) => v
       )}
 
       <Card>
-        <CardHeader><h2 className="font-semibold">{t('tr.cl.workouts')}</h2></CardHeader>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{t('tr.cl.workouts')}</h2>
+          <Button size="sm" className="min-h-11" onClick={() => setDialog({ kind: 'assign' })} data-testid="tr-assign-open"><Plus aria-hidden="true" className="h-4 w-4" />{t('tr.as.open')}</Button>
+        </CardHeader>
         <CardContent className="space-y-2 text-sm" data-testid="tr-cl-workouts">
           {(data.workouts ?? []).length === 0 ? <p className="text-[var(--color-fg-quaternary)]">{t('tr.cl.workouts.none')}</p> : (data.workouts ?? []).slice(0, 30).map(w => {
             const statusKey = `tr.cl.workouts.status.${w.status}` as MessageKey;
+            // The server refuses once the member has started; without shared history the status is unknown, so only the date is used.
+            const removable = w.assignedByYou && (w.status ? w.status === 'planned' : w.scheduledDate >= eatToday());
             return (
-              <p key={w.id} className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{w.name}</span>
-                <span className="text-[var(--color-fg-tertiary)]">{eatDay(w.scheduledDate, locale)}</span>
-                {w.assignedByYou && <Badge tone="brand">{t('tr.cl.workouts.byYou')}</Badge>}
-                {w.status && <Badge tone={w.status === 'completed' ? 'success' : 'gray'}>{t(statusKey) === statusKey ? w.status : t(statusKey)}</Badge>}
-                {w.setsTotal ? <span className="text-[var(--color-fg-tertiary)]">{fmt(t('tr.cl.workouts.sets'), { done: w.setsCompleted ?? 0, total: w.setsTotal })}</span> : null}
-              </p>
+              <div key={w.id} className="flex flex-wrap items-center justify-between gap-2" data-testid={`tr-workout-${w.id}`}>
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{w.name}</span>
+                  <span className="text-[var(--color-fg-tertiary)]">{eatDay(w.scheduledDate, locale)}</span>
+                  {w.assignedByYou && <Badge tone="brand">{t('tr.cl.workouts.byYou')}</Badge>}
+                  {w.status && <Badge tone={w.status === 'completed' ? 'success' : 'gray'}>{t(statusKey) === statusKey ? w.status : t(statusKey)}</Badge>}
+                  {w.setsTotal ? <span className="text-[var(--color-fg-tertiary)]">{fmt(t('tr.cl.workouts.sets'), { done: w.setsCompleted ?? 0, total: w.setsTotal })}</span> : null}
+                </p>
+                {removable && <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setDialog({ kind: 'unassign', workout: w })} data-testid={`tr-unassign-${w.id}`}>{t('tr.as.cancel')}</Button>}
+              </div>
             );
           })}
         </CardContent>
@@ -309,6 +320,15 @@ function ClientPage({ id, onBack }: { id: string; onBack: (notice?: Notice) => v
         <ConfirmDialog open onClose={() => { if (!busy) setDialog(null); }} busy={busy}
           onConfirm={() => simple(tok => trainerPeople.updateGoal(tok, id, dialog.goal.id, { status: 'archived' }), t('tr.goal.archived'))}
           title={t('tr.goal.archive.title')} description={t('tr.goal.archive.body')} confirmLabel={t('tr.goal.archive')} cancelLabel={t('common.cancel')} />
+      )}
+      {dialog?.kind === 'unassign' && (
+        <ConfirmDialog open onClose={() => { if (!busy) setDialog(null); }} busy={busy}
+          onConfirm={() => simple(tok => trainerWorkouts.cancelAssigned(tok, dialog.workout.id), t('tr.as.cancelled'))}
+          title={t('tr.as.cancel.title')} description={fmt(t('tr.as.cancel.body'), { workout: dialog.workout.name, date: eatDay(dialog.workout.scheduledDate, locale), name })} confirmLabel={t('tr.as.cancel')} cancelLabel={t('common.cancel')} />
+      )}
+      {dialog?.kind === 'assign' && (
+        <AssignForm name={name} busy={busy} onClose={() => { if (!busy) setDialog(null); }}
+          onSave={(planId, dates) => send(tok => trainerWorkouts.assign(tok, id, planId, dates), fmt(t('tr.as.done'), { name }))} />
       )}
       {dialog?.kind === 'retarget' && (
         <Retarget goal={dialog.goal} busy={busy} onClose={() => { if (!busy) setDialog(null); }}
@@ -414,6 +434,59 @@ function GoalForm({ name, challenges, busy, onClose, onSave }: {
       <DialogFooter>
         <Button variant="secondary" className="min-h-11" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
         <Button className="min-h-11" onClick={save} disabled={busy} data-testid="tr-goal-save">{busy && <Spinner className="h-4 w-4" />}{t('tr.goal.save')}</Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** Assign a saved workout on chosen days (the app's assign sheet): today and the next 13 days, up to 12 of them. */
+function AssignForm({ name, busy, onClose, onSave }: { name: string; busy: boolean; onClose: () => void; onSave: (planId: string, dates: string[]) => Promise<string | null> }) {
+  const { token, t, locale } = useApp();
+  const [plans, setPlans] = useState<WorkoutTemplate[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [planId, setPlanId] = useState('');
+  const [dates, setDates] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const today = eatToday();
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const load = useCallback(async () => {
+    if (!token) return;
+    setFailed(false);
+    try { const rows = await trainerWorkouts.templates(token); setPlans(rows); setPlanId(p => p || rows[0]?.id || ''); } catch { setFailed(true); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+  const toggle = (d: string) => { setDates(l => (l.includes(d) ? l.filter(x => x !== d) : [...l, d])); setError(null); };
+  async function save() {
+    if (!planId || dates.length < 1 || dates.length > MAX_ASSIGN_DATES) return setError(t('tr.as.err.days'));
+    setError(await onSave(planId, [...dates].sort()));
+  }
+  return (
+    <Dialog open onClose={onClose} title={fmt(t('tr.as.title'), { name })} testId="tr-assign" sheetOnMobile>
+      <div className="space-y-4 px-6 py-4">
+        {failed ? <Alert tone="error">{t('tr.wo.loadFailed')} <button className="underline" onClick={load}>{t('tr.retry')}</button></Alert>
+          : plans == null ? <div className="flex justify-center p-6"><Spinner className="h-6 w-6" /></div>
+          : plans.length === 0 ? <p className="text-sm" data-testid="tr-assign-none">{t('tr.as.noTemplates')} <Link className="underline" href="/trainer/workouts/?new=1">{t('tr.as.write')}</Link></p>
+          : (
+            <>
+              <Field label={t('tr.as.pick')}><Select value={planId} onChange={e => setPlanId(e.target.value)} data-testid="tr-assign-plan">{plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">{t('tr.as.days')}</legend>
+                <div className="flex flex-wrap gap-2">
+                  {days.map(d => (
+                    <button key={d} type="button" aria-pressed={dates.includes(d)} onClick={() => toggle(d)} data-testid={`tr-assign-day-${d}`}
+                      className={`min-h-11 rounded-full border px-3 text-sm ${dates.includes(d) ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] font-medium text-[var(--color-brand-700)]' : 'border-[var(--color-border-secondary)]'}`}>
+                      {d === today ? t('tr.as.today') : dayMonth(d, locale)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </>
+          )}
+        {error && <p className="text-sm text-[var(--color-error-700)]" role="alert" data-testid="tr-assign-error">{error}</p>}
+      </div>
+      <DialogFooter>
+        <Button variant="secondary" className="min-h-11" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+        <Button className="min-h-11" onClick={save} disabled={busy || !plans?.length} data-testid="tr-assign-save">{busy && <Spinner className="h-4 w-4" />}{dates.length > 1 ? fmt(t('tr.as.saveMany'), { n: dates.length }) : t('tr.as.save')}</Button>
       </DialogFooter>
     </Dialog>
   );
