@@ -676,6 +676,14 @@ const en = {
   'tr.reg.err.under18': 'You must be 18 or older to register as a trainer.',
   'tr.reg.err.social': 'One of the social media names was not accepted.',
   'tr.reg.err.unsureProfile': 'We could not confirm that your profile was saved. Try again: saving it twice changes nothing.',
+  // Trainer verification (the verification centre, shared with gyms and vendors; flag NEXT_PUBLIC_PARTNER_VERIFICATION).
+  'tr.nav.verification': 'Verification',
+  'tr.ver.subtitle': 'What FitFlex needs to verify you. A verified trainer can join gyms and be paid.',
+  'tr.ver.fixInProfile': 'Choose your specialties in your profile.',
+  'tr.ver.openProfile': 'Open profile',
+  'tr.ver.idHint': 'Tanzanians give their NIDA number. Everyone else gives a passport number.',
+  'tr.ver.open': 'Open verification',
+  'tr.ver.next': 'Next: get verified so that you can join gyms and be paid.',
 } as const;
 
 // SWAHILI PLACEHOLDER (see the note at the top): English, pending native-speaker review.
