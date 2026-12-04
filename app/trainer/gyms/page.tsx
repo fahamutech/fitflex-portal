@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
-import { TRAINER_PORTAL } from '@/lib/flags';
+import { TRAINER_PAY, TRAINER_PORTAL } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
-import { trainerApi, trainerGyms, type GymAccess, type TrainerGym } from '@/lib/trainer';
+import { canPayTrainerPass, trainerApi, trainerGyms, trainerPay, type GymAccess, type PassPeriod, type PayOptions, type TrainerGym } from '@/lib/trainer';
 import { eatDay, errorCode, fmt } from '@/lib/vendor';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, Input, PageHeader, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, Input, PageHeader, Select, Spinner } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
+import { TrainerPayDialog } from '@/components/trainer-pay';
 import { useApp } from '../../providers';
 
 type Notice = { tone: 'success' | 'warning' | 'error'; text: string };
@@ -17,6 +18,8 @@ const FILTERS: Filter[] = ['all', 'home', 'trainer_pass', 'member_plan'];
 const REFUSALS: Record<string, MessageKey> = {
   verification_required: 'tr.gy.err.verification', already_linked_to_gym: 'tr.gy.err.linked', application_already_pending: 'tr.gy.err.pending',
   no_pending_request_for_gym: 'tr.gy.err.noRequest', gym_not_found: 'tr.gy.err.gone',
+  home_gym_free: 'tr.buy.err.home', trainer_pass_not_offered: 'tr.buy.err.notOffered', trainer_pass_period_not_offered: 'tr.buy.err.notOffered', invalid_plan: 'tr.buy.err.notOffered',
+  trainer_pass_pending: 'tr.buy.err.pending', plan_already_held: 'tr.buy.err.pending', trainer_pass_already_active: 'tr.buy.err.active', use_trainer_pass: 'tr.buy.err.usePass',
 };
 const accessOf = (g: TrainerGym): GymAccess => g.trainerAccess?.access ?? 'unavailable';
 
@@ -35,6 +38,12 @@ export default function TrainerGymsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [taking, setTaking] = useState<TrainerGym | null>(null);
+  // Buying (flag NEXT_PUBLIC_TRAINER_PAY): the period chosen per gym, the request being confirmed, and the payment that is open.
+  const [period, setPeriod] = useState<Record<string, PassPeriod>>({});
+  const [asking, setAsking] = useState<{ gym: TrainerGym; period: PassPeriod; feeTzs: number } | null>(null);
+  const [paying, setPaying] = useState<{ id: string; amountTzs: number; gymName: string } | null>(null);
+  const [payOptions, setPayOptions] = useState<PayOptions | null>(null);
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
@@ -43,10 +52,11 @@ export default function TrainerGymsPage() {
     setFailed(false);
     try {
       const [gyms, me] = await Promise.all([trainerGyms.list(token), trainerApi.me(token)]);
-      setRows(gyms); setPending(me.pendingGymIds ?? []);
+      setRows(gyms); setPending(me.pendingGymIds ?? []); setPhone(me.phone ?? '');
     } catch { setFailed(true); }
   }, [token]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (TRAINER_PAY && token) trainerPay.options(token).then(setPayOptions).catch(() => undefined); }, [token]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -66,6 +76,22 @@ export default function TrainerGymsPage() {
     } catch (err) {
       setNotice(err instanceof ApiError ? { tone: 'error', text: t(REFUSALS[errorCode(err) ?? ''] ?? 'tr.err.generic') } : { tone: 'warning', text: t('tr.unsure') });
     } finally { setTaking(null); await load(); lock.current = false; setBusy(false); }
+  }
+
+  /** Asks for the pass or plan. The server refuses a second request for the same gym, so a repeat cannot make two. */
+  async function buy() {
+    if (!token || !asking || lock.current) return;
+    const { gym, period: chosen } = asking;
+    const isPass = accessOf(gym) === 'trainer_pass';
+    lock.current = true; setBusy(true); setNotice(null);
+    try {
+      const made = await (isPass ? trainerPay.buyPass : trainerPay.buyPlan)(token, gym.id, chosen);
+      const req = made.paymentRequest;
+      if (isPass && req?.id && canPayTrainerPass(payOptions)) setPaying({ id: req.id, amountTzs: req.amountTzs, gymName: gym.name });
+      else setNotice({ tone: 'success', text: t(isPass ? 'tr.buy.made' : 'tr.buy.madePlan') });
+    } catch (err) {
+      setNotice(err instanceof ApiError ? { tone: 'error', text: t(REFUSALS[errorCode(err) ?? ''] ?? 'tr.err.generic') } : { tone: 'warning', text: t('tr.unsure') });
+    } finally { setAsking(null); await load(); lock.current = false; setBusy(false); }
   }
 
   const badge = (g: TrainerGym) => {
@@ -123,6 +149,26 @@ export default function TrainerGymsPage() {
                             <Link className="underline" href="/trainer/passes/">{t('tr.gy.seePasses')}</Link>
                           </p>
                         )}
+                        {TRAINER_PAY && !pass && (access === 'trainer_pass' || access === 'member_plan') && (() => {
+                          const options = g.trainerAccess?.options ?? [];
+                          const chosen = options.find(o => o.period === period[g.id]) ?? options[0];
+                          if (!chosen) return null;
+                          return (
+                            <div className="space-y-2 rounded-2xl border border-[var(--color-border-secondary)] p-3" data-testid={`tr-buy-${g.id}`}>
+                              <p className="font-medium">{t(`tr.buy.title.${access}` as MessageKey)}</p>
+                              <div className="flex flex-wrap items-end gap-2">
+                                <label className="text-sm">
+                                  <span className="mb-1 block text-[var(--color-fg-tertiary)]">{t('tr.buy.period')}</span>
+                                  <Select value={chosen.period} onChange={e => setPeriod(p => ({ ...p, [g.id]: e.target.value as PassPeriod }))} data-testid={`tr-buy-period-${g.id}`}>
+                                    {options.map(o => <option key={o.period} value={o.period}>{fmt(t('tr.buy.option'), { period: t(`tr.gy.period.${o.period}` as MessageKey), price: money(o.feeTzs) })}</option>)}
+                                  </Select>
+                                </label>
+                                <Button size="sm" className="min-h-11" disabled={busy} onClick={() => setAsking({ gym: g, period: chosen.period, feeTzs: chosen.feeTzs })} data-testid={`tr-buy-ask-${g.id}`}>{t(`tr.buy.ask.${access}` as MessageKey)}</Button>
+                              </div>
+                              {access === 'member_plan' && <p className="text-xs text-[var(--color-fg-quaternary)]">{t('tr.pay.planWaits')}</p>}
+                            </div>
+                          );
+                        })()}
                         {access !== 'home' && (
                           <div className="space-y-2 rounded-2xl border border-[var(--color-border-secondary)] p-3">
                             <p className="font-medium">{t('tr.gy.join.title')}</p>
@@ -148,6 +194,13 @@ export default function TrainerGymsPage() {
           })}
         </ul>
       )}
+      {asking && (
+        <ConfirmDialog open onClose={() => { if (!busy) setAsking(null); }} onConfirm={buy} busy={busy} tone="primary"
+          title={fmt(t('tr.buy.confirm.title'), { kind: t(`tr.ps.kind.${accessOf(asking.gym) === 'trainer_pass' ? 'trainer_pass' : 'member_plan'}` as MessageKey).toLowerCase() })}
+          description={fmt(t('tr.buy.confirm.body'), { period: t(`tr.gy.period.${asking.period}` as MessageKey), gym: asking.gym.name, price: money(asking.feeTzs) })}
+          confirmLabel={t('tr.buy.confirm.go')} cancelLabel={t('common.cancel')} />
+      )}
+      {paying && <TrainerPayDialog paymentId={paying.id} amountTzs={paying.amountTzs} gymName={paying.gymName} options={payOptions} defaultPhone={phone} onClose={async () => { setPaying(null); await load(); }} />}
       {taking && (
         <ConfirmDialog open onClose={() => { if (!busy) setTaking(null); }} onConfirm={() => join(taking, false)} busy={busy} tone="primary"
           title={fmt(t('tr.gy.join.cancel.title'), { gym: taking.name })} description={t('tr.gy.join.cancel.body')} confirmLabel={t('tr.gy.join.cancel')} cancelLabel={t('common.cancel')} />

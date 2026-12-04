@@ -148,3 +148,10 @@ export const PARTNER_ACCOUNT = process.env.NEXT_PUBLIC_PARTNER_ACCOUNT === 'true
  * Default off.
  */
 export const TRAINER_PORTAL = process.env.NEXT_PUBLIC_TRAINER_PORTAL === 'true';
+
+/**
+ * Buying a trainer pass or a gym member plan from the trainer workspace, and paying a trainer pass by mobile money
+ * (AzamPay) there. Needs TRAINER_PORTAL. Kept apart from it so the workspace can be switched on without web payments.
+ * The server decides what can be paid (its AZAMPAY_TRAINER_PRODUCTS switch); this only shows the buttons. Default off.
+ */
+export const TRAINER_PAY = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_PAY === 'true';

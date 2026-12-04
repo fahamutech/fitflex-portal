@@ -275,3 +275,24 @@ export const trainerGyms = {
   /** Withdraws a request that is still waiting for payment; a paid pass is never touched by this. */
   withdrawPass: (token: string, passId: string) => post<unknown>(`/trainer/passes/${idOf(passId)}/cancel`, token),
 };
+
+// ── Slice 4C part 2: buying a pass or plan, and paying a trainer pass by mobile money ──
+
+export interface PayRequest { id: string; amountTzs: number; status?: string }
+export type PayState = 'in_progress' | 'completed' | 'failed' | 'held' | 'none';
+export interface PayAnswer { state: PayState; reason?: string; alreadyRequested?: boolean }
+export interface PayOptions { enabled: boolean; provider?: string; environment?: string | null; mobileMoney?: { products: string[] } }
+/** The product name the server uses for a trainer's own gym pass. */
+export const TRAINER_GYM_PASS = 'TRAINER_GYM_PASS';
+/** A trainer pays only their own trainer pass by mobile money, and only while the server lists it for them. */
+export const canPayTrainerPass = (o: PayOptions | null | undefined) => Boolean(o?.enabled && o.mobileMoney?.products?.includes(TRAINER_GYM_PASS));
+export const trainerPay = {
+  /** Asking twice is refused by the server (`trainer_pass_pending`), so a repeat cannot make two passes. */
+  buyPass: (token: string, gymId: string, period: PassPeriod) => post<{ subscription: { id: string }; paymentRequest: PayRequest | null }>(`/trainer/gyms/${idOf(gymId)}/trainer-pass`, token, { period }),
+  buyPlan: (token: string, gymId: string, plan: PassPeriod) => post<{ subscription: { id: string }; paymentRequest: PayRequest | null }>(`/trainer/gyms/${idOf(gymId)}/member-plan`, token, { plan }),
+  options: (token: string) => request<PayOptions>('/payments/options', {}, token),
+  /** Sends the payment prompt to the phone. Nothing is paid until the server says so on `refresh`. */
+  mobileMoney: (token: string, paymentId: string, phone: string, network: string | null) => post<PayAnswer>(`/me/payments/${idOf(paymentId)}/mobile-money`, token, network ? { phone, network } : { phone }),
+  /** Where the payment stands. It settles nothing. */
+  refresh: (token: string, paymentId: string) => post<PayAnswer>(`/me/payments/${idOf(paymentId)}/refresh`, token),
+};

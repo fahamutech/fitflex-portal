@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
-import { TRAINER_PORTAL } from '@/lib/flags';
+import { TRAINER_PAY, TRAINER_PORTAL } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
-import { trainerGyms, type TrainerPass } from '@/lib/trainer';
+import { canPayTrainerPass, trainerApi, trainerGyms, trainerPay, type PayOptions, type TrainerPass } from '@/lib/trainer';
 import { eatDay, errorCode, fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, PageHeader, Spinner } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
+import { TrainerPayDialog } from '@/components/trainer-pay';
 import { useApp } from '../../providers';
 
 type Notice = { tone: 'success' | 'warning' | 'error'; text: string };
@@ -29,6 +30,10 @@ export default function TrainerPassesPage() {
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [taking, setTaking] = useState<TrainerPass | null>(null);
+  // Paying (flag NEXT_PUBLIC_TRAINER_PAY): what the server lets this trainer pay now, their number, and the open payment.
+  const [payOptions, setPayOptions] = useState<PayOptions | null>(null);
+  const [phone, setPhone] = useState('');
+  const [paying, setPaying] = useState<TrainerPass | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
@@ -38,6 +43,11 @@ export default function TrainerPassesPage() {
     try { setRows(await trainerGyms.passes(token)); } catch { setFailed(true); }
   }, [token]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!TRAINER_PAY || !token) return;
+    trainerPay.options(token).then(setPayOptions).catch(() => undefined);
+    trainerApi.me(token).then(me => setPhone(me.phone ?? '')).catch(() => undefined);
+  }, [token]);
 
   if (!TRAINER_PORTAL) return <EmptyState title={t('tr.off.title')} body={t('tr.off.body')} />;
   if (failed) return <div data-testid="tr-failed"><Alert tone="error">{t('tr.ps.loadFailed')} <button className="underline" onClick={load}>{t('tr.retry')}</button></Alert></div>;
@@ -66,8 +76,12 @@ export default function TrainerPassesPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={st.tone}>{t(st.key)}</Badge>
+              {TRAINER_PAY && p.status === 'payment_pending' && p.kind === 'trainer_pass' && p.paymentRequest?.id && canPayTrainerPass(payOptions) && (
+                <Button size="sm" className="min-h-11" disabled={busy} onClick={() => { setNotice(null); setPaying(p); }} data-testid={`tr-pass-pay-${p.id}`}>{t('tr.pay.now')}</Button>
+              )}
               {p.status === 'payment_pending' && <Button size="sm" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setTaking(p)} data-testid={`tr-pass-withdraw-${p.id}`}>{t('tr.ps.withdraw')}</Button>}
             </div>
+            {TRAINER_PAY && p.status === 'payment_pending' && p.kind !== 'trainer_pass' && <p className="w-full text-xs text-[var(--color-fg-quaternary)]">{t('tr.pay.planWaits')}</p>}
           </CardContent>
         </Card>
       </li>
@@ -93,6 +107,10 @@ export default function TrainerPassesPage() {
       {section('tr.ps.active', active, 'tr-ps-active')}
       {section('tr.ps.pending', waiting, 'tr-ps-pending', 'tr.ps.pendingBody')}
       {section('tr.ps.history', earlier, 'tr-ps-history')}
+      {paying?.paymentRequest && (
+        <TrainerPayDialog paymentId={paying.paymentRequest.id} amountTzs={paying.paymentRequest.amountTzs} gymName={paying.gym?.name ?? ''} options={payOptions} defaultPhone={phone}
+          onClose={async () => { setPaying(null); await load(); }} />
+      )}
       {taking && (
         <ConfirmDialog open onClose={() => { if (!busy) setTaking(null); }} onConfirm={withdraw} busy={busy}
           title={t('tr.ps.withdraw.title')} description={fmt(t('tr.ps.withdraw.body'), { kind: kind(taking), gym: taking.gym?.name ?? '' })} confirmLabel={t('tr.ps.withdraw')} cancelLabel={t('common.cancel')} />
