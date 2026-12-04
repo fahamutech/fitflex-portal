@@ -1,24 +1,31 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { money } from '@/lib/admin-utils';
-import { TRAINER_PORTAL } from '@/lib/flags';
+import { TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
 import { splitAvailability, trainerApi, WEEKDAYS, type TrainerMe } from '@/lib/trainer';
-import { fmt } from '@/lib/vendor';
+import { errorCode, fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, EmptyState, Spinner } from '@/components/shared';
 import { useApp } from '../providers';
 
 /** A trainer's home in the portal (the app's trainer dashboard): where their profile stands and what members see. Flag NEXT_PUBLIC_TRAINER_PORTAL. */
 export default function TrainerHomePage() {
   const { token, t } = useApp();
+  const router = useRouter();
   const [me, setMe] = useState<TrainerMe | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     if (!TRAINER_PORTAL || !token) return;
     setFailed(false);
-    try { setMe(await trainerApi.me(token)); } catch { setFailed(true); }
-  }, [token]);
+    try { setMe(await trainerApi.me(token)); }
+    catch (err) {
+      // An account that registered on the web but has not filled in its profile yet: back to that step.
+      if (TRAINER_REGISTRATION && errorCode(err) === 'trainer_profile_not_found') { router.replace('/trainer/register/'); return; }
+      setFailed(true);
+    }
+  }, [token, router]);
   useEffect(() => { void load(); }, [load]);
 
   if (!TRAINER_PORTAL) return <EmptyState title={t('tr.off.title')} body={t('tr.off.body')} />;

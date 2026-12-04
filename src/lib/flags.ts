@@ -155,3 +155,10 @@ export const TRAINER_PORTAL = process.env.NEXT_PUBLIC_TRAINER_PORTAL === 'true';
  * The server decides what can be paid (its AZAMPAY_TRAINER_PRODUCTS switch); this only shows the buttons. Default off.
  */
 export const TRAINER_PAY = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_PAY === 'true';
+
+/**
+ * Registering as a trainer from the portal (/trainer/register): prove a mobile number or email with a code, choose a
+ * four-digit PIN, accept the partner agreement and fill in the profile. Needs TRAINER_PORTAL. Only routes the app
+ * already calls (/auth/register/*, /me/terms, /trainer/register); the server needs its PIN sign-in on. Default off.
+ */
+export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_REGISTRATION === 'true';

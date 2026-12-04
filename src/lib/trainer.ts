@@ -296,3 +296,27 @@ export const trainerPay = {
   /** Where the payment stands. It settles nothing. */
   refresh: (token: string, paymentId: string) => post<PayAnswer>(`/me/payments/${idOf(paymentId)}/refresh`, token),
 };
+
+// ── Registering as a trainer on the web (flag NEXT_PUBLIC_TRAINER_REGISTRATION) ──
+
+export type Contact = { phone: string } | { email: string };
+export interface RegisterStarted { sent: boolean; channel?: string; identifierType?: 'phone' | 'email'; identifierValue?: string; expiresInSeconds?: number; resendAfterSeconds?: number }
+export interface TermsText { required?: boolean; accepted: boolean; version: string; title: string; reference?: string; sections: Array<{ heading?: string; text: string }> }
+/** A refusal of the registration token is an answer about the registration, not a dead session. */
+const tokenRefusal = (body: unknown) => (body as { error?: string } | null)?.error === 'registration_token_invalid';
+export const trainerRegistration = {
+  options: () => request<{ pinLogin?: boolean; smsCodes?: boolean; emailCodes?: boolean }>('/auth/options'),
+  start: (contact: Contact, locale: string) => request<RegisterStarted>('/auth/register/start', { method: 'POST', body: JSON.stringify({ ...contact, locale }) }),
+  /** The token is kept in memory only, for the next step. */
+  confirm: (contact: Contact, code: string) => request<{ verified: boolean; registrationToken: string }>('/auth/register/confirm', { method: 'POST', body: JSON.stringify({ ...contact, code }) }),
+  /** Creates the trainer account and signs in. The PIN travels in this request body and nowhere else. */
+  complete: (registrationToken: string, pin: string, displayName: string) =>
+    request<{ token: string; user: { id: string; userType: string; displayName?: string | null; email?: string | null } }>(
+      '/auth/register/complete', { method: 'POST', body: JSON.stringify({ registrationToken, role: 'trainer', pin, displayName }) }, undefined, tokenRefusal),
+  terms: (token: string, locale: string) => request<TermsText>(`/me/terms?lang=${locale === 'sw' ? 'sw' : 'en'}`, {}, token),
+  acceptTerms: (token: string, version: string) => post<unknown>('/me/terms', token, { version }),
+  /** Whether the server wants a date of birth from this person (its PARTNER_DOB_REQUIRED switch; 404 when off). */
+  personalDetails: (token: string) => request<{ ask?: boolean }>('/me/personal-details', {}, token),
+  /** Saves the profile. Sending it again changes nothing more (the server updates the same profile). */
+  profile: (token: string, body: Record<string, unknown>) => post<unknown>('/trainer/register', token, body),
+};

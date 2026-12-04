@@ -17,7 +17,7 @@ import { Button, Card, CardContent, Alert, Spinner, Field } from '@/components/s
 import { PhotoPanel, LOGIN_HERO_PHOTO } from '@/components/photo-panel';
 import { EVENTS_MODULE, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI } from '@/lib/flags';
 import { adoptPinSignIn } from '@/lib/member-api';
-import { TRAINER_PORTAL } from '@/lib/flags';
+import { TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 
 export default function LoginPage() {
   const { t, signIn } = useApp();
@@ -510,6 +510,11 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-[var(--color-fg-quaternary)]">
           {t(MEMBER_PORTAL ? 'member.login.newHere' : 'login.noSelfRegistration')}
         </p>
+        {TRAINER_REGISTRATION && (
+          <p className="mt-3 text-center text-sm">
+            <Link href="/trainer/register/" className="text-[var(--color-brand-700)] underline-offset-4 hover:underline" data-testid="login-trainer-register">{t('tr.reg.link')}</Link>
+          </p>
+        )}
         {/* Events S2 (spec §4.2): organizers request access after signing in with the account they already have. */}
         {EVENTS_MODULE && (
           <p className="mt-3 text-center text-sm">
