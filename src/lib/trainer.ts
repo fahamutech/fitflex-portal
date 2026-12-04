@@ -251,3 +251,27 @@ export const trainerPlans = {
   edit: (token: string, planId: string, body: Record<string, unknown>) => request<unknown>(`/trainer/training-plans/${idOf(planId)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
   cancel: (token: string, planId: string) => post<unknown>(`/trainer/training-plans/${idOf(planId)}/cancel`, token),
 };
+
+// ── Slice 4C part 1: gyms a trainer can train at, joining one, and their passes ──
+
+export type GymAccess = 'home' | 'trainer_pass' | 'member_plan' | 'unavailable';
+export type PassPeriod = 'daily' | 'weekly' | 'monthly';
+export interface TrainerPass {
+  id: string; kind: 'trainer_pass' | 'member_plan'; plan: PassPeriod; status: 'active' | 'payment_pending' | 'expired' | 'payment_rejected' | 'payment_cancelled' | 'cancelled' | string;
+  startedAt?: string; expiresAt?: string | null; homeGymId?: string;
+  gym?: { id: string; name: string; location?: string | null } | null;
+  paymentRequest?: { id: string; amountTzs: number; status: string } | null;
+}
+export interface TrainerGym {
+  id: string; name: string; location?: string | null; verified?: boolean;
+  trainerAccess?: { access: GymAccess; options: Array<{ kind: 'trainer_pass' | 'member_plan'; period: PassPeriod; feeTzs: number }> };
+  currentPass?: TrainerPass | null;
+}
+export const trainerGyms = {
+  list: (token: string) => request<TrainerGym[]>('/trainer/gyms', {}, token),
+  apply: (token: string, gymId: string) => post<unknown>(`/trainer/gyms/${idOf(gymId)}/apply`, token),
+  cancelApplication: (token: string, gymId: string) => post<unknown>(`/trainer/gyms/${idOf(gymId)}/apply/cancel`, token),
+  passes: (token: string) => request<TrainerPass[]>('/trainer/passes', {}, token),
+  /** Withdraws a request that is still waiting for payment; a paid pass is never touched by this. */
+  withdrawPass: (token: string, passId: string) => post<unknown>(`/trainer/passes/${idOf(passId)}/cancel`, token),
+};
