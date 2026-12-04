@@ -57,6 +57,7 @@ async function mockApi(page: Page, w = world(), override?: (seen: Seen, route: R
       if (method === 'DELETE') { w.plans.splice(i, 1); return route.fulfill({ json: { deleted: true } }); }
     }
     if (path === '/training/exercises') return route.fulfill({ json: { exercises: LIBRARY } });
+    if (/^\/trainer\/clients\/[^/]+\/training-plans$/.test(path) && method === 'GET') return route.fulfill({ json: { plans: [] } });
     if (path === '/trainer/clients' && method === 'GET') return route.fulfill({ json: { clients: [] } });
     if (path === '/trainer/clients/rel_1' && method === 'GET') return route.fulfill({ json: {
       client: { id: 'rel_1', status: 'active', permissions: { workoutHistory: true }, member: { id: 'usr_a', displayName: 'Asha' } },

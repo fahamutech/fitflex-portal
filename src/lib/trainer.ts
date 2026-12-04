@@ -226,3 +226,28 @@ export const areaLabel = (t: (key: never) => string, area: string) => {
   const text = (t as unknown as (k: string) => string)(key);
   return text === key || !text ? area.replace(/_/g, ' ') : text;
 };
+
+// ── Slice 4B part 3: training plans a trainer makes for a client ──
+
+export const PLAN_WEEKS = [2, 4, 6, 8, 12] as const;
+export const PLAN_DAYS_PER_WEEK = [2, 3, 4, 5, 6] as const;
+export const MAX_PLAN_SESSIONS = 6;
+/** What a weekday holds when a plan is laid out: rest, FitFlex's suggested session, or the id of a saved workout. */
+export const REST = 'rest';
+export const SUGGESTED = 'suggested';
+export interface MadePlan {
+  id: string; name: string; note?: string | null; status: 'offered' | 'active' | 'completed' | 'cancelled' | 'declined';
+  durationWeeks: number; daysPerWeek: number; startDate?: string; endDate?: string;
+  layout: Array<{ day: number; name: string; suggested?: boolean; planId?: string }>;
+  progress?: { sessions: number; completed: number; skipped: number; missed: number };
+}
+export interface PlanSuggestion { usedClientPreferences: boolean; days: Array<{ day: number; name: string; estimatedDuration?: number | null; exercises?: unknown[] }> }
+
+export const trainerPlans = {
+  list: (token: string, clientId: string) => request<{ plans: MadePlan[] }>(`/trainer/clients/${idOf(clientId)}/training-plans`, {}, token).then(r => r.plans ?? []),
+  suggest: (token: string, clientId: string, body: Record<string, unknown>) => post<PlanSuggestion>(`/trainer/clients/${idOf(clientId)}/training-plans/suggestion`, token, body),
+  offer: (token: string, clientId: string, body: Record<string, unknown>) => post<unknown>(`/trainer/clients/${idOf(clientId)}/training-plans`, token, body),
+  /** Only what is sent changes; the week is rescheduled only when `days` is sent. */
+  edit: (token: string, planId: string, body: Record<string, unknown>) => request<unknown>(`/trainer/training-plans/${idOf(planId)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
+  cancel: (token: string, planId: string) => post<unknown>(`/trainer/training-plans/${idOf(planId)}/cancel`, token),
+};
