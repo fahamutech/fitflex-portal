@@ -12,6 +12,7 @@ import {
 import { addDays, dayMonth, eatDay, eatToday, errorCode, fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
+import { TrainerTrainingPlans } from '@/components/trainer-training-plans';
 import { useApp } from '../../providers';
 
 type T = (key: MessageKey) => string;
@@ -217,6 +218,7 @@ function ClientPage({ id, onBack }: { id: string; onBack: (notice?: Notice) => v
         actions={<Button variant="secondary" className="min-h-11" onClick={() => setDialog({ kind: 'end' })} data-testid="tr-cl-end">{t('tr.cl.end')}</Button>} />
       {notice && <div data-testid="tr-notice" data-tone={notice.tone}><Alert tone={notice.tone}>{notice.text}</Alert></div>}
       <Card><CardContent><Summary s={data.summary} /></CardContent></Card>
+      <TrainerTrainingPlans clientId={id} name={name} onNotice={setNotice} />
 
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">

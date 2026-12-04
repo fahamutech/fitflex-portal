@@ -44,6 +44,7 @@ async function mockApi(page: Page, w = world(), override?: (seen: Seen, route: R
     const custom = override?.(hit, route);
     if (custom) return custom;
     const { method, path } = hit;
+    if (path === '/trainer/plans' && method === 'GET') return route.fulfill({ json: { plans: [] } });
     if (path === '/trainer/engagements') return route.fulfill({ json: w.enquiries });
     const eng = path.match(/^\/trainer\/engagements\/([^/]+)\/(reply|read|close)$/);
     if (eng && method === 'POST') {
@@ -54,6 +55,7 @@ async function mockApi(page: Page, w = world(), override?: (seen: Seen, route: R
       if (eng[2] === 'reply') { e.messages = [...e.messages, { id: `m${Date.now()}`, from: 'trainer', text: body.message, at: new Date().toISOString() }]; e.status = 'replied'; e.unread = false; }
       return route.fulfill({ json: { engagement: e } });
     }
+    if (/^\/trainer\/clients\/[^/]+\/training-plans$/.test(path) && method === 'GET') return route.fulfill({ json: { plans: [] } });
     if (path === '/trainer/clients' && method === 'GET') return route.fulfill({ json: { clients: w.clients.filter(c => ['pending', 'active'].includes(c.status)) } });
     const rel = path.match(/^\/trainer\/clients\/([^/]+)(?:\/(accept|decline|end|goals)(?:\/([^/]+))?)?$/);
     if (rel) {
