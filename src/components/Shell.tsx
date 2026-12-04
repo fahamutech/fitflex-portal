@@ -59,7 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL } from '@/lib/flags';
+import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -890,7 +890,8 @@ export function Shell({ children }: { children: ReactNode }) {
     if (!ready) return null;
     if (isPublicGymPage) return null;
     if (isMemberArea) return null;
-    if (!token) return path !== '/login' && path !== '/' ? '/login' : null;
+    // Registering as a trainer (flag NEXT_PUBLIC_TRAINER_REGISTRATION) starts signed out.
+    if (!token) return path !== '/login' && path !== '/' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
 
     // A business (vendor or vendor staff) only ever sees /vendor; nobody else does.
     const inVendorArea = path === '/vendor' || path.startsWith('/vendor/');
