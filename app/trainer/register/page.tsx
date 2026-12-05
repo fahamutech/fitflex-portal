@@ -3,7 +3,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiError } from '@/lib/api';
-import { TRAINER_REGISTRATION } from '@/lib/flags';
+import { PARTNER_VERIFICATION, TRAINER_REGISTRATION } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
 import { fileToPhoto, PHOTO_SHARED_MAX_BYTES } from '@/lib/photo-data-uri';
 import { trainerApi, trainerRegistration, type Contact, type TermsText } from '@/lib/trainer';
@@ -340,7 +340,7 @@ function ProfileStep() {
           {(['instagram', 'facebook', 'twitter'] as const).map(k => <Field key={k} label={k === 'twitter' ? 'X (Twitter)' : k[0].toUpperCase() + k.slice(1)}><Input value={draft[k]} maxLength={120} onChange={e => set({ [k]: e.target.value } as Partial<Draft>)} data-testid={`tr-reg-${k}`} /></Field>)}
         </CardContent>
       </Card>
-      <Alert tone="info">{t('tr.reg.verifyNext')}</Alert>
+      <Alert tone="info"><span data-testid="tr-reg-verify-note">{t(PARTNER_VERIFICATION ? 'tr.ver.next' : 'tr.reg.verifyNext')}</span></Alert>
       {formError && <p className="text-sm text-[var(--color-error-700)]" role="alert" data-testid="tr-reg-form-error">{formError}</p>}
       <Button type="submit" className="min-h-11" disabled={busy || !terms} data-testid="tr-reg-finish">{busy && <Spinner className="h-4 w-4" />}{t('tr.reg.finish')}</Button>
     </form>

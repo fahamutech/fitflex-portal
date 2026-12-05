@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Wallet } from 'lucide-react';
 import { money } from '@/lib/admin-utils';
-import { TRAINER_PORTAL } from '@/lib/flags';
+import Link from 'next/link';
+import { PARTNER_VERIFICATION, TRAINER_PORTAL } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
 import { trainerWork, type TrainerStatement, type TrainerStatementLine } from '@/lib/trainer';
 import { dayMonth, eatDay, errorCode, fmt, payLabel, payoutWhyKey } from '@/lib/vendor';
@@ -51,7 +52,9 @@ export default function TrainerPayoutsPage() {
   const blocked = list && list.payoutReady === false ? (
     <Alert tone="warning">
       <span data-testid="tr-payout-blocked">{fmt(t('vendor.payouts.blocked'), { reason: t(payoutWhyKey(list.payoutBlockedBy)) })}</span>
-      <span className="mt-1 block font-normal">{t('tr.pay.fixInApp')}</span>
+      {PARTNER_VERIFICATION
+        ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/trainer/verification/" data-testid="tr-payout-open-verification">{t('pv.open')}</Link></span>
+        : <span className="mt-1 block font-normal">{t('tr.pay.fixInApp')}</span>}
     </Alert>
   ) : null;
 
