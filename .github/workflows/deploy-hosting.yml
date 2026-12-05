@@ -55,6 +55,18 @@ jobs:
       # (/organizer) and admin events areas. Off unless the repository variable is exactly 'true'. Needs the server's
       # EVENTS_MODULE (+ EVENTS_REGISTRATION and event payments for members to register).
       NEXT_PUBLIC_EVENTS_MODULE: ${{ vars.NEXT_PUBLIC_EVENTS_MODULE || 'false' }}
+      # Partner verification centre (src/lib/flags.ts PARTNER_VERIFICATION): /owner/verification and /vendor/verification,
+      # and with NEXT_PUBLIC_TRAINER_PORTAL also /trainer/verification. Off unless the repository variable is exactly 'true'.
+      NEXT_PUBLIC_PARTNER_VERIFICATION: ${{ vars.NEXT_PUBLIC_PARTNER_VERIFICATION || 'false' }}
+      # Trainer workspace /trainer (src/lib/flags.ts TRAINER_PORTAL): existing trainers sign in to the portal.
+      # Off unless the repository variable is exactly 'true'.
+      NEXT_PUBLIC_TRAINER_PORTAL: ${{ vars.NEXT_PUBLIC_TRAINER_PORTAL || 'false' }}
+      # Trainer registration on the web /trainer/register (src/lib/flags.ts TRAINER_REGISTRATION). Needs
+      # NEXT_PUBLIC_TRAINER_PORTAL and the server's PIN sign-in (IDENTITY_V2 + V2_PIN_LOGIN). Off unless exactly 'true'.
+      NEXT_PUBLIC_TRAINER_REGISTRATION: ${{ vars.NEXT_PUBLIC_TRAINER_REGISTRATION || 'false' }}
+      # Trainer pass / gym plan purchase and AzamPay payment in the trainer workspace (src/lib/flags.ts TRAINER_PAY).
+      # Needs NEXT_PUBLIC_TRAINER_PORTAL and the server's AZAMPAY_TRAINER_PRODUCTS. Off unless exactly 'true'.
+      NEXT_PUBLIC_TRAINER_PAY: ${{ vars.NEXT_PUBLIC_TRAINER_PAY || 'false' }}
 
     steps:
       - name: Checkout repository
