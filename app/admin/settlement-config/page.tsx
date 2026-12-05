@@ -8,7 +8,7 @@ import {
 } from '@/lib/api';
 import { BadgeTone, money } from '@/lib/admin-utils';
 import { PASS_TIER_KEYS, SETTLED_GYM_TIERS, configError, percent, shortDay, tierLabel, todayEAT, wholesale } from '@/lib/settlements';
-import { Alert, Badge, Button, Card, CardContent, ErrorState, Field, Input, PageHeader, Segmented, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, ErrorState, Field, Input, PageHeader, Segmented, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 
 type Tab = 'rate-cards' | 'rules' | 'pass-tiers';
@@ -48,6 +48,8 @@ export default function SettlementConfigPage() {
   const today = todayEAT();
   const openAsk = (a: Ask) => { setError(null); setNotice(null); setAsk(a); };
 
+  // Phase 2B S8: the settings failed to load. Shown with a retry, never as empty tables.
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(async () => {
     if (!token) return;
     try {
@@ -56,9 +58,12 @@ export default function SettlementConfigPage() {
       setConfig(c);
       setGyms(g);
       setGymsFailed(gymsDown);
+      setLoadFailed(false);
+      setError(null);
     } catch (err) {
       setError(configError(err));
-      setConfig({ passTierVersions: [], rules: [], rateCards: [] });
+      setLoadFailed(true);
+      setConfig(prev => prev ?? { passTierVersions: [], rules: [], rateCards: [] });
     }
   }, [token]);
   useEffect(() => { load(); }, [load]);
@@ -130,7 +135,9 @@ export default function SettlementConfigPage() {
           </Button>
         </>}
       />
-      {error && !ask && <Alert tone="error">{error}</Alert>}
+      {error && !ask && (loadFailed
+        ? <div data-testid="settlement-config-load-error"><ErrorState title={error} message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>
+        : <Alert tone="error">{error}</Alert>)}
       {gymsFailed && (
         <div data-testid="settlement-config-gyms-error">
           <ErrorState title={t('adminLoad.gymsTitle')} message={t('adminLoad.gymsBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
@@ -149,7 +156,7 @@ export default function SettlementConfigPage() {
 
       <Card>
         <CardContent className="p-0">
-          {config == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : tab === 'rate-cards' ? (
+          {config == null ? <div className="p-4" aria-busy="true" data-testid="settlement-config-loading"><SkeletonTable rows={5} columns={5} /></div> : tab === 'rate-cards' ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-secondary)] px-4 py-3 text-sm text-[var(--color-fg-tertiary)]">
                 A gym without a rate card in force is not paid: its visits are held until it has one.

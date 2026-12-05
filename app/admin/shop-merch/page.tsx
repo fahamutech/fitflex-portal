@@ -12,7 +12,7 @@ import { SALE_PHASE_KEY, discountPctOf, salesApi, saleErrorCode, type FlashSale,
 import { money } from '@/lib/admin-utils';
 import { FlashSaleDetail } from '@/components/flash-sale-detail';
 import { FlashSaleForm, SaleThumb } from '@/components/flash-sale-form';
-import { Alert, Badge, Button, Card, CardContent, Input, PageHeader, Segmented, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Input, PageHeader, Segmented, SkeletonTable, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ShopMerchDetail } from '@/components/shop-merch-detail';
 import { BannerForm } from '@/components/shop-banner-form';
 import { useBannerPhoto } from '@/components/shop-banner-preview';
@@ -274,10 +274,10 @@ export default function ShopMerchPage() {
       />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={() => void load()} data-testid="merch-retry">{t('common.tryAgain')}</Button></span></Alert>}
       <div className="flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label={t('merchAdmin.title')} className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] p-1 w-fit">
+        <div role="tablist" aria-label={t('merchAdmin.title')} className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {MERCH_TABS.map(s => (
             <button key={s} role="tab" aria-selected={tab === s} onClick={() => pickTab(s)} data-testid={`merch-tab-${s}`}
-              className={`flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 text-sm ${tab === s ? 'bg-[var(--color-bg-primary)] font-semibold shadow-sm' : 'text-[var(--color-fg-tertiary)]'}`}>
+              className={`flex min-h-11 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>
               {t(MERCH_TAB_KEY[s])}<span className="rounded-full bg-[var(--color-bg-tertiary)] px-1.5 text-xs tabular-nums" data-testid={`merch-count-${s}`}>{loaded ? counts(s) : '·'}</span>
             </button>
           ))}
@@ -295,7 +295,7 @@ export default function ShopMerchPage() {
       </div>
       <Card>
         <CardContent className="p-0">
-          {!loaded ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : shown.length === 0 ? (error ? null : (
+          {!loaded ? <div className="p-4" aria-busy="true" data-testid="merch-loading"><SkeletonTable rows={5} columns={5} /></div> : shown.length === 0 ? (error ? null : (
             <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="merch-empty">
               <Megaphone aria-hidden="true" className="h-6 w-6" />{t(needle ? (both && kind === 'all' ? 'merchAdmin.noMatchesAny' : wants('flash_sale') && !wants('banner') ? 'merchAdmin.noMatchesSales' : 'merchAdmin.noMatches') : MERCH_EMPTY_KEY[tab])}
             </div>

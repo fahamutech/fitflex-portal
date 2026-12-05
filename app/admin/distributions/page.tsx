@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { RefreshCw, CheckCircle, Upload } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ApiError, PeriodDistribution, PeriodMemberDetail, Invoice } from '@/lib/api';
-import { Badge, Button, PageHeader, Alert, Spinner, Card, Field } from '@/components/shared';
+import { Badge, Button, PageHeader, Alert, ErrorState, SkeletonTable, Card, Field } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { ImageUpload } from '@/components/image-upload';
@@ -56,7 +56,9 @@ function payoutError(e: unknown): string {
 }
 
 export default function DistributionsPage() {
-  const { token, user } = useApp();
+  const { token, user, t } = useApp();
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as an empty table.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [periods, setPeriods]   = useState<PeriodDistribution[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
@@ -80,8 +82,9 @@ export default function DistributionsPage() {
       const data = await api.periodDistribution(token);
       setPeriods(data);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -228,9 +231,10 @@ export default function DistributionsPage() {
         </div></Card>
       </div>
 
+      {loadFailed && <div data-testid="distributions-load-error"><ErrorState title="Distributions could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
       {loading && !rows.length ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
-      ) : (
+        <div aria-busy="true" data-testid="distributions-loading"><SkeletonTable rows={6} columns={5} /></div>
+      ) : loadFailed && !rows.length ? null : (
         <Card>
           <div className="p-5">
             <DataTable

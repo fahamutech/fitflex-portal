@@ -2,12 +2,14 @@
 /*
  * Phase 2B S1: layout pieces the page slices (S2 onward) build with.
  * Presentation only: no data loading, no strings of their own (every label is passed in, so the
- * caller supplies English and Swahili), no new dependencies.
+ * caller supplies English and Swahili; Pager alone reads the shared `common.*` paging keys), no new
+ * dependencies.
  * Import from '@/components/shared'.
  */
-import { ButtonHTMLAttributes, HTMLAttributes, ReactNode, useId } from 'react';
+import { ButtonHTMLAttributes, HTMLAttributes, ReactNode, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
+import { useApp } from '../../../app/providers';
 
 /* ── Toolbar: one row for search, filters and page actions; wraps on narrow screens ── */
 export function Toolbar({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
@@ -183,5 +185,75 @@ export function FormSection({ title, description, children, className }: { title
       </div>
       {children}
     </section>
+  );
+}
+
+/* ── usePagedSearch + ListSearch + Pager (Phase 2B S5): search and paging in the browser, over rows
+      a page has already loaded. Nothing is sent to the server. Totals a page shows must be taken
+      from `matching` (every row that matches), never from `shown` (one page of them). ── */
+export function usePagedSearch<T>(
+  items: T[],
+  /** The text of a row that the search looks in. */
+  textOf: (item: T) => Array<string | null | undefined>,
+  /** Rows a page. */
+  pageSize = 25,
+  /** When this changes (a status tab, a period), paging goes back to the first page. */
+  resetKey?: unknown,
+) {
+  const [query, setQueryRaw] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [resetKey]);
+  const q = query.trim().toLowerCase();
+  const matching = q ? items.filter(item => textOf(item).some(v => (v ?? '').toLowerCase().includes(q))) : items;
+  const pages = Math.max(1, Math.ceil(matching.length / pageSize));
+  const current = Math.min(page, pages);
+  const shown = matching.slice((current - 1) * pageSize, current * pageSize);
+  return {
+    query,
+    setQuery: (value: string) => { setQueryRaw(value); setPage(1); },
+    matching,
+    shown,
+    page: current,
+    pages,
+    setPage,
+    from: matching.length === 0 ? 0 : (current - 1) * pageSize + 1,
+    to: Math.min(current * pageSize, matching.length),
+  };
+}
+
+/** A labelled search box for a list. The caller supplies the label (English and Swahili). */
+export function ListSearch({ label, value, onChange, testId, className }: { label: string; value: string; onChange: (value: string) => void; testId?: string; className?: string }) {
+  const id = useId();
+  return (
+    <div className={cn('flex w-full max-w-xs flex-col gap-1.5', className)}>
+      <label htmlFor={id} className="text-sm font-medium text-[var(--color-fg-secondary)]">{label}</label>
+      <input id={id} type="search" className="ui-input" value={value} onChange={e => onChange(e.target.value)} data-testid={testId} />
+    </div>
+  );
+}
+
+/** "1–25 of 80" with Previous and Next. Draws nothing while everything fits on one page. */
+export function Pager({ from, to, total, page, pages, onPage, testId, className }: { from: number; to: number; total: number; page: number; pages: number; onPage: (page: number) => void; testId?: string; className?: string }) {
+  const { t } = useApp();
+  if (pages <= 1) return null;
+  const button = 'inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--color-border-input)] bg-[var(--color-bg-primary)] px-3.5 text-sm font-semibold text-[var(--color-fg-primary)] transition-colors hover:bg-[var(--color-bg-secondary)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2';
+  return (
+    <div className={cn('flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--color-fg-tertiary)]', className)} data-testid={testId}>
+      <span role="status">{from}–{to} {t('common.of')} {total}</span>
+      <div className="flex gap-2">
+        <button type="button" className={button} disabled={page <= 1} onClick={() => onPage(page - 1)}>{t('common.previousPage')}</button>
+        <button type="button" className={button} disabled={page >= pages} onClick={() => onPage(page + 1)}>{t('common.nextPage')}</button>
+      </div>
+    </div>
+  );
+}
+
+/* ── FormHeading (Phase 2B S6): a heading between groups of fields in a long dialog form. The fields
+      themselves stay where they are; `first` drops the rule above the first group. ── */
+export function FormHeading({ children, first = false, className }: { children: ReactNode; first?: boolean; className?: string }) {
+  return (
+    <h3 className={cn('text-sm font-semibold text-[var(--color-fg-primary)]', !first && 'border-t border-[var(--color-border-secondary)] pt-4', className)}>
+      {children}
+    </h3>
   );
 }

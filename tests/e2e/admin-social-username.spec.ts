@@ -46,9 +46,20 @@ test('a reported user shows the real name with the username, and Clear username 
   await page.goto('/admin/social');
   await expect(page.getByText('Member Amina Said (@rude_name)')).toBeVisible();
 
-  page.once('dialog', d => { expect(d.message()).toContain('@rude_name'); d.accept(); });
+  // Phase 2B S7: the portal's own confirm dialog, not the browser's.
+  let nativeDialogs = 0;
+  page.on('dialog', d => { nativeDialogs += 1; void d.dismiss(); });
   await page.getByTestId('clear-username').click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('Clear @rude_name?');
+  await expect(confirm).toContainText('can pick another username, but never this one. This is logged.');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await page.getByTestId('clear-username').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear username' }).click();
   await expect.poll(() => calls.length).toBe(1);
+  expect(nativeDialogs).toBe(0);
   expect(calls[0].path).toBe('/admin/social/reports/rpt_1/resolve');
   expect(calls[0].body).toEqual({ action: 'clear_username' });
   // The report leaves the open list once handled.

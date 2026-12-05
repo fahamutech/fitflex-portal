@@ -48,8 +48,19 @@ test('admin lists reviews by kind and status, and hides one', async ({ page }) =
   await expect(list.getByText(/Aisha Mwakasege/)).toBeVisible();
   await expect(list.getByLabel('2 out of 5 stars')).toBeVisible();
 
-  page.once('dialog', d => d.accept());
+  // Phase 2B S7: the portal's own confirm dialog, not the browser's. Keeping the review sends nothing.
+  let nativeDialogs = 0;
+  page.on('dialog', d => { nativeDialogs += 1; void d.dismiss(); });
   await list.getByRole('button', { name: 'Hide' }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('Hide this review?');
+  await expect(confirm).toContainText('It disappears from the app and stops counting toward the rating. This is logged.');
+  await confirm.getByRole('button', { name: 'Keep review' }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(moderated).toHaveLength(0);
+  await list.getByRole('button', { name: 'Hide' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hide review' }).click();
+  expect(nativeDialogs).toBe(0);
   await expect.poll(() => moderated).toEqual([{ path: '/admin/gym-reviews/grev_1/moderate', body: { action: 'hide' } }]);
   await expect(list.getByText('hidden', { exact: true })).toBeVisible();
   await expect(list.getByRole('button', { name: 'Restore' })).toBeVisible();
@@ -67,8 +78,12 @@ test('admin reviews page is empty-safe and reports load failures', async ({ page
     return route.fulfill({ json: [] });
   });
   await page.goto('/admin/reviews');
-  await expect(page.getByText('Could not load reviews.')).toBeVisible();
+  // Phase 2B S7: a failed list is an error with a retry, never "No reviews here.".
+  await expect(page.getByTestId('reviews-load-error')).toContainText('Reviews could not be loaded');
+  await expect(page.getByTestId('reviews-load-error').getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByText('No reviews here.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Trainers' }).click();
+  await expect(page.getByTestId('reviews-load-error')).toHaveCount(0);
   await expect(page.getByText('No reviews here.')).toBeVisible();
 });
 

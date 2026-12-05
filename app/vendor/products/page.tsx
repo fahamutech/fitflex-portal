@@ -3,12 +3,14 @@ import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from 'r
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Barcode, ChevronDown, ChevronRight, History, PackageOpen, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import { api, type LowStockRow, type ProductStock, type VendorProduct } from '@/lib/api';
+import { api, ApiError, type LowStockRow, type ProductStock, type VendorProduct } from '@/lib/api';
+import { VENDOR_WORKSPACE } from '@/lib/flags';
+import { ConfirmDialog } from '@/components/dialog';
 import { money } from '@/lib/admin-utils';
-import type { MessageKey } from '@/lib/i18n';
-import { categoryLabel, eatWhen, fmt, lowKey, PRODUCTS_QS_KEY, tracksVariantStock, variantsOf, type Category } from '@/lib/vendor';
+import { messages, type MessageKey } from '@/lib/i18n';
+import { categoryLabel, eatWhen, errorCode, fmt, lowKey, PRODUCTS_QS_KEY, tracksVariantStock, variantsOf, type Category } from '@/lib/vendor';
 import { useShopFlashSalesAvailable } from '@/components/shop-banners-gate';
-import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, Select, SkeletonCard, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, Select, SkeletonCard, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { AdjustStockDialog } from '@/components/vendor/adjust-stock-dialog';
 import { BarcodesDialog } from '@/components/vendor/barcodes/barcodes-dialog';
 import { barcodesOf, productHasCode } from '@/lib/barcode-rules';
@@ -49,6 +51,10 @@ function ProductsInner() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [adjust, setAdjust] = useState<{ product: VendorProduct; variant: string | null } | null>(null);
   const [barcodesFor, setBarcodesFor] = useState<VendorProduct | null>(null);
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const [rowNotice, setRowNotice] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ product: VendorProduct; kind: 'duplicate' | 'delete' } | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   useEffect(() => { api.shopCategories().then(r => setCategories(Array.isArray(r?.categories) ? r.categories : [])).catch(() => setCategories([])); }, []);
 
@@ -170,7 +176,37 @@ function ProductsInner() {
   const linkBtn = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-lg)] px-3.5 text-sm font-semibold text-[var(--color-fg-secondary)] hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-fg-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-500)]';
   const toggle = (id: string) => setExpanded(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const hasActions = ledger || canBarcodes;
+  // Vendor workspace (flag): pause / put back on sale, duplicate and delete, for people who manage products.
+  const canManage = VENDOR_WORKSPACE && vendor.can('products');
+  const rowErrorText = (err: unknown) => {
+    if (!(err instanceof ApiError)) return t('vw.err.network');
+    const key = `vw.prod.err.${errorCode(err)}`;
+    return key in messages.en ? t(key as MessageKey) : t('vw.err.generic');
+  };
+  /** One row action at a time; afterwards the list is read again from the server. */
+  async function rowAction(p: VendorProduct, kind: 'pause' | 'resume' | 'duplicate' | 'delete') {
+    if (!token || rowBusy) return;
+    setRowBusy(`${kind}:${p.id}`); setRowError(null); setRowNotice(null);
+    try {
+      if (kind === 'pause' || kind === 'resume') await api.vendorSetProductStatus(token, p.id, kind === 'pause' ? 'paused' : 'active');
+      else if (kind === 'duplicate') await api.vendorDuplicateProduct(token, p.id);
+      else await api.vendorDeleteProduct(token, p.id);
+      setConfirm(null);
+      setRowNotice({ tone: 'success', text: fmt(t(kind === 'pause' ? 'vw.prod.paused' : kind === 'resume' ? 'vw.prod.resumed' : kind === 'duplicate' ? 'vw.prod.duplicated' : 'vw.prod.deleted'), { name: p.name }) });
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        // Already deleted (a second click, or elsewhere): the outcome that was asked for.
+        if (kind === 'delete' && err.status === 404) { setConfirm(null); setRowNotice({ tone: 'success', text: fmt(t('vw.prod.deleted'), { name: p.name }) }); await load(); }
+        else if (`vw.prod.err.${errorCode(err)}` in messages.en || !vendor.handleError(err)) { setRowError(rowErrorText(err)); if (!confirm) setRowNotice({ tone: 'error', text: rowErrorText(err) }); }
+      } else if (kind === 'duplicate') {
+        // No answer: the copy may exist. Show the list instead of making a second copy.
+        setConfirm(null); setRowNotice({ tone: 'warning', text: t('vw.prod.duplicateUnsure') }); await load();
+      } else { setRowError(t('vw.err.network')); if (!confirm) setRowNotice({ tone: 'error', text: t('vw.err.network') }); }
+    } finally { setRowBusy(null); }
+  }
+
+  const hasActions = ledger || canBarcodes || canManage;
   const actions = (p: VendorProduct, variant: string | null = null) => hasActions ? (
     <div className="flex flex-wrap gap-2">
       {ledger && (
@@ -190,6 +226,20 @@ function ProductsInner() {
           <Barcode aria-hidden="true" className="h-4 w-4" />{t('vendor.barcodes.title')}
         </Button>
       )}
+      {canManage && !variant && (
+        <>
+          <Link href={`/vendor/products/edit/?id=${encodeURIComponent(p.id)}`} className={`${linkBtn} max-md:flex-1`} aria-label={fmt(t('vw.pf.editFor'), { name: p.name })} data-testid={`edit-${p.id}`}>{t('vw.pf.edit')}</Link>
+          <Button variant="ghost" size="sm" className="min-h-11 min-w-0 max-md:flex-1" loading={rowBusy === `pause:${p.id}` || rowBusy === `resume:${p.id}`} disabled={!!rowBusy}
+            aria-label={fmt(t(p.status === 'paused' ? 'vw.prod.resumeFor' : 'vw.prod.pauseFor'), { name: p.name })}
+            onClick={() => rowAction(p, p.status === 'paused' ? 'resume' : 'pause')} data-testid={`pause-${p.id}`}>
+            {t(p.status === 'paused' ? 'vw.prod.resume' : 'vw.prod.pause')}
+          </Button>
+          <Button variant="ghost" size="sm" className="min-h-11 min-w-0 max-md:flex-1" disabled={!!rowBusy} aria-label={fmt(t('vw.prod.duplicateFor'), { name: p.name })}
+            onClick={() => { setRowError(null); setConfirm({ product: p, kind: 'duplicate' }); }} data-testid={`duplicate-${p.id}`}>{t('vw.prod.duplicate')}</Button>
+          <Button variant="ghost" size="sm" className="min-h-11 min-w-0 text-[var(--color-error-700)] max-md:flex-1" disabled={!!rowBusy} aria-label={fmt(t('vw.prod.deleteFor'), { name: p.name })}
+            onClick={() => { setRowError(null); setConfirm({ product: p, kind: 'delete' }); }} data-testid={`delete-${p.id}`}>{t('vw.prod.delete')}</Button>
+        </>
+      )}
     </div>
   ) : null;
   /** "· 3 barcodes" on the row's muted line (S8 §6.1), only while the tool is on. */
@@ -201,7 +251,7 @@ function ProductsInner() {
   const body = () => {
     if (rows == null) return (<div aria-busy="true"><SkeletonTable rows={6} columns={6} className="hidden md:block" /><div className="space-y-3 md:hidden"><SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard /></div></div>);
     if (failed) return <ErrorState title={t('vendor.products.failed')} onRetry={load} retryLabel={t('common.tryAgain')} />;
-    if (rows.length === 0) return <EmptyState icon={<PackageOpen />} title={t('vendor.products.empty')} body={t('vendor.products.emptyBody')} />;
+    if (rows.length === 0) return <EmptyState icon={<PackageOpen />} title={t('vendor.products.empty')} body={canManage ? undefined : t('vendor.products.emptyBody')} action={canManage ? <Link href="/vendor/products/edit/" className={linkBtn} data-testid="product-add-first">{t('vw.pf.add')}</Link> : undefined} />;
     if (shown.length === 0) {
       if (filter === 'low' && !q && status === 'all') return <EmptyState title={t('vendor.stock.lowEmpty')} action={<Button variant="secondary" size="sm" onClick={() => setParam({ filter: null })}>{t('vendor.stock.all')}</Button>} />;
       if (filter === 'noCost' && !q && status === 'all') return <EmptyState title={t('vendor.products.noCostEmpty')} action={<Button variant="secondary" size="sm" onClick={() => setParam({ filter: null })}>{t('vendor.stock.all')}</Button>} />;
@@ -327,9 +377,12 @@ function ProductsInner() {
       <PageHeader
         title={t('vendor.nav.products')}
         description={t('vendor.products.description')}
-        actions={<Button variant="secondary" size="sm" className="min-h-11" onClick={load}><RefreshCw aria-hidden="true" className="h-4 w-4" />{t('admin.action.refresh')}</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          {canManage && <Link href="/vendor/products/edit/" className={`${linkBtn} bg-[var(--color-brand-500)] !text-[var(--color-fg-primary)]`} data-testid="product-add">{t('vw.pf.add')}</Link>}
+          <Button variant="secondary" size="sm" className="min-h-11" onClick={load}><RefreshCw aria-hidden="true" className="h-4 w-4" />{t('admin.action.refresh')}</Button>
+        </div>}
       />
-      <p className="-mt-3 text-sm text-[var(--color-fg-tertiary)]">{t('vendor.products.editInApp')}</p>
+      {!canManage && <p className="-mt-3 text-sm text-[var(--color-fg-tertiary)]">{t('vendor.products.editInApp')}</p>}
 
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
         <Input
@@ -363,7 +416,15 @@ function ProductsInner() {
         )}
       </div>
 
+      {rowNotice && <div role="status" data-testid="product-notice"><Alert tone={rowNotice.tone}>{rowNotice.text}</Alert></div>}
+
       {body()}
+
+      <ConfirmDialog open={!!confirm} onClose={() => { if (!rowBusy) setConfirm(null); }} busy={!!rowBusy} tone={confirm?.kind === 'delete' ? 'danger' : 'primary'}
+        onConfirm={() => { if (confirm) void rowAction(confirm.product, confirm.kind); }}
+        title={fmt(t(confirm?.kind === 'delete' ? 'vw.prod.deleteTitle' : 'vw.prod.duplicateTitle'), { name: confirm?.product.name ?? '' })}
+        description={<>{fmt(t(confirm?.kind === 'delete' ? 'vw.prod.deleteBody' : 'vw.prod.duplicateBody'), { name: confirm?.product.name ?? '' })}{rowError && <span className="mt-2 block text-[var(--color-error-700)]" role="alert">{rowError}</span>}</>}
+        confirmLabel={t(confirm?.kind === 'delete' ? 'vw.prod.delete' : 'vw.prod.duplicate')} cancelLabel={t('common.cancel')} />
 
       {adjust && (
         <AdjustStockDialog

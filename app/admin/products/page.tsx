@@ -7,7 +7,7 @@ import { useApp } from '../../providers';
 import { AdminProductFilters, api, AdminProductDraft, ApiError, PRODUCT_AGE_BANDS, ProductAgeBand, ProductStats, ProductStatsRecompute, ShopProduct, VendorSummary } from '@/lib/api';
 import { formatDateTime, formatNumber, money } from '@/lib/admin-utils';
 import { variantsOf } from '@/lib/vendor';
-import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, Input, PageHeader, Select, Spinner, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, Input, PageHeader, Select, Spinner, Table, TBody, Td, Textarea, Th, THead, Tr, ErrorState, SkeletonTable, ListSearch, Pager, usePagedSearch, EmptyState } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 
 /** Cost and reorder level as typed: '' clears (sent as null). */
@@ -68,6 +68,8 @@ function ProductsInner() {
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [vendors, setVendors] = useState<VendorSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -105,12 +107,16 @@ function ProductsInner() {
       setPrivates({});
       setFieldErrors({});
       setError(null);
+      setLoadFailed(false);
     } catch {
-      setError(t('products.error'));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   }
+
+  // Phase 2B S6: search by product name and paging, in the browser over the listings already loaded.
+  const list = usePagedSearch(products, product => [product.name], 25, JSON.stringify(filters));
 
   useEffect(() => {
     void load(filters);
@@ -306,13 +312,25 @@ function ProductsInner() {
         </CardContent></Card>
       )}
 
-      {loading ? (
-        <div className="flex justify-center py-16"><Spinner /></div>
+      {loadFailed && (
+        <div data-testid="products-load-error">
+          <ErrorState title={t('products.error')} message={t('adminLoad.listBody')} onRetry={() => load()} retryLabel={t('common.tryAgain')} />
+        </div>
+      )}
+
+      {!loading && !loadFailed && products.length > 0 && (
+        <ListSearch label={t('products.search')} value={list.query} onChange={list.setQuery} testId="products-search" />
+      )}
+
+      {loadFailed && products.length === 0 ? null : loading ? (
+        <div aria-busy="true" data-testid="products-loading"><SkeletonTable rows={5} columns={5} /></div>
       ) : products.length === 0 ? (
         <Card><p className="py-8 text-center text-sm text-[var(--color-fg-tertiary)]">{t(filtering ? 'products.target.noMatch' : 'products.empty')}</p></Card>
+      ) : list.matching.length === 0 ? (
+        <div data-testid="products-no-match"><EmptyState title={t('products.searchNoMatch')} /></div>
       ) : (
         <div className="space-y-3">
-          {products.map((product) => (
+          {list.shown.map((product) => (
             <Card key={product.id}><CardContent>
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_10rem_11rem_auto] md:items-end">
                 <div className="min-w-0">
@@ -416,6 +434,7 @@ function ProductsInner() {
           ))}
         </div>
       )}
+      <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="products-pager" />
 
       {recompute && (() => {
         const shown = recompute.result ?? recompute.preview;

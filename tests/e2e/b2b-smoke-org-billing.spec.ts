@@ -112,6 +112,24 @@ test('no horizontal scroll at 375px (not worse than the known overflow)', async 
   await expectNoHorizontalScroll(page, 55);
 });
 
+test('phone: the tab row stays inside the page and its last tab can still be reached', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/org');
+  await expect(page.getByTestId('org-invoices')).toBeVisible();
+  const statement = page.getByRole('button', { name: 'Statement', exact: true });
+  const row = statement.locator('xpath=..');
+  const edges = await row.evaluate(el => {
+    const main = document.querySelector('main')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return { rowRight: box.right, mainRight: main.right, scrollsInside: el.scrollWidth > el.clientWidth };
+  });
+  // The row itself never reaches past the page; when its tabs do not fit, it scrolls inside its own box.
+  expect(edges.rowRight).toBeLessThanOrEqual(edges.mainRight + 1);
+  await statement.scrollIntoViewIfNeeded();
+  await statement.click();
+  await expect(page.getByTestId('billing-statement')).toBeVisible();
+});
+
 test('every request was handled by the mock', async ({ page }) => {
   await page.goto('/org');
   await page.getByRole('button', { name: 'Pay', exact: true }).click();

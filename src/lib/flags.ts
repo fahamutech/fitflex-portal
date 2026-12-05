@@ -59,3 +59,106 @@ export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
  * 404 feature_disabled while it is off). Default off.
  */
 export const GYM_CUSTOM_PASSES = process.env.NEXT_PUBLIC_GYM_CUSTOM_PASSES === 'true';
+
+/**
+ * Commercial Management Centre (partner plans P2; backend fitflex-functions docs/partner-commercial-api.md): the admin
+ * page /admin/commercial, its nav item and the three commercial permissions on the Portal Users page. Off, the nav
+ * item and the permissions are absent and the page is the not-found page (no request). The server has its own
+ * PARTNER_PLANS + PARTNER_COMMERCIAL flags. The module never charges or restricts a partner. Default off.
+ */
+export const PARTNER_COMMERCIAL_ADMIN = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL === 'true';
+
+/**
+ * Revenue section of the Commercial Management Centre (partner billing P4; backend fitflex-functions
+ * docs/partner-billing-api.md): charges, TEST invoices, payment notices, subscriptions, credits, approvals, reports, and
+ * the six finance permissions on the Portal Users page. Needs the commercial centre flag too. Off, the section and the
+ * permissions are absent and no billing request is made. The server has its own PARTNER_BILLING switches. Every record
+ * is a test record: nothing here charges a partner or restricts one. Default off.
+ */
+export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEXT_PUBLIC_PARTNER_BILLING === 'true';
+
+/**
+ * Add-ons inside the Revenue section (partner add-ons P4b; backend fitflex-functions docs/partner-addons-api.md): the
+ * add-on catalogue, versions and prices, add-ons held by partners, orders and grants. Needs the Revenue flag too. Off,
+ * the tab is absent and no add-on request is made. The server has its own PARTNER_ADDONS switch. Every record is a
+ * test record; an add-on can only add to what a partner is entitled to. Default off.
+ */
+export const PARTNER_ADDONS_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_ADDONS === 'true';
+
+/**
+ * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
+ * search and filters, a member's record (plan, visits, payments) and the desk actions the app has: check in, renew,
+ * edit, pause. Off, the nav item is absent and the page shows "not available yet" and makes no request. It only calls
+ * routes the app already uses (GET/POST/PATCH /owner/members…); the server decides what each person may do. Default off.
+ * The same flag opens, on Manage gym (/owner/manage): the gym selector for owners of several gyms, and for the owner
+ * only, editing or removing a staff member and removing a trainer.
+ */
+export const OWNER_MEMBERS = process.env.NEXT_PUBLIC_OWNER_MEMBERS === 'true';
+
+/**
+ * Vendor workspace on the web (Partner Portal parity, slice 2): the vendor pages that used to say "use the FitFlex
+ * app". Slice 2a: Customer enquiries (/vendor/enquiries), Staff (/vendor/staff) and, on Products, pause / put back on
+ * sale, duplicate and delete. Slice 2b: Shop profile (/vendor/profile): details, logo and banner, where you sell,
+ * payout account text and publish. Slice 2c: add and edit a product (/vendor/products/edit). Off, the nav items and the row actions are absent, both pages show "not available yet"
+ * and make no request, and the "Manage staff in the FitFlex app" note stays. Only routes the app already calls; the
+ * server decides what each person may do. Default off.
+ */
+export const VENDOR_WORKSPACE = process.env.NEXT_PUBLIC_VENDOR_WORKSPACE === 'true';
+
+/**
+ * Verification centre on the web (Partner Portal parity, slice 3a): /owner/verification for gym owners and
+ * /vendor/verification for vendor business owners. The partner's own verification record: business details, the
+ * named person, documents, payout accounts, partner agreements, and submit / withdraw. Off, the nav items are absent
+ * and both pages show "not available yet" and make no request. Only the /me/kyc routes the app already calls; the
+ * server decides what may be changed and when. Default off.
+ */
+export const PARTNER_VERIFICATION = process.env.NEXT_PUBLIC_PARTNER_VERIFICATION === 'true';
+
+/**
+ * A partner's own home photo and logo on the web (Partner Portal parity, slice 3b): /owner/brand-media (gym owner and
+ * staff, per gym) and /vendor/brand-media. See what is live, replace it, remove it. Off, the nav items are absent and
+ * both pages show "not available yet" and make no request. Only the /partner/media routes the app already calls; the
+ * server (flag PARTNER_MEDIA) decides who may edit. Default off.
+ */
+export const PARTNER_OWN_MEDIA = process.env.NEXT_PUBLIC_PARTNER_OWN_MEDIA === 'true';
+
+/**
+ * A partner's notification inbox on the web (Partner Portal parity, slice 3c): /owner/notifications (gym owner and
+ * staff, with the check-in notification switch) and /vendor/notifications. The same messages the app shows under the
+ * bell, each with a button to the portal page it is about when there is one, and an unread count in the menu. Off,
+ * the nav items are absent, both pages show "not available yet" and nothing is requested. Only the /me/notifications
+ * and /me/communication-preferences routes the app already calls. Default off.
+ */
+export const PARTNER_INBOX = process.env.NEXT_PUBLIC_PARTNER_INBOX === 'true';
+
+/**
+ * A partner's own account on the web (Partner Portal parity, slice 3d): /owner/account (gym owner and staff) and
+ * /vendor/account. Name and contact number; the verified mobile numbers and emails they sign in with: prove one, add
+ * the other kind, replace one (their PIN, then a code sent to the new value); and the Help link. Off, the nav items
+ * are absent and both pages show "not available yet" and make no request. Only routes the app already calls
+ * (/me, /me/profile, /me/identifiers…); the server's Identity V2 flags decide what is offered. Default off.
+ */
+export const PARTNER_ACCOUNT = process.env.NEXT_PUBLIC_PARTNER_ACCOUNT === 'true';
+
+/**
+ * Trainer workspace on the web (Partner Portal parity, slice 4; owner decision 2026-12-03): a trainer who already has
+ * a FitFlex trainer profile may sign in to the portal and gets the /trainer area. Slice 4A part 1: dashboard,
+ * professional profile and weekly hours. Off, the sign-in page refuses a trainer as before, no trainer persona is
+ * offered and /trainer shows "not available yet". Only routes the app already calls (/trainer/me, PUT /trainer/me…).
+ * Default off.
+ */
+export const TRAINER_PORTAL = process.env.NEXT_PUBLIC_TRAINER_PORTAL === 'true';
+
+/**
+ * Buying a trainer pass or a gym member plan from the trainer workspace, and paying a trainer pass by mobile money
+ * (AzamPay) there. Needs TRAINER_PORTAL. Kept apart from it so the workspace can be switched on without web payments.
+ * The server decides what can be paid (its AZAMPAY_TRAINER_PRODUCTS switch); this only shows the buttons. Default off.
+ */
+export const TRAINER_PAY = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_PAY === 'true';
+
+/**
+ * Registering as a trainer from the portal (/trainer/register): prove a mobile number or email with a code, choose a
+ * four-digit PIN, accept the partner agreement and fill in the profile. Needs TRAINER_PORTAL. Only routes the app
+ * already calls (/auth/register/*, /me/terms, /trainer/register); the server needs its PIN sign-in on. Default off.
+ */
+export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_REGISTRATION === 'true';

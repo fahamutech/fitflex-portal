@@ -8,7 +8,7 @@ import { MetricTiles, NotTrackedNotice, UnverifiedNotice } from '@/components/pr
 import { TYPE_KEY as ENTITY_TYPE_KEY } from '@/lib/moderation';
 import { PLACEMENT_KEY, STATUS_KEY, STATUS_TONE, TYPE_KEY, addDays, dateTime, eatToday, errorBody, errorKey, scopeSummary } from '@/lib/promotions';
 import type { MessageKey } from '@/lib/i18n';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, PageHeader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, ListSearch, PageHeader, Pager, SkeletonTable, Spinner, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { Dialog } from '@/components/dialog';
 import { DateTimeInput } from '@/components/datetime-input';
 import { AreaPicker } from '@/components/area-picker';
@@ -45,6 +45,8 @@ export default function CampaignsPage() {
   }, [token, t]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (token) api.geoAreas(token).then(r => setAreas(r.areas)).catch(() => setAreas([])); }, [token]);
+  // Phase 2B S8: search by name and 25 a page, in the browser over the campaigns already loaded.
+  const list = usePagedSearch(rows ?? [], c => [c.name], 25);
   if (!token || user?.userType !== 'admin') return null;
 
   if (openId) return <CampaignView id={openId} areas={areas} canManage={canManage} onBack={() => { open(null); load(); }} />;
@@ -59,16 +61,18 @@ export default function CampaignsPage() {
           </div>
         )} />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={load} data-testid="campaign-retry">{t('pro.retry')}</Button></span></Alert>}
+      {(rows ?? []).length > 0 && <ListSearch label={t('queue.search')} value={list.query} onChange={list.setQuery} testId="campaign-search" />}
       <Card>
         <CardContent className="p-0">
-          {rows == null ? <div className="p-6"><Spinner className="h-6 w-6" /></div> : rows.length === 0 ? (error ? null :
-            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="campaign-empty">{t('pro.camp.empty')}</p>) : (
+          {rows == null ? <div className="p-4" aria-busy="true" data-testid="campaign-loading"><SkeletonTable rows={5} columns={4} /></div> : rows.length === 0 ? (error ? null :
+            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="campaign-empty">{t('pro.camp.empty')}</p>) : list.matching.length === 0 ? (
+            <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid="campaign-no-match">{t('queue.noMatch')}</p>) : (
             <Table aria-label={t('pro.camp.title')} wrapperClassName="rounded-none border-0" className="min-w-[640px]" data-testid="campaign-table">
               <THead><Tr>
                 <Th>{t('mod.col.name')}</Th><Th>{t('pro.col.period')}</Th>
                 <Th>{t('pro.camp.promotions')}</Th><Th>{t('pro.col.status')}</Th></Tr></THead>
               <TBody>
-                {rows.map(c => (
+                {list.shown.map(c => (
                   <Tr key={c.id} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') open(c.id); }} className="cursor-pointer hover:bg-[var(--color-bg-secondary)]" onClick={() => open(c.id)} data-testid={`campaign-row-${c.id}`}>
                     <Td className="max-w-[20rem] font-medium [overflow-wrap:anywhere]">{c.name}</Td>
                     <Td className="whitespace-nowrap text-xs">{dateTime(c.startsAt)}<br />→ {dateTime(c.endsAt)}</Td>
@@ -81,6 +85,7 @@ export default function CampaignsPage() {
           )}
         </CardContent>
       </Card>
+      <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="campaign-pager" />
       {dialog === 'create' && <CampaignDialog areas={areas} onClose={() => setDialog(null)} onDone={async c => { setDialog(null); await load(); open(c.id); }} />}
     </div>
   );

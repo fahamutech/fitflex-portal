@@ -6,7 +6,7 @@ import { useApp } from '../../providers';
 import {
   api, ApiError, B2BBeneficiary, B2BMemberRequest, B2BOrganization, B2BOrganizationUser, B2BProgram, B2BReference, isPendingMemberAcceptance, userContact,
 } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, Input, PageHeader, Select, Spinner } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, ErrorState, Field, Input, ListSearch, PageHeader, Pager, Select, SkeletonText, Spinner, usePagedSearch } from '@/components/shared';
 import { B2BPrograms } from '@/components/b2b-programs';
 import { tierErrorKey } from '@/lib/pass-tiers';
 import type { Locale, MessageKey } from '@/lib/i18n';
@@ -81,14 +81,17 @@ export default function AdminB2BPage() {
   const [busy, setBusy] = useState(false);
   const [awaiting, setAwaiting] = useState<B2BProgram[]>([]);
   const [programsKey, setProgramsKey] = useState(0);
+  // Phase 2B S8: the list failed to load. Shown with a retry, never as "No organisations yet".
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = async () => {
     if (!token) return;
     try {
       setOrgs((await api.b2bOrganizations(token, { ...filter, limit: 100 })).items);
+      setLoadFailed(false);
     } catch {
-      setError('Could not load organisations.');
-      setOrgs([]);
+      setLoadFailed(true);
+      setOrgs(prev => prev ?? []);
     }
     // Programmes submitted by organisations, waiting for FitFlex to activate them.
     api.adminB2BPrograms(token, { status: 'pending', limit: 100 }).then(r => setAwaiting(r.items)).catch(() => setAwaiting([]));
@@ -97,6 +100,9 @@ export default function AdminB2BPage() {
   useEffect(() => { api.b2bReference().then(setRef).catch(() => setRef(null)); }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [token, filter.type, filter.status]);
+
+  // Phase 2B S8: search by name and 25 a page, in the browser over the organisations already loaded.
+  const list = usePagedSearch(orgs ?? [], o => [o.legalName, o.tradingName], 25, `${filter.type}:${filter.status}`);
 
   const open = async (o: B2BOrganization) => {
     if (!token) return;
@@ -273,11 +279,18 @@ export default function AdminB2BPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {orgs == null ? <Spinner className="h-6 w-6" /> : orgs.length === 0 ? (
+            {loadFailed && (
+              <div data-testid="b2b-load-error" className={orgs?.length ? 'mb-3' : undefined}>
+                <ErrorState title={t('adminLoad.orgsTitle')} message={t('adminLoad.orgsBody')} onRetry={load} retryLabel={t('common.tryAgain')} />
+              </div>
+            )}
+            {orgs == null ? <div aria-busy="true" data-testid="b2b-loading"><SkeletonText lines={6} /></div> : loadFailed && orgs.length === 0 ? null : orgs.length === 0 ? (
               <p className="text-sm text-[var(--color-fg-quaternary)]">No organisations yet.</p>
-            ) : (
+            ) : (<>
+              <ListSearch label={t('queue.search')} value={list.query} onChange={list.setQuery} testId="b2b-search" className="mb-2" />
+              {list.matching.length === 0 && <p className="py-2 text-sm text-[var(--color-fg-quaternary)]" data-testid="b2b-no-match">{t('queue.noMatch')}</p>}
               <ul className="divide-y divide-[var(--color-border-secondary)]" data-testid="b2b-list">
-                {orgs.map(o => (
+                {list.shown.map(o => (
                   <li key={o.id}>
                     <button onClick={() => open(o)} data-testid={`b2b-org-${o.id}`}
                       className={`flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm ${selected?.id === o.id ? 'font-semibold text-[var(--color-fg-brand)]' : ''}`}>
@@ -293,7 +306,8 @@ export default function AdminB2BPage() {
                   </li>
                 ))}
               </ul>
-            )}
+              <Pager from={list.from} to={list.to} total={list.matching.length} page={list.page} pages={list.pages} onPage={list.setPage} testId="b2b-pager" className="mt-3" />
+            </>)}
           </CardContent>
         </Card>
 

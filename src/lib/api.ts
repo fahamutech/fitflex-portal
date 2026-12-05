@@ -1,5 +1,7 @@
 // Thin client for the bfast-functions backend.
 
+import { TRAINER_PORTAL } from './flags';
+
 const BASE = process.env.NEXT_PUBLIC_API_BASE || 'https://fitflex-faas.bfast.smartstock.co.tz';
 /** The API server address (for feature modules that build their own requests, e.g. src/lib/shop-banners.ts). */
 export const API_BASE = BASE;
@@ -89,6 +91,9 @@ const PORTAL_SIGN_IN_ROLES = [
   // Running-event organizers and their staff (events S2, decision D3). Never created here: POST /me/organizer does.
   { requestedRole: 'event_organizer', existingOnly: true },
   { requestedRole: 'organizer_staff', existingOnly: true },
+  // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL). Last: someone who also runs a gym or a shop lands
+  // there first and can switch. Never created here.
+  ...(TRAINER_PORTAL ? [{ requestedRole: 'trainer', existingOnly: true }] : []),
 ];
 /** Session user types that open the vendor area (/vendor). */
 export const VENDOR_USER_TYPES = new Set(['vendor', 'vendor_staff']);
@@ -335,6 +340,42 @@ export type EntityMatch = {
 };
 export type PartnerMatch = { id: string; name: string; legalName: string; type: string; status: string };
 
+/** One row of GET /owner/members. `phone` is masked by the server until a custom-pass person has visited once. */
+export type OwnerMemberRow = {
+  id: string; publicId: string | null; displayName: string | null; username?: string; phone: string | null; photoUrl: string | null;
+  memberType: 'direct' | 'fitflex'; tier: string | null; status: string; lastCheckinAt: string | null;
+  startDate: string | null; expiresAt: string | null; daysLeft: number | null;
+};
+export type OwnerMemberStats = { totalMembers: number; activeToday: number; expiringSoon: number };
+export type OwnerMemberVisit = { id: string; timestamp: string; gymId: string; gymName: string | null };
+export type OwnerMemberCheckinSummary = { period?: string; visits: number; lastCheckinAt: string | null; streakDays: number };
+/** GET /owner/members/:id. `plan` is null for a FitFlex pass member (not the gym's own member). */
+export type OwnerMemberDetail = {
+  id: string; publicId: string | null; displayName: string | null; username?: string; email: string | null; phone: string | null; photoUrl: string | null;
+  memberType: 'direct' | 'fitflex'; status: string; accountStatus: string; joinedAt: string | null;
+  checkInSummary: OwnerMemberCheckinSummary;
+  plan: { tier: string | null; startDate: string | null; expiresAt: string | null; daysLeft: number | null; status: string } | null;
+  recentCheckins: OwnerMemberVisit[];
+  paymentHistory: Array<{ id: string; amountTzs: number; tier: string | null; status: string; requestedAt: string }>;
+};
+
+/** One customer conversation (GET /vendor/enquiries), newest activity first. */
+export type VendorEnquiry = {
+  id: string; buyerId?: string; productId?: string | null; subject?: string | null; status: 'open' | 'resolved' | string; updatedAt?: string | null; createdAt?: string | null;
+  messages?: Array<{ senderRole: 'customer' | 'vendor' | string; message: string; at?: string | null }>;
+};
+/** GET /vendor/profile (all optional: an empty object before the vendor has saved one). */
+export type VendorShopProfile = {
+  businessName?: string | null; logo?: string | null; banner?: string | null; description?: string | null; businessCategory?: string | null;
+  contactNumber?: string | null; email?: string | null; address?: string | null; businessHours?: unknown; settlementAccount?: unknown;
+  productCategories?: string[] | null; status?: string | null; cityId?: string | null; regionId?: string | null; deliveryAreaIds?: string[] | null;
+};
+/** GET /vendor/staff: exactly these fields (missing → null). */
+export type VendorStaffMember = {
+  id: string; displayName: string | null; email: string | null; phone: string | null; vendorRole: string | null;
+  vendorPermissions: string[] | null; accountStatus: string | null; createdAt: string | null;
+};
+
 export const api = {
   firebaseSession: (idToken: string, requestedRole: 'member' | 'trainer' | 'gym_owner' | 'gym_operator' | 'admin' = 'gym_operator') =>
     request<{ token: string; user: { id: string; userType: string; gymId?: string; email?: string; portalUser?: boolean; aclPermissions?: string[] } }>(
@@ -390,6 +431,49 @@ export const api = {
   vendorMe: (token: string) => request<VendorMe>('/vendor/me', {}, token),
   vendorProducts: (token: string) => request<VendorProduct[]>('/vendor/products', {}, token),
   vendorLowStock: (token: string) => request<LowStockRow[]>('/vendor/stock/low', {}, token),
+  // Vendor workspace (flag NEXT_PUBLIC_VENDOR_WORKSPACE): the routes the app's Enquiries, Staff and product menu call.
+  vendorEnquiries: (token: string, search?: string) =>
+    request<VendorEnquiry[]>(`/vendor/enquiries${qs({ search: search || undefined })}`, {}, token),
+  /** Appends the vendor's message and reopens the conversation. Not repeat-safe on the server: send once. */
+  vendorReplyEnquiry: (token: string, enquiryId: string, message: string) =>
+    request<VendorEnquiry>(`/vendor/enquiries/${encodeURIComponent(enquiryId)}/reply`, { method: 'POST', body: JSON.stringify({ message }) }, token),
+  vendorResolveEnquiry: (token: string, enquiryId: string) =>
+    request<VendorEnquiry>(`/vendor/enquiries/${encodeURIComponent(enquiryId)}/resolve`, { method: 'POST' }, token),
+  /** The business profile. Staff without `payments` get it without `settlementAccount`. `{}` before one exists. */
+  vendorShopProfile: (token: string) => request<VendorShopProfile>('/vendor/profile', {}, token),
+  /**
+   * Business owner only. Fields left out keep their stored value; `publish: true` needs every mandatory field
+   * (400 mandatory_profile_fields_missing { missing }). Also 400 invalid_media_src { field, reason },
+   * 400 invalid_area { field, ids, reason }, 400 invalid_product_category.
+   */
+  vendorSaveShopProfile: (token: string, data: Record<string, unknown>) =>
+    request<VendorShopProfile>('/vendor/profile', { method: 'PUT', body: JSON.stringify(data) }, token),
+  vendorStaffList: (token: string) => request<VendorStaffMember[]>('/vendor/staff', {}, token),
+  /** Business owner only. 400 staff_fields_missing { missing }, 400 invalid_staff_role, 409 duplicate_staff_email, 400 credentials_not_accepted (invitations on). */
+  vendorCreateStaff: (token: string, data: { name: string; email: string; phone: string; password: string; role: string; permissions: string[] }) =>
+    request<VendorStaffMember>('/vendor/staff', { method: 'POST', body: JSON.stringify(data) }, token),
+  /** Business owner only. Turning off an already turned-off member answers the same row. */
+  vendorDisableStaff: (token: string, staffId: string) =>
+    request<VendorStaffMember>(`/vendor/staff/${encodeURIComponent(staffId)}/disable`, { method: 'POST' }, token),
+  /**
+   * Create (no id) or update a product: the app's product form. Refusals carry `error` and sometimes `field`,
+   * `variant`, `reason`: name_required, priceTzs_required, invalid_stock, invalid_category, invalid_field,
+   * invalid_media_src, invalid_vat_code, duplicate_variant, variant_has_stock, variant_has_reservations,
+   * variant_stock_mixed, stock_changed, cost_forbidden, 409 sale_conflict, 404 product_not_found.
+   */
+  vendorSaveProduct: (token: string, body: Record<string, unknown>, productId?: string) =>
+    request<VendorProduct>(productId ? `/vendor/products/${encodeURIComponent(productId)}` : '/vendor/products', { method: productId ? 'PUT' : 'POST', body: JSON.stringify(body) }, token),
+  /** The VAT codes a product may use (VENDOR_VAT on; 404 while off). */
+  vendorTaxRates: (token: string) =>
+    request<{ codes?: Array<{ code: string; nameEn?: string; nameSw?: string; exempt?: boolean; ratePct?: number | null }> }>('/vendor/tax-rates', {}, token),
+  /** Pause a product or put it back on sale: only `status` is sent, nothing else on the product changes. */
+  vendorSetProductStatus: (token: string, productId: string, status: 'active' | 'paused') =>
+    request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ status }) }, token),
+  /** A copy named "<name> Copy", waiting for approval. Not repeat-safe: each call makes another copy. */
+  vendorDuplicateProduct: (token: string, productId: string) =>
+    request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}/duplicate`, { method: 'POST' }, token),
+  vendorDeleteProduct: (token: string, productId: string) =>
+    request<unknown>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'DELETE' }, token),
   /** S8: the product's whole set of codes (replace). Send only while tools.barcodes is true. */
   vendorSetBarcodes: (token: string, productId: string, barcodes: BarcodeInput[]) =>
     request<VendorProduct>(`/vendor/products/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ barcodes }) }, token),
@@ -1270,6 +1354,25 @@ export const api = {
     request<{ members: any[]; stats: Record<string, number> }>(`/owner/members${gymId ? `?gymId=${encodeURIComponent(gymId)}` : ''}`, {}, token),
   ownerCreateMember: (token: string, data: { displayName: string; email?: string; phone?: string; initialPassword?: string; gymId?: string; paidAmount?: number; durationUnit: 'D' | 'W' | 'M'; startDate: string; endDate: string; tier?: string }) =>
     request<{ member: any; subscription: any }>('/owner/members', { method: 'POST', body: JSON.stringify(data) }, token),
+  // Owner members page (flag NEXT_PUBLIC_OWNER_MEMBERS): the same routes the app's Members screens call.
+  ownerMemberList: (token: string, query: { gymId?: string; memberType?: string; status?: string; search?: string }) =>
+    request<{ members: OwnerMemberRow[]; stats: OwnerMemberStats }>(`/owner/members${qs(query)}`, {}, token),
+  ownerMember: (token: string, memberId: string) =>
+    request<OwnerMemberDetail>(`/owner/members/${encodeURIComponent(memberId)}`, {}, token),
+  ownerMemberCheckinSummary: (token: string, memberId: string, period: 'week' | 'month' | 'year') =>
+    request<OwnerMemberCheckinSummary>(`/owner/members/${encodeURIComponent(memberId)}/checkin-summary${qs({ period })}`, {}, token),
+  ownerMemberCheckins: (token: string, memberId: string, query: { cursor?: number; limit?: number } = {}) =>
+    request<{ items: OwnerMemberVisit[]; total: number; nextCursor: number | null }>(`/owner/members/${encodeURIComponent(memberId)}/checkins${qs(query)}`, {}, token),
+  /** Manual desk check-in. The server records one visit per member per day: a repeat answers `idempotent: true`. */
+  ownerCheckInMember: (token: string, memberId: string, gymId?: string) =>
+    request<{ ok: boolean; checkin: OwnerMemberVisit; idempotent?: boolean }>(`/owner/members/${encodeURIComponent(memberId)}/checkin`, { method: 'POST', body: JSON.stringify(gymId ? { gymId } : {}) }, token),
+  /** `clientRef` names one renewal: a server that knows it records the payment once however often the request is sent. */
+  ownerRenewMember: (token: string, memberId: string, data: { tier: string; durationUnit: 'D' | 'W' | 'M'; startDate: string; endDate: string; paidAmount?: number; clientRef?: string }) =>
+    request<{ subscription: unknown; payment: unknown; replayed?: boolean }>(`/owner/members/${encodeURIComponent(memberId)}/renew`, { method: 'POST', body: JSON.stringify(data) }, token),
+  ownerUpdateMember: (token: string, memberId: string, data: { displayName: string; phone?: string; tier?: string }) =>
+    request<{ member: { id: string; displayName: string; phone: string | null } }>(`/owner/members/${encodeURIComponent(memberId)}`, { method: 'PATCH', body: JSON.stringify(data) }, token),
+  ownerSuspendMember: (token: string, memberId: string, suspend: boolean) =>
+    request<{ member: { id: string; membershipStatus: string } }>(`/owner/members/${encodeURIComponent(memberId)}/suspend`, { method: 'POST', body: JSON.stringify({ suspend }) }, token),
   ownerStaff: (token: string) => request<any[]>('/owner/staff', {}, token),
   ownerCreateStaff: (token: string, data: { displayName: string; email: string; password: string; gymIds: string[]; aclPermissions: string[] }) =>
     request<any>('/owner/staff', { method: 'POST', body: JSON.stringify(data) }, token),
@@ -1279,6 +1382,15 @@ export const api = {
    */
   ownerResetStaffPin: (token: string, staffId: string, pin: string) =>
     request<any>(`/owner/staff/${encodeURIComponent(staffId)}/pin`, { method: 'POST', body: JSON.stringify({ pin }) }, token),
+  /** Owner only: a staff member's name, permissions (the whole list) and gyms (the whole list, at least one). */
+  ownerUpdateStaff: (token: string, staffId: string, data: { displayName?: string; aclPermissions?: string[]; gymIds?: string[] }) =>
+    request<any>(`/owner/staff/${encodeURIComponent(staffId)}`, { method: 'PUT', body: JSON.stringify(data) }, token),
+  /** Owner only: removes the staff account. A second call answers 404 staff_not_found. */
+  ownerRemoveStaff: (token: string, staffId: string) =>
+    request<{ ok: boolean }>(`/owner/staff/${encodeURIComponent(staffId)}/remove`, { method: 'POST' }, token),
+  /** Unlinks the trainer from all of the owner's gyms; the trainer's own profile stays. */
+  ownerRemoveTrainer: (token: string, trainerId: string) =>
+    request<{ ok: boolean }>(`/owner/trainers/${encodeURIComponent(trainerId)}/remove`, { method: 'POST' }, token),
   ownerTrainers: (token: string, gymId?: string) =>
     request<TrainerProfile[]>(`/owner/trainers${gymId ? `?gymId=${encodeURIComponent(gymId)}` : ''}`, {}, token),
   ownerPendingTrainers: (token: string) => request<TrainerProfile[]>('/owner/trainers/pending', {}, token),
@@ -1469,6 +1581,12 @@ export const api = {
   },
   myKycAddSettlementAccount: (token: string, body: { method: 'bank' | 'mobile_money'; provider: string; accountName: string; accountNumber: string; branch?: string }) =>
     request<MyKyc>('/me/kyc/settlement-accounts', { method: 'POST', body: JSON.stringify(body) }, token),
+  /** A document's details (the file is attached separately). Fields left out keep their stored value. */
+  myKycDocumentDetails: (token: string, requirementKey: string, body: { docType?: string; documentNumber?: string | null; issuer?: string | null; issuedOn?: string | null; expiresOn?: string | null }) =>
+    request<MyKyc>(`/me/kyc/documents/${encodeURIComponent(requirementKey)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
+  /** Removes a payout account that has not been verified yet. */
+  myKycRemoveSettlementAccount: (token: string, accountId: string) =>
+    request<MyKyc>(`/me/kyc/settlement-accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' }, token),
   myKycAgreements: (token: string, lang: 'en' | 'sw') => request<{ agreements: MyKycAgreement[] }>(`/me/kyc/agreements${qs({ lang })}`, {}, token),
   myKycAcceptAgreement: (token: string, body: { agreementType: string; version: string }) =>
     request<MyKyc>('/me/kyc/agreements', { method: 'POST', body: JSON.stringify(body) }, token),

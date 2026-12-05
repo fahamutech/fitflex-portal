@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, AnalyticsOverview, Rate, WorkoutTally, ApiError } from '@/lib/api';
-import { MetricCard, Card, CardHeader, CardContent, Button, PageHeader, Alert, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { MetricCard, Card, CardHeader, CardContent, Button, ErrorState, PageHeader, Alert, SkeletonCard, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 
 const BRAND = '#079455';
 const GRID  = 'var(--color-border-secondary)';
@@ -25,7 +25,9 @@ const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleStr
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export default function AdminAnalyticsPage() {
-  const { token, user, hasPermission } = useApp();
+  const { token, user, hasPermission, t } = useApp();
+  // Phase 2B S8: a failed load is an error with a retry, not a spinner that never ends.
+  const [denied, setDenied] = useState(false);
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [data, setData] = useState<AnalyticsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,9 @@ export default function AdminAnalyticsPage() {
     try {
       setData(await api.adminAnalytics(token, eatDay(days - 1), eatDay()));
       setError(null);
+      setDenied(false);
     } catch (e) {
+      setDenied(e instanceof ApiError && e.status === 403);
       setError(e instanceof ApiError && e.status === 403 ? 'You don’t have access to analytics.' : 'Could not load analytics.');
     } finally {
       setLoading(false);
@@ -84,10 +88,11 @@ export default function AdminAnalyticsPage() {
         }
       />
 
-      {error && <Alert tone="error">{error}</Alert>}
+      {error && (data || denied ? <Alert tone="error">{error}</Alert>
+        : <div data-testid="analytics-load-error"><ErrorState title={error} message={t('adminLoad.billingBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>)}
 
-      {!data ? (
-        <div className="flex h-64 items-center justify-center"><Spinner className="h-8 w-8" /></div>
+      {!data ? (error ? null :
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" data-testid="analytics-loading">{[0, 1, 2, 3, 4, 5, 6, 7].map(i => <SkeletonCard key={i} lines={2} />)}</div>
       ) : (
         <Overview d={data} />
       )}
