@@ -11,6 +11,7 @@ import { GymPassPlans } from '@/components/gym-pass-plans';
 import { GymPassSales } from '@/components/gym-pass-sales';
 import { GymPassMemberships } from '@/components/gym-pass-memberships';
 import { GymPassAnalytics, hasAnalytics, type DateRange } from '@/components/gym-pass-analytics';
+import { pickGymId, rememberGymId } from '@/lib/selected-gym';
 import { useApp } from '../../providers';
 
 type Tab = 'plans' | 'sales' | 'memberships';
@@ -34,7 +35,7 @@ export default function OwnerMembershipsPage() {
 
   useEffect(() => {
     if (!GYM_CUSTOM_PASSES || !token) return;
-    api.ownerGyms(token).then(list => { setGyms(list); setGymId(list[0]?.id ?? ''); }).catch(() => { setGyms([]); setGymsFailed(true); });
+    api.ownerGyms(token).then(list => { setGyms(list); setGymId(pickGymId(list)); }).catch(() => { setGyms([]); setGymsFailed(true); });
   }, [token]);
 
   const activeTab = tab && tabs.includes(tab) ? tab : tabs[0] ?? null;
@@ -65,7 +66,7 @@ export default function OwnerMembershipsPage() {
         actions={gyms && gyms.length > 1 ? (
           <label className="flex items-center gap-2 text-sm">
             {t('gp.gym')}
-            <select className="ui-input" value={gymId} onChange={e => setGymId(e.target.value)} data-testid="gp-gym-select">
+            <select className="ui-input" value={gymId} onChange={e => { setGymId(e.target.value); rememberGymId(e.target.value); }} data-testid="gp-gym-select">
               {gyms.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>
