@@ -247,6 +247,19 @@ test.describe('flag on', () => {
     await expect.poll(() => api.seen.some(s => s.path === '/owner/members' && s.search.includes('gymId=gym-2')) && api.seen.some(s => s.path === '/owner/trainers' && s.search.includes('gymId=gym-2'))).toBe(true);
     await expect(page.getByLabel('Gym name')).toHaveValue('Masaki Fitness');
     await expect(page.getByTestId('manage-gym-select')).toHaveValue('gym-2');
+    // The pick is remembered: coming back to the page opens the same gym.
+    await page.reload();
+    await expect(page.getByTestId('manage-gym-select')).toHaveValue('gym-2');
+    await expect(page.getByLabel('Gym name')).toHaveValue('Masaki Fitness');
+  });
+
+  test('a remembered gym the user no longer has falls back to the first gym', async ({ page }) => {
+    await signIn(page, OWNER);
+    await page.addInitScript(() => localStorage.setItem('fitflex.operatorGymId', 'gym-gone'));
+    await mockApi(page, { gyms: [{ id: 'gym-1', name: 'Mikocheni Fitness', location: 'Mikocheni' }, { id: 'gym-2', name: 'Masaki Fitness', location: 'Masaki' }] });
+    await page.goto('/owner/manage');
+    await expect(page.getByTestId('manage-gym-select')).toHaveValue('gym-1');
+    await expect(page.getByLabel('Gym name')).toHaveValue('Mikocheni Fitness');
   });
 
   test('owner changes a staff member\'s permissions, then removes them', async ({ page }) => {
@@ -301,11 +314,23 @@ test.describe('flag off', () => {
     await expect(page.locator('a[href^="/owner/members"]')).toHaveCount(0);
   });
 
-  test('Manage gym is as before: no gym selector, no staff or trainer controls', async ({ page }) => {
+  test('Manage gym: no staff or trainer controls, but an owner of several gyms can still switch gym', async ({ page }) => {
     await signIn(page, OWNER);
-    await mockApi(page, { gyms: [{ id: 'gym-1', name: 'Mikocheni Fitness' }, { id: 'gym-2', name: 'Masaki Fitness' }] });
+    const api = await mockApi(page, { gyms: [{ id: 'gym-1', name: 'Mikocheni Fitness' }, { id: 'gym-2', name: 'Masaki Fitness' }] });
     await page.goto('/owner/manage');
     await expect(page.getByText('Coach Baraka')).toBeVisible();
-    for (const id of ['manage-gym-select', 'owner-staff-edit-st-1', 'owner-staff-remove-st-1', 'owner-trainer-remove-tr-1']) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const id of ['owner-staff-edit-st-1', 'owner-staff-remove-st-1', 'owner-trainer-remove-tr-1']) await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByTestId('manage-gym-select')).toHaveValue('gym-1');
+    await page.getByTestId('manage-gym-select').selectOption('gym-2');
+    await expect.poll(() => api.seen.some(s => s.path === '/owner/members' && s.search.includes('gymId=gym-2'))).toBe(true);
+    await expect(page.getByLabel('Gym name')).toHaveValue('Masaki Fitness');
+  });
+
+  test('Manage gym: an owner of one gym sees no gym selector', async ({ page }) => {
+    await signIn(page, OWNER);
+    await mockApi(page, { gyms: [{ id: 'gym-1', name: 'Mikocheni Fitness' }] });
+    await page.goto('/owner/manage');
+    await expect(page.getByText('Coach Baraka')).toBeVisible();
+    await expect(page.getByTestId('manage-gym-select')).toHaveCount(0);
   });
 });
