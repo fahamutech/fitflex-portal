@@ -95,6 +95,28 @@ for (const list of WITH_ROWS) {
   });
 }
 
+// The sweep above loads every page with failing requests, so it never sees a table row. These three lists
+// have icon-only buttons in each row (view, edit, delete); with rows drawn, each must have a name.
+const ROW_ACTIONS: Array<{ name: string; path: string; list: string; row: (i: number) => Json }> = [
+  { name: 'gym owners', path: '/admin/owners/', list: '/admin/gym-owners', row: i => ({ id: `ow-${i}`, displayName: `Owner ${i}`, email: `owner${i}@example.com`, phoneNumber: null, accountStatus: 'active', gyms: [] }) },
+  { name: 'gyms', path: '/admin/gyms/', list: '/admin/gyms', row: i => ({ id: `g-${i}`, name: `Gym ${i}`, address: 'Dar es Salaam', status: 'active', tier: 'standard', amenities: [], images: [], trainerIds: [] }) },
+  { name: 'trainers', path: '/admin/trainers/', list: '/admin/trainers', row: i => ({ id: `t-${i}`, fullName: `Trainer ${i}`, displayName: `Trainer ${i}`, email: `trainer${i}@example.com`, status: 'active', specialties: [], gymIds: [], photos: [] }) },
+];
+for (const list of ROW_ACTIONS) {
+  test(`${list.name}: every row button has a name`, async ({ page }) => {
+    await asAdmin(page);
+    await page.route(`${API}/**`, route => route.fulfill({ json: (new URL(route.request().url()).pathname === list.list ? many(3, list.row) : []) as unknown as Json }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(list.path);
+    await expect(page.locator('main tbody tr')).toHaveCount(3);
+    const rowButtons = page.locator('main tbody tr').first().getByRole('button');
+    expect(await rowButtons.count()).toBeGreaterThanOrEqual(2);
+    const seen = await inspect(page);
+    expect(seen.unnamed, `${list.name}: controls without a name`).toEqual([]);
+    expect(seen.sideways, `${list.name}: scrolls sideways`).toBeLessThanOrEqual(0);
+  });
+}
+
 test('the shared table pager: buttons are at least 36px and named', async ({ page }) => {
   await asAdmin(page);
   await page.route(`${API}/**`, route => {

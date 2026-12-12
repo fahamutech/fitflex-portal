@@ -65,7 +65,7 @@ export function ResultsView({ doc, role, readOnly }: { doc: EventDocument; role:
   useEffect(() => { if (options && flags.enabled && resultsOpenFor(doc.status)) void loadSummary(); }, [options, flags.enabled, doc.status, loadSummary]);
 
   if (options === undefined) return <div aria-busy="true"><SkeletonCard /></div>;
-  if (!flags.enabled) return <div data-testid="results-unavailable"><EmptyState icon={<Flag />} title={t('organizer.results.unavailable')} /></div>;
+  if (!flags.enabled) return <div data-testid="results-unavailable"><EmptyState pageHeading icon={<Flag />} title={t('organizer.results.unavailable')} /></div>;
   if (!canEnterResults(role)) return <OrganizerForbidden backHref="/organizer/events" />;
   if (!resultsOpenFor(doc.status)) return <div data-testid="results-not-started"><EmptyState icon={<Flag />} title={t('organizer.results.notStarted')} /></div>;
   if (state === 'forbidden') return <OrganizerForbidden backHref="/organizer/events" />;

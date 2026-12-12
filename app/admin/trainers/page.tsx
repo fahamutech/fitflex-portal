@@ -387,11 +387,11 @@ export default function TrainersPage() {
               actions={(trainer) => (
                 <>
                   <PartnerMediaRowAction subject={{ type: 'trainer', id: trainer.id, name: trainerNames(trainer).label || trainer.email || null }} onOpen={setMediaSubject} />
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(trainer); }}>
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(trainer); }} aria-label="Edit trainer" title="Edit trainer">
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(trainer); }}>
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(trainer); }} aria-label="Delete trainer" title="Delete trainer">
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" aria-hidden />
                   </Button>
                 </>
               )}
