@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, setupEvents } from './helpers/events-mock';
+import { GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, orgUser, setupEvents } from './helpers/events-mock';
 
 // Organizer onboarding states (spec §4), overview (§5), gates (§4.4) and the language toggle, against the mocked API.
 test.use({ serviceWorkers: 'block' });
@@ -23,6 +23,15 @@ test.describe('organizer onboarding', () => {
     // The organizer lives on its own persona: the session switches to it before /organizer/me is asked again.
     expect(mock.writes(/\/auth\/switch-persona$/)[0].body).toEqual({ personaId: 'per_org_1' });
     await expect(page.getByTestId('organizer-status-badge')).toHaveText('Not submitted');
+  });
+
+  test('a company (organisation) admin can open onboarding and sees state A; other organizer pages still send them to /org', async ({ page }) => {
+    await setupEvents(page, orgUser(['admin']), { me: null });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByTestId('organizer-intro')).toBeVisible();
+    await expect(page).toHaveURL(/\/organizer\/onboarding\/?$/);
+    await page.goto('/organizer/');
+    await expect(page).toHaveURL(/\/org\//);
   });
 
   test('state B: submit is disabled until nothing is missing; the hint lists the items (P-ON-3)', async ({ page }) => {

@@ -911,6 +911,10 @@ export function Shell({ children }: { children: ReactNode }) {
     if (isTrainer) return inTrainerArea ? null : '/trainer/';
     if (inTrainerArea) return homeFor(user);
 
+    // Organizer onboarding is open to everyone signed in (above). The area rules below (organisation, company HR, …)
+    // would otherwise send a company admin back to /org before the request form shows.
+    if (path === '/organizer/onboarding') return null;
+
     // B5b: company HR in the organisation area: an old /hr page opens the /org page of the same name.
     if (isOrgUser && isHrInOrg(user)) {
       const to = orgPathForHr(path);
