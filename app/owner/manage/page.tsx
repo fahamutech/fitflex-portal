@@ -10,6 +10,7 @@ import { BulkInvite, InvitationsSent, InviteForm } from '@/components/GymInvitat
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { OWNER_MEMBERS } from '@/lib/flags';
 import { GymQrDialog, useGymQrEntry } from '@/components/gym-entrance-qr';
+import { pickGymId, rememberGymId, rememberedGymId } from '@/lib/selected-gym';
 import { useApp } from '../../providers';
 
 type MemberDraft = { displayName: string; email: string; phone: string; pin: string; plan: 'D' | 'W' | 'M' };
@@ -73,9 +74,9 @@ export default function OwnerManagePage() {
   const canGymQr = useGymQrEntry('operator');
   const [qrOpen, setQrOpen] = useState(false);
 
-  // Which of the owner's gyms this page manages (flag NEXT_PUBLIC_OWNER_MEMBERS; off, always the first, as before).
-  const [pickedGymId, setPickedGymId] = useState('');
-  const gymId = OWNER_MEMBERS && gyms.some(g => g.id === pickedGymId) ? pickedGymId : gyms[0]?.id;
+  // Which of the owner's gyms this page manages: the one picked here or on Membership & Pass Management, else the first.
+  const [pickedGymId, setPickedGymId] = useState(rememberedGymId);
+  const gymId = gyms.some(g => g.id === pickedGymId) ? pickedGymId : gyms[0]?.id;
   // Owner: change or remove one staff member, remove one trainer (the app's Staff and Trainers screens).
   const [staffEdit, setStaffEdit] = useState<StaffEdit | null>(null);
   const [staffRemove, setStaffRemove] = useState<{ id: string; name: string } | null>(null);
@@ -97,8 +98,7 @@ export default function OwnerManagePage() {
     setLoading(true);
     try {
       const ownerGyms = await api.ownerGyms(token);
-      const wanted = forGymId ?? (OWNER_MEMBERS ? pickedGymId : '');
-      const firstGymId = (ownerGyms.find(g => g.id === wanted) ?? ownerGyms[0])?.id;
+      const firstGymId = pickGymId(ownerGyms, forGymId ?? pickedGymId) || undefined;
       const [memberData, staffData, trainerData, pendingData] = await Promise.all([
         api.ownerMembers(token, firstGymId), api.ownerStaff(token), api.ownerTrainers(token, firstGymId), api.ownerPendingTrainers(token),
       ]);
@@ -173,7 +173,7 @@ export default function OwnerManagePage() {
     try { await api.ownerDecideTrainer(token, trainerId, gymId, decision); setMessage(saved); await load(); } catch { setMessage(failed); } finally { setBusy(false); }
   }
 
-  function chooseGym(id: string) { setPickedGymId(id); setMessage(null); load(id); }
+  function chooseGym(id: string) { setPickedGymId(id); rememberGymId(id); setMessage(null); load(id); }
 
   const rowErrorText = (err: unknown) => {
     const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
@@ -214,7 +214,7 @@ export default function OwnerManagePage() {
   if (loading) return <div className="flex min-h-[50vh] items-center justify-center"><Spinner /></div>;
 
   return <div className="space-y-6">
-    <PageHeader title={t('ownerManage.title')} description={t('ownerManage.subtitle')} actions={<div className="flex flex-wrap items-center gap-3">{OWNER_MEMBERS && gyms.length > 1 && <label className="flex items-center gap-2 text-sm">{t('dash.gym')}<select className="ui-input" value={gymId ?? ''} onChange={e => chooseGym(e.target.value)} data-testid="manage-gym-select">{gyms.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}<Button variant="secondary" onClick={() => load()}>{t('ownerManage.reload')}</Button></div>} />
+    <PageHeader title={t('ownerManage.title')} description={t('ownerManage.subtitle')} actions={<div className="flex flex-wrap items-center gap-3">{gyms.length > 1 && <label className="flex items-center gap-2 text-sm">{t('dash.gym')}<select className="ui-input" value={gymId ?? ''} onChange={e => chooseGym(e.target.value)} data-testid="manage-gym-select">{gyms.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}<Button variant="secondary" onClick={() => load()}>{t('ownerManage.reload')}</Button></div>} />
     {message && <Alert tone={message === saved ? 'success' : 'error'}>{message}</Alert>}
     {resetNotice && <Alert tone="success">{resetNotice}</Alert>}
     <div className="grid gap-3 sm:grid-cols-2"><Card><p className="text-sm text-[var(--color-fg-quaternary)]">{t('ownerManage.total')}</p><p className="text-2xl font-semibold text-[var(--color-fg-primary)]">{stats.totalMembers ?? members.length}</p></Card><Card><p className="text-sm text-[var(--color-fg-quaternary)]">{t('ownerManage.active')}</p><p className="text-2xl font-semibold text-[var(--color-fg-primary)]">{stats.activeMembers ?? stats.activeToday ?? 0}</p></Card></div>
