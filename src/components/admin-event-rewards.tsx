@@ -36,7 +36,7 @@ export function EventRewardDesk() {
   const initial = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab');
   const [tab, setTab] = useState<Tab>(() => ((TABS as readonly string[]).includes(initial ?? '') ? (initial as Tab) : 'definitions'));
   if (options === undefined) return <div aria-busy="true"><SkeletonTable /></div>;
-  if (!flags.rewards) return <div data-testid="rewards-unavailable"><EmptyState icon={<Gift />} title={t('organizer.results.unavailable')} /></div>;
+  if (!flags.rewards) return <div data-testid="rewards-unavailable"><EmptyState pageHeading icon={<Gift />} title={t('organizer.results.unavailable')} /></div>;
   const go = (v: string) => { setTab(v as Tab); const q = new URLSearchParams(window.location.search); q.set('tab', v); window.history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`); };
   return (
     <div className="space-y-4" data-testid="reward-desk">
