@@ -286,7 +286,7 @@ function ProfileStep() {
     <form onSubmit={finish} noValidate className="space-y-5" data-testid="tr-reg-profile-form">
       <div><StepLabel n={3} /><h2 className="font-semibold">{t('tr.reg.s3.title')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{t('tr.reg.s3.body')}</p></div>
       <Card>
-        <CardHeader><h3 className="font-semibold" data-testid="tr-reg-terms-title">{terms?.title ?? ''}</h3>{terms && <p className="text-xs text-[var(--color-fg-quaternary)]">{fmt(t('tr.reg.terms.version'), { v: terms.version })}</p>}</CardHeader>
+        <CardHeader><h3 className="font-semibold" data-testid="tr-reg-terms-title">{terms?.title ?? ''}</h3>{terms && <p className="text-xs text-[var(--color-fg-quaternary)]">{fmt(t('tr.reg.terms.version'), { v: terms.version })}</p>}{terms && <p className="text-xs text-[var(--color-fg-quaternary)]" data-testid="tr-reg-terms-draft">{t('tr.reg.terms.draftNote')}</p>}</CardHeader>
         <CardContent className="space-y-3">
           {termsFailed ? <Alert tone="error">{t('tr.reg.terms.failed')} <button type="button" className="underline" onClick={loadTerms}>{t('tr.retry')}</button></Alert>
             : !terms ? <Spinner className="h-5 w-5" />
