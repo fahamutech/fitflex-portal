@@ -14,6 +14,7 @@ import { isReasonRequired, reasonOf, REASON_REQUIRED_KEY } from '@/lib/admin-rea
 import { DOB_MIN, dobMax, dateOfBirthProblem, isDateOfBirthRefusal } from '@/lib/date-of-birth';
 import { formatDate } from '@/lib/member-api';
 import { paymentKindKey, paymentKindDetail } from '@/lib/payment-kind';
+import { PersonProfilePanel, ProfileNameButton, MemberPersonalSection, joinedDate, humanise, memberGoals } from '@/components/person-profile-panel';
 
 type Translate = ReturnType<typeof useApp>['t'];
 type TKey = Parameters<Translate>[0];
@@ -67,6 +68,8 @@ export default function MembersPage() {
   const { token, user, t, locale } = useApp();
   const [members, setMembers]   = useState<MemberSummary[]>([]);
   const [loading, setLoading]   = useState(true);
+  // Read-only profile panel (admin people-profile scope), by id so it follows a reload.
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [error, setError]       = useState<string | null>(null);
   const [busy, setBusy]         = useState(false);
   const [actionTarget, setActionTarget] = useState<{ member: MemberSummary; action: 'suspend' | 'activate' } | null>(null);
@@ -324,10 +327,14 @@ export default function MembersPage() {
       key: 'displayName', header: 'Member', sortable: true,
       cell: (m) => (
         <div>
-          <div className="font-medium text-[var(--color-fg-primary)]">{m.displayName || m.email || m.phone || m.id}</div>
+          <ProfileNameButton name={m.displayName || m.email || m.phone || m.id} onOpen={() => setProfileId(m.id)} testId="member-open-profile" />
           <div className="text-xs text-[var(--color-fg-quaternary)]">{m.email || m.phone || m.id}</div>
         </div>
       ),
+    },
+    {
+      key: 'createdAt', header: t('people.joined'), sortable: true,
+      cell: (m) => <span className="whitespace-nowrap text-xs tabular-nums" data-testid="person-joined">{joinedDate(m.createdAt) ?? '—'}</span>,
     },
     {
       key: 'accountStatus', header: 'Status', sortable: true,
@@ -775,6 +782,33 @@ export default function MembersPage() {
         tone={actionTarget?.action === 'suspend' ? 'danger' : 'primary'}
         busy={busy}
       />
+
+      {(() => {
+        const m = profileId ? members.find(x => x.id === profileId) : null;
+        if (!m) return null;
+        const p = m.memberProfile || {};
+        return (
+          <PersonProfilePanel
+            open onClose={() => setProfileId(null)} testId="member-profile-panel"
+            title={m.displayName || m.email || m.phone || m.id}
+            sections={[
+              { title: t('people.section.account'), items: [
+                { label: t('people.field.email'), value: m.email },
+                { label: t('people.field.phone'), value: m.phone },
+                { label: t('people.field.status'), value: statusLabel(m.accountStatus || 'active') },
+                { label: t('people.field.joined'), value: joinedDate(m.createdAt) },
+              ] },
+              { title: t('people.section.fitness'), testId: 'member-fitness-section', items: [
+                { label: t('people.field.goals'), value: memberGoals(p).map(humanise).join(', ') },
+                { label: t('people.field.level'), value: p.fitnessLevel ? humanise(p.fitnessLevel) : null },
+                { label: t('people.field.workoutTimes'), value: (p.preferredWorkoutTimes || []).map(humanise).join(', ') },
+              ] },
+            ]}
+          >
+            <MemberPersonalSection member={m} />
+          </PersonProfilePanel>
+        );
+      })()}
     </div>
   );
 }
