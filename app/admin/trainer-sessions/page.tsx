@@ -200,18 +200,18 @@ export default function TrainerSessionsPage() {
               extraFilters={
                 <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t('tsess.filtersLabel')}>
                   <Select
-                    size="sm" className="!w-auto" aria-label={t('tsess.filter.status')} data-testid="tsess-filter-status"
+                    size="sm" className="!min-h-9 !w-auto" aria-label={t('tsess.filter.status')} data-testid="tsess-filter-status"
                     value={status} onChange={e => setStatus(e.target.value as SessionStatus | 'all')}
                   >
                     <option value="all">{t('tsess.filter.all')}</option>
                     {SESSION_STATUSES.map(s => <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>)}
                   </Select>
                   <Input
-                    type="date" size="sm" className="!w-auto min-w-0" aria-label={t('tsess.filter.from')} title={t('tsess.filter.from')}
+                    type="date" size="sm" className="!min-h-9 !w-auto min-w-0" aria-label={t('tsess.filter.from')} title={t('tsess.filter.from')}
                     data-testid="tsess-filter-from" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}
                   />
                   <Input
-                    type="date" size="sm" className="!w-auto min-w-0" aria-label={t('tsess.filter.to')} title={t('tsess.filter.to')}
+                    type="date" size="sm" className="!min-h-9 !w-auto min-w-0" aria-label={t('tsess.filter.to')} title={t('tsess.filter.to')}
                     data-testid="tsess-filter-to" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}
                   />
                   {filtered && (

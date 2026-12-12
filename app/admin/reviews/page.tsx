@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, AdminReview, ReviewAction, ReviewKind, ReviewStatus } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, Segmented, SkeletonText } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, Segmented, SkeletonText, tabListKeys } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
 import { Stars } from '@/components/reviews';
 
@@ -70,7 +70,7 @@ export default function AdminReviewsPage() {
       />
       <div className="flex flex-wrap items-center gap-3">
         <Segmented value={kind} options={[['gym', 'Gyms'], ['trainer', 'Trainers']]} onChange={v => setKind(v as ReviewKind)} />
-        <div role="tablist" aria-label="Review status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+        <div role="tablist" onKeyDown={tabListKeys} aria-label="Review status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {TABS.map(([value, label]) => (
             <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
               className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${tab === value ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

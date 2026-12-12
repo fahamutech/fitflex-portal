@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 
 export { ToastProvider, useToast } from './ui/toast';
 export type { ToastApi, ToastOptions, ToastTone } from './ui/toast';
-export { Toolbar, FilterChip, Tabs, TabPanel, KeyValueList, FeatureCard, QueueCard, FormSection, usePagedSearch, ListSearch, Pager, FormHeading } from './ui/kit';
+export { Toolbar, FilterChip, Tabs, TabPanel, KeyValueList, FeatureCard, QueueCard, FormSection, usePagedSearch, ListSearch, Pager, FormHeading, tabListKeys } from './ui/kit';
 export type { TabItem } from './ui/kit';
 
 /* ─────────────────────────────────────────────
@@ -374,7 +374,8 @@ export function Divider({ className }: { className?: string }) {
 /* ─────────────────────────────────────────────
    EmptyState
    ───────────────────────────────────────────── */
-export function EmptyState({ title, body, action, icon }: { title: ReactNode; body?: ReactNode; action?: ReactNode; /** Optional lucide icon node shown above the title. */ icon?: ReactNode }) {
+export function EmptyState({ title, body, action, icon, pageHeading = false }: { title: ReactNode; body?: ReactNode; action?: ReactNode; /** Optional lucide icon node shown above the title. */ icon?: ReactNode; /** Phase 2B S9: set when this state is the whole page, so the title is its main heading (h1). */ pageHeading?: boolean }) {
+  const Title = pageHeading ? 'h1' : 'div';
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-[var(--radius-xl)] border border-dashed border-[var(--color-border-primary)] bg-[var(--color-bg-primary)] px-6 py-12 text-center">
       {icon && (
@@ -382,7 +383,7 @@ export function EmptyState({ title, body, action, icon }: { title: ReactNode; bo
           {icon}
         </div>
       )}
-      <div className="text-sm font-semibold text-[var(--color-fg-secondary)]">{title}</div>
+      <Title className="text-sm font-semibold text-[var(--color-fg-secondary)]">{title}</Title>
       {body && <div className="max-w-xs text-sm text-[var(--color-fg-quaternary)]">{body}</div>}
       {action}
     </div>
@@ -399,8 +400,11 @@ export function ErrorState({
   onRetry,
   retryLabel,
   className,
+  pageHeading = false,
 }: {
   title: ReactNode;
+  /** Phase 2B S9: set when this state is the whole page, so the title is its main heading (h1). */
+  pageHeading?: boolean;
   message?: ReactNode;
   onRetry?: () => void;
   /** Label for the retry button; the button shows only when onRetry is given. */
@@ -417,7 +421,9 @@ export function ErrorState({
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
         </svg>
       </div>
-      <div className="text-sm font-semibold text-[var(--color-error-800)]">{title}</div>
+      {pageHeading
+        ? <h1 className="text-sm font-semibold text-[var(--color-error-800)]">{title}</h1>
+        : <div className="text-sm font-semibold text-[var(--color-error-800)]">{title}</div>}
       {message && <div className="max-w-sm text-sm text-[var(--color-error-800)] [overflow-wrap:anywhere]">{message}</div>}
       {onRetry && retryLabel && <Button variant="secondary" size="sm" onClick={onRetry}>{retryLabel}</Button>}
     </div>

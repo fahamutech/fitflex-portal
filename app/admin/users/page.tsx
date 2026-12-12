@@ -278,8 +278,8 @@ export default function PortalUsersPage() {
         description="Manage staff accounts that can access this admin portal. Only super-admins can create or delete portal users."
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <Button variant="secondary" size="sm" onClick={load} disabled={loading} aria-label="Refresh" title="Refresh">
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
             {isSuperAdmin && (
               <Button variant="primary" size="sm" onClick={() => setShowCreate(v => !v)}>

@@ -308,8 +308,8 @@ export default function OwnersPage() {
         description={(loading || loadFailed) && !owners.length ? undefined : `${owners.length} gym owners registered.`}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <Button variant="secondary" size="sm" onClick={load} disabled={loading} aria-label="Refresh" title="Refresh">
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
             <Button variant="primary" size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" /> Add owner

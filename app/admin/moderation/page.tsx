@@ -4,7 +4,7 @@ import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, ModerationCounts, ModerationEntityType, ModerationRow, ModerationStatus } from '@/lib/api';
 import { ENTITY_TYPES, STATUS_KEY, STATUS_TAB_ORDER, STATUS_TONE, TYPE_KEY, dateTime, errorKey } from '@/lib/moderation';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, PageHeader, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, PageHeader, SkeletonTable, Table, TBody, Td, Th, THead, Tr, tabListKeys } from '@/components/shared';
 import { ModerationEntityView } from '@/components/moderation-entity';
 
 const PAGE = 25;
@@ -77,7 +77,7 @@ export default function ModerationPage() {
       />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={() => load(0)} data-testid="moderation-retry">{t('pro.retry')}</Button></span></Alert>}
 
-      <div role="tablist" aria-label="Listing type" className="flex flex-wrap gap-1 border-b border-[var(--color-border-secondary)]">
+      <div role="tablist" onKeyDown={tabListKeys} aria-label="Listing type" className="flex flex-wrap gap-1 border-b border-[var(--color-border-secondary)]">
         {ENTITY_TYPES.map(ty => (
           <button key={ty} role="tab" aria-selected={type === ty} onClick={() => { setType(ty); setRows(null); }} data-testid={`moderation-type-${ty}`}
             className={`-mb-px min-h-10 border-b-2 px-4 py-2 text-sm ${type === ty ? 'border-[var(--color-brand-600)] font-semibold text-[var(--color-fg-primary)]' : 'border-transparent text-[var(--color-fg-tertiary)]'}`}>
@@ -87,7 +87,7 @@ export default function ModerationPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Moderation status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+        <div role="tablist" onKeyDown={tabListKeys} aria-label="Moderation status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {STATUS_TAB_ORDER.map(s => (
             <button key={s} role="tab" aria-selected={status === s} onClick={() => { setStatus(s); setRows(null); }} data-testid={`moderation-tab-${s}`}
               className={`flex min-h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${status === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

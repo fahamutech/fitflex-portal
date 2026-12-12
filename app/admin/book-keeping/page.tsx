@@ -124,8 +124,8 @@ export default function BookKeepingPage() {
         title="Book Keeping"
         description="Financial overview — money in (subscriptions) vs money out (gym payouts)."
         actions={
-          <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button variant="secondary" size="sm" onClick={load} disabled={loading} aria-label="Refresh" title="Refresh">
+            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         }
       />
@@ -137,8 +137,10 @@ export default function BookKeepingPage() {
         {DATE_PRESETS.map(p => (
           <button
             key={p.key}
+            type="button"
+            aria-pressed={dateRange === p.key}
             onClick={() => setDateRange(p.key)}
-            className={`px-3 py-1.5 text-xs rounded-[var(--radius-lg)] font-medium border transition-colors ${
+            className={`hit-target min-h-9 px-3 py-1.5 text-xs rounded-[var(--radius-lg)] font-medium border transition-colors ${
               dateRange === p.key
                 ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)] border-[var(--color-brand-200)]'
                 : 'text-[var(--color-fg-tertiary)] border-[var(--color-border-secondary)] hover:bg-[var(--color-bg-tertiary)]'
@@ -151,14 +153,16 @@ export default function BookKeepingPage() {
           <div className="flex items-center gap-2 ml-2">
             <input
               type="date"
-              className="ui-input !h-8 !text-xs !px-2"
+              className="ui-input !h-9 !text-xs !px-2"
+              aria-label="From date"
               value={customFrom}
               onChange={e => setCustomFrom(e.target.value)}
             />
             <span className="text-xs text-[var(--color-fg-quaternary)]">to</span>
             <input
               type="date"
-              className="ui-input !h-8 !text-xs !px-2"
+              className="ui-input !h-9 !text-xs !px-2"
+              aria-label="To date"
               value={customTo}
               onChange={e => setCustomTo(e.target.value)}
             />

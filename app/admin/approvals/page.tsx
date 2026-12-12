@@ -141,8 +141,10 @@ export default function ApprovalsPage() {
                   {(['pending_approval', 'approved', 'rejected', 'all'] as const).map(f => (
                     <button
                       key={f}
+                      type="button"
+                      aria-pressed={filter === f}
                       onClick={() => setFilter(f)}
-                      className={`px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
+                      className={`hit-target inline-flex min-h-9 items-center px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
                         filter === f ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)]' : 'text-[var(--color-fg-tertiary)] hover:bg-[var(--color-bg-tertiary)]'
                       }`}
                     >
