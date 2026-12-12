@@ -169,6 +169,8 @@ test.describe('Payments: who approved (4) and names as written (7)', () => {
     await mockApi(page, ({ method, path }) => (method === 'GET' && path === '/admin/payment-requests' ? { json: [
       { ...twoAdminApproved, id: 'pay-a', decidedBy: 'admin-2', decidedByName: 'dqa-admin@example.com', member: { displayName: 'Approved By Other' } },
       { ...twoAdminApproved, id: 'pay-b', decidedBy: 'admin-1', decidedByName: 'Me Admin', member: { displayName: 'Approved By Me' } },
+      { ...twoAdminApproved, id: 'pay-d', decidedBy: 'azampay', decidedByName: null, member: { displayName: 'Paid By AzamPay' } },
+      { ...twoAdminApproved, id: 'pay-e', decidedBy: 'system:b2b-billing', decidedByName: null, member: { displayName: 'Paid By System' } },
       { ...twoAdminApproved, id: 'pay-c', decidedBy: 'admin-4', decidedByName: null, member: { displayName: 'Approved By Unknown' },
         requestedAt: '2026-10-18T08:00:00.000Z',
         changeRequestedStatus: 'rejected', changeRequestedBy: 'admin-5', changeRequestedByName: 'dqa-admin2@example.com',
@@ -184,6 +186,9 @@ test.describe('Payments: who approved (4) and names as written (7)', () => {
     const cls = await other.getByTestId('payment-verified-by').getAttribute('class');
     await expect(other.getByTestId('payment-approved-by')).toHaveAttribute('class', cls!);
     await expect(rows.filter({ hasText: 'Approved By Me' }).getByTestId('payment-approved-by')).toContainText('Approved by you');
+    // A provider or the system decided these: never "another admin".
+    await expect(rows.filter({ hasText: 'Paid By AzamPay' }).getByTestId('payment-approved-by')).toHaveText('Confirmed by AzamPay · 19 Oct 2026, 13:00');
+    await expect(rows.filter({ hasText: 'Paid By System' }).getByTestId('payment-approved-by')).toHaveText('Approved automatically · 19 Oct 2026, 13:00');
     // A pending change request is the one audit line that matters there.
     const changed = rows.filter({ hasText: 'Approved By Unknown' });
     await expect(changed.getByTestId('payment-change-requested-by')).toContainText('dqa-admin2@example.com asked to change this to Rejected');

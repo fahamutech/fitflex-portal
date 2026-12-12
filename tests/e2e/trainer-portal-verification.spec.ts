@@ -163,6 +163,26 @@ test.describe('verification on', () => {
     await expect(page.getByTestId('tr-payouts')).not.toContainText('in the FitFlex app');
   });
 
+  test('an approved trainer is told they are verified, not their business', async ({ page }) => {
+    await signIn(page);
+    await mockApi(page, { case: { id: 'case_1', partnerType: 'trainer', status: 'approved', reasonNote: null } });
+    await page.goto('/trainer/verification/');
+    await expect(page.getByTestId('pv-status')).toContainText('Verified');
+    await expect(page.getByText('You are verified.')).toBeVisible();
+    await expect(page.getByText('Your business is verified.')).toHaveCount(0);
+  });
+
+  test('during the payout-account waiting period, payouts say there is nothing to fix', async ({ page }) => {
+    await signIn(page);
+    await mockApi(page, {}, (seen, route) => (seen.path === '/trainer/statements'
+      ? route.fulfill({ json: { statements: [], payoutReady: false, payoutBlockedBy: 'payout_account_cooling_off' } }) : undefined));
+    await page.goto('/trainer/payouts/');
+    await expect(page.getByTestId('tr-payout-blocked')).toContainText('still in its waiting period');
+    await expect(page.getByTestId('tr-payout-cooling-off')).toHaveText('There is nothing to fix: payouts start once the waiting period is over.');
+    await expect(page.getByTestId('tr-payout-open-verification')).toHaveCount(0);
+    await expect(page.getByText('Fix this under Verification.')).toHaveCount(0);
+  });
+
   test('another signed-in role cannot open a trainer\'s verification page', async ({ page }) => {
     await page.addInitScript(u => { localStorage.setItem('token', 'tok'); localStorage.setItem('user', JSON.stringify(u)); }, { id: 'owner-1', userType: 'gym_operator', gymId: 'gym-1' });
     const api = await mockApi(page);
