@@ -97,9 +97,9 @@ async function mockApi(page: Page, opts: { partnerType: 'vendor' | 'gym_owner'; 
       if (d) Object.assign(d, body); else kyc.documents.push({ id: `doc_${details[1]}`, requirementKey: details[1], status: 'pending', hasFile: false, fileName: null, ...body });
       return ok();
     }
-    if (path === '/me/kyc/settlement-accounts' && method === 'POST') { await new Promise(r => setTimeout(r, 250)); kyc.settlementAccounts.push({ id: `acc_${kyc.settlementAccounts.length + 1}`, currency: 'TZS', status: 'pending_verification', isPrimary: false, branch: null, createdAt: '2026-12-03T08:00:00.000Z', ...body }); return ok(); }
+    if (path === '/me/kyc/settlement-accounts' && method === 'POST') { await new Promise(r => setTimeout(r, 250)); kyc.settlementAccounts.push({ id: `acc_${kyc.settlementAccounts.length + 1}`, currency: 'TZS', status: 'pending_verification', isPrimary: false, branch: null, createdAt: '2026-12-03T08:00:00.000Z', ...body }); return route.fulfill({ json: { account: kyc.settlementAccounts[kyc.settlementAccounts.length - 1] } }); }
     const account = path.match(/^\/me\/kyc\/settlement-accounts\/(\w+)$/);
-    if (account && method === 'DELETE') { kyc.settlementAccounts = kyc.settlementAccounts.filter(a => a.id !== account[1]); return ok(); }
+    if (account && method === 'DELETE') { kyc.settlementAccounts = kyc.settlementAccounts.filter(a => a.id !== account[1]); return route.fulfill({ json: { ok: true } }); }
     if (path === '/me/kyc/agreements' && method === 'GET') return route.fulfill({ json: { agreements: [{ agreementType: 'partner_terms', version: '2026-10', reference: 'FF-PT-2026-10 (draft)', title: 'Partner terms', lang: 'en', sections: [{ heading: '1. Payouts', text: 'Draft text.' }], acceptedAt: kyc.agreements.partner_terms }] } });
     if (path === '/me/kyc/agreements' && method === 'POST') { kyc.agreements[body.agreementType] = '2026-12-03T08:00:00.000Z'; return ok(); }
     if (path === '/me/kyc/submit') { ensureCase().status = 'submitted'; return ok(); }

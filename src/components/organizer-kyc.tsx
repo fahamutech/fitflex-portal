@@ -280,8 +280,9 @@ function PayoutSection({ kyc, items, editable, onSaved }: SectionProps) {
     if (!token) return;
     setBusy(true);
     try {
-      const next = await api.myKycAddSettlementAccount(token, { method: form.method, provider: form.provider, accountName: form.accountName, accountNumber: form.accountNumber, ...(form.branch ? { branch: form.branch } : {}) });
-      onSaved(next); toast.success(t('organizer.kyc.saved'));
+      // The server answers the new account only ({ account }): the record is read again (it was used as the whole record, which broke the page).
+      await api.myKycAddSettlementAccount(token, { method: form.method, provider: form.provider, accountName: form.accountName, accountNumber: form.accountNumber, ...(form.branch ? { branch: form.branch } : {}) });
+      onSaved(await api.myKyc(token)); toast.success(t('organizer.kyc.saved'));
       setForm(f => ({ ...f, accountName: '', accountNumber: '', branch: '' }));
     } catch (err) { toast.error(t(errorKey(err))); } finally { setBusy(false); }
   }

@@ -139,3 +139,26 @@ export const PARTNER_INBOX = process.env.NEXT_PUBLIC_PARTNER_INBOX === 'true';
  * (/me, /me/profile, /me/identifiers…); the server's Identity V2 flags decide what is offered. Default off.
  */
 export const PARTNER_ACCOUNT = process.env.NEXT_PUBLIC_PARTNER_ACCOUNT === 'true';
+
+/**
+ * Trainer workspace on the web (Partner Portal parity, slice 4; owner decision 2026-12-03): a trainer who already has
+ * a FitFlex trainer profile may sign in to the portal and gets the /trainer area. Slice 4A part 1: dashboard,
+ * professional profile and weekly hours. Off, the sign-in page refuses a trainer as before, no trainer persona is
+ * offered and /trainer shows "not available yet". Only routes the app already calls (/trainer/me, PUT /trainer/me…).
+ * Default off.
+ */
+export const TRAINER_PORTAL = process.env.NEXT_PUBLIC_TRAINER_PORTAL === 'true';
+
+/**
+ * Buying a trainer pass or a gym member plan from the trainer workspace, and paying a trainer pass by mobile money
+ * (AzamPay) there. Needs TRAINER_PORTAL. Kept apart from it so the workspace can be switched on without web payments.
+ * The server decides what can be paid (its AZAMPAY_TRAINER_PRODUCTS switch); this only shows the buttons. Default off.
+ */
+export const TRAINER_PAY = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_PAY === 'true';
+
+/**
+ * Registering as a trainer from the portal (/trainer/register): prove a mobile number or email with a code, choose a
+ * four-digit PIN, accept the partner agreement and fill in the profile. Needs TRAINER_PORTAL. Only routes the app
+ * already calls (/auth/register/*, /me/terms, /trainer/register); the server needs its PIN sign-in on. Default off.
+ */
+export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_REGISTRATION === 'true';

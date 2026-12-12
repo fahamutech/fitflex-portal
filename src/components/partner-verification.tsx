@@ -13,6 +13,8 @@ import { useApp } from '../../app/providers';
 // What each document needs besides its file (functions: src/shared/partner-kyc-requirements.mjs, DOCUMENT_REQUIREMENTS).
 const DOCS: Record<string, { types: string[]; fields: string[]; expires?: boolean }> = {
   owner_id: { types: ['national_id', 'passport'], fields: ['documentNumber'], expires: true },
+  trainer_id: { types: ['national_id', 'passport'], fields: ['documentNumber'], expires: true },
+  certification: { types: ['certification'], fields: ['issuer', 'documentNumber', 'issuedOn'], expires: true },
   representative_id: { types: ['national_id', 'passport'], fields: ['documentNumber'], expires: true },
   business_registration: { types: ['business_registration'], fields: ['documentNumber'] },
   tin_certificate: { types: ['tin_certificate'], fields: ['documentNumber'] },
@@ -24,6 +26,8 @@ const DOCS: Record<string, { types: string[]; fields: string[]; expires?: boolea
 const PERSON: Record<string, { role: string; fields: string[] }> = {
   gym_owner: { role: 'principal', fields: ['phone', 'email', 'address', 'relationship'] },
   vendor: { role: 'authorised_representative', fields: ['nationality', 'position'] },
+  // A trainer is their own principal. Tanzanians give a NIDA number, others a passport (the server checks this).
+  trainer: { role: 'principal', fields: ['phone', 'email', 'address'] },
 };
 const COUNTRIES: Record<string, string> = { TZ: 'Tanzania', KE: 'Kenya', UG: 'Uganda', RW: 'Rwanda', BI: 'Burundi', CD: 'DR Congo' };
 const RELATIONSHIPS = ['owner', 'co_owner', 'director', 'manager', 'employee', 'other'];
@@ -35,7 +39,7 @@ const DONE = new Set<KycItemStatus>(['complete', 'submitted']);
 const FILE_MAX = 10 * 1024 * 1024;
 const has = (key: string): key is MessageKey => key in messages.en;
 
-type Kind = 'gym' | 'vendor';
+type Kind = 'gym' | 'vendor' | 'trainer';
 type Editable = (item: KycChecklistItem) => boolean;
 type Ctx = { kyc: MyKyc; editable: Editable; onSaved: (next: MyKyc, notice?: string) => void; fail: (err: unknown) => string };
 
@@ -57,7 +61,8 @@ function ItemRow({ item, kind, children }: { item: KycChecklistItem; kind: Kind;
   // Items that live elsewhere: the gym's own profile and rate card, the shop's contact number and categories.
   const elsewhere = item.by === 'partner' && !DONE.has(item.status)
     ? (item.key.startsWith('operational.') || item.key === 'business.gym_location' ? 'manage'
-      : item.key === 'business.contact' || item.key === 'marketplace.product_categories' ? 'profile' : null)
+      : item.key === 'business.contact' || item.key === 'marketplace.product_categories' ? 'profile'
+      : item.key === 'professional.specialisation' ? 'trainerProfile' : null)
     : null;
   return (
     <li className="space-y-2 py-3" data-testid={`pv-item-${item.key}${item.gymId ? `-${item.gymId}` : ''}`}>
@@ -68,6 +73,8 @@ function ItemRow({ item, kind, children }: { item: KycChecklistItem; kind: Kind;
           {item.missingFields && item.missingFields.length > 0 && <p className="text-xs text-[var(--color-fg-tertiary)]">{fmt(t('pv.item.missingFields'), { fields: item.missingFields.map(f => label(f)).join(', ') })}</p>}
           {item.note && <p className="text-xs text-[var(--color-error-700)]">{item.note}</p>}
           {elsewhere === 'manage' && kind === 'gym' && <p className="text-xs text-[var(--color-fg-tertiary)]">{t('pv.item.fixInManage')} <Link className="underline" href="/owner/manage/">{t('pv.item.openManage')}</Link></p>}
+          {elsewhere === 'trainerProfile' && kind === 'trainer' && <p className="text-xs text-[var(--color-fg-tertiary)]">{t('tr.ver.fixInProfile')} <Link className="underline" href="/trainer/profile/">{t('tr.ver.openProfile')}</Link></p>}
+          {kind === 'trainer' && item.key === 'identity.idNumber' && item.status !== 'complete' && <p className="text-xs text-[var(--color-fg-tertiary)]">{t('tr.ver.idHint')}</p>}
           {elsewhere === 'profile' && kind === 'vendor' && <p className="text-xs text-[var(--color-fg-tertiary)]">{t('pv.item.fixInProfile')} <Link className="underline" href="/vendor/profile/">{t('pv.item.openProfile')}</Link></p>}
         </div>
         <Badge tone={ITEM_TONE[item.status] ?? 'gray'}>{t(`pv.item.status.${item.status}` as MessageKey)}</Badge>
@@ -257,7 +264,9 @@ function PayoutAccounts({ kyc, editable, onSaved, fail, item, onUnsure }: Ctx & 
     if (!token || busy) return;
     setBusy(true); setError(null);
     try {
-      onSaved(await api.myKycAddSettlementAccount(token, { method: form.method, provider: form.provider.trim(), accountName: form.accountName.trim(), accountNumber: form.accountNumber.trim(), ...(form.method === 'bank' && form.branch.trim() ? { branch: form.branch.trim() } : {}) }), t('pv.saved'));
+      // The server answers the new account only: the record (and its checklist) is read again.
+      await api.myKycAddSettlementAccount(token, { method: form.method, provider: form.provider.trim(), accountName: form.accountName.trim(), accountNumber: form.accountNumber.trim(), ...(form.method === 'bank' && form.branch.trim() ? { branch: form.branch.trim() } : {}) });
+      onSaved(await api.myKyc(token), t('pv.saved'));
       setAdding(false); setForm(f => ({ ...f, accountName: '', accountNumber: '', branch: '' }));
     } catch (err) {
       if (err instanceof ApiError) setError(fail(err));
@@ -268,7 +277,7 @@ function PayoutAccounts({ kyc, editable, onSaved, fail, item, onUnsure }: Ctx & 
   async function confirmRemove() {
     if (!token || !remove || busy) return;
     setBusy(true); setError(null);
-    try { onSaved(await api.myKycRemoveSettlementAccount(token, remove.id), t('pv.saved')); setRemove(null); }
+    try { await api.myKycRemoveSettlementAccount(token, remove.id); onSaved(await api.myKyc(token), t('pv.saved')); setRemove(null); }
     catch (err) { setError(fail(err)); setRemove(null); } finally { setBusy(false); }
   }
   return (

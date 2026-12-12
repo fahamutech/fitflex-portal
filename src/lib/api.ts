@@ -1,5 +1,7 @@
 // Thin client for the bfast-functions backend.
 
+import { TRAINER_PORTAL } from './flags';
+
 const BASE = process.env.NEXT_PUBLIC_API_BASE || 'https://fitflex-faas.bfast.smartstock.co.tz';
 /** The API server address (for feature modules that build their own requests, e.g. src/lib/shop-banners.ts). */
 export const API_BASE = BASE;
@@ -89,6 +91,9 @@ const PORTAL_SIGN_IN_ROLES = [
   // Running-event organizers and their staff (events S2, decision D3). Never created here: POST /me/organizer does.
   { requestedRole: 'event_organizer', existingOnly: true },
   { requestedRole: 'organizer_staff', existingOnly: true },
+  // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL). Last: someone who also runs a gym or a shop lands
+  // there first and can switch. Never created here.
+  ...(TRAINER_PORTAL ? [{ requestedRole: 'trainer', existingOnly: true }] : []),
 ];
 /** Session user types that open the vendor area (/vendor). */
 export const VENDOR_USER_TYPES = new Set(['vendor', 'vendor_staff']);
@@ -1575,13 +1580,15 @@ export const api = {
     return body as MyKyc;
   },
   myKycAddSettlementAccount: (token: string, body: { method: 'bank' | 'mobile_money'; provider: string; accountName: string; accountNumber: string; branch?: string }) =>
-    request<MyKyc>('/me/kyc/settlement-accounts', { method: 'POST', body: JSON.stringify(body) }, token),
+    // Answers the new account only ({ account }), not the whole record: read /me/kyc again afterwards.
+    request<{ account: KycSettlementAccount }>('/me/kyc/settlement-accounts', { method: 'POST', body: JSON.stringify(body) }, token),
   /** A document's details (the file is attached separately). Fields left out keep their stored value. */
   myKycDocumentDetails: (token: string, requirementKey: string, body: { docType?: string; documentNumber?: string | null; issuer?: string | null; issuedOn?: string | null; expiresOn?: string | null }) =>
     request<MyKyc>(`/me/kyc/documents/${encodeURIComponent(requirementKey)}`, { method: 'PUT', body: JSON.stringify(body) }, token),
   /** Removes a payout account that has not been verified yet. */
   myKycRemoveSettlementAccount: (token: string, accountId: string) =>
-    request<MyKyc>(`/me/kyc/settlement-accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' }, token),
+    // Answers { ok: true }, not the whole record: read /me/kyc again afterwards.
+    request<{ ok: boolean }>(`/me/kyc/settlement-accounts/${encodeURIComponent(accountId)}`, { method: 'DELETE' }, token),
   myKycAgreements: (token: string, lang: 'en' | 'sw') => request<{ agreements: MyKycAgreement[] }>(`/me/kyc/agreements${qs({ lang })}`, {}, token),
   myKycAcceptAgreement: (token: string, body: { agreementType: string; version: string }) =>
     request<MyKyc>('/me/kyc/agreements', { method: 'POST', body: JSON.stringify(body) }, token),

@@ -43,6 +43,19 @@ test('owner dashboard shows what FitFlex pays, from statements, and no bands or 
   }
 });
 
+test('phone: the cards fit the screen, also with no statement yet and long one-line text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { id: 'owner-1', userType: 'gym_operator', gymId: 'gym-1', email: 'owner@example.com' },
+    { ...base, settlement: { rates: settlement.rates, latest: null, awaitingPaymentTzs: 0, lastPaid: null } });
+  await expect(page.getByText('No statement yet')).toBeVisible();
+  const over = await page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    return { doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, main: main.scrollWidth - main.clientWidth };
+  });
+  expect(over.doc, 'document scrolls sideways').toBeLessThanOrEqual(1);
+  expect(over.main, 'main scrolls sideways').toBeLessThanOrEqual(1);
+});
+
 test('gym staff without the payments permission see the dashboard without any payment figures', async ({ page }) => {
   await open(page, { id: 'staff-1', userType: 'gym_staff', gymId: 'gym-1', aclPermissions: ['checkins'], email: 'staff@example.com' }, { ...base, settlement: null });
   await expect(page.getByTestId('dash-rates')).toHaveCount(0);
