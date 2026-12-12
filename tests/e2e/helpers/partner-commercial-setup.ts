@@ -23,6 +23,12 @@ export default async function setup() {
       await db.transaction(async (trx: { raw: (sql: string) => Promise<unknown> }) => {
         await trx.raw("SET LOCAL fitflex.audit_test_bypass = 'on'");
         for (const sql of [
+          // P4c usage tables first (they point at charges, packs, requests and accounts). The migration's seeded meters stay.
+          'DELETE FROM "PartnerUsageRating"', 'DELETE FROM "PartnerUsageAllocation"', 'DELETE FROM "PartnerUsagePackEvent"', 'DELETE FROM "PartnerUsageReservation"',
+          'DELETE FROM "PartnerUsageDispute"', 'DELETE FROM "PartnerUsageException"', 'DELETE FROM "PartnerUsageEvent"', 'DELETE FROM "PartnerUsagePack"', 'DELETE FROM "PartnerUsagePeriod"',
+          'DELETE FROM "PartnerUsageOverageAuthorization"', 'DELETE FROM "PartnerUsageBudget"', 'DELETE FROM "PartnerUsageAllowance"', 'DELETE FROM "PartnerUsageRateVersion"', 'DELETE FROM "PartnerUsageSourceCursor"',
+          `DELETE FROM "PartnerUsageMeterVersion" WHERE "approvedBy" IS DISTINCT FROM 'migration_review'`, 'DELETE FROM "PartnerUsageMeter" m WHERE NOT EXISTS (SELECT 1 FROM "PartnerUsageMeterVersion" v WHERE v."meterId" = m.id)',
+          'DELETE FROM "PartnerUnappliedCase"',
           // P4 billing tables first (they point at subscriptions, accounts and plan versions).
           `DELETE FROM "PaymentRequest" WHERE "partnerNoticeId" IS NOT NULL`, 'DELETE FROM "PartnerSubscriptionAgreement"', 'DELETE FROM "PartnerBillingNotification"', 'DELETE FROM "PartnerBillingEvent"',
           'DELETE FROM "PartnerFinancialAdjustment"', 'DELETE FROM "PartnerCreditEntry"', 'DELETE FROM "PartnerCreditNote"', 'DELETE FROM "PartnerPaymentAllocation"', 'DELETE FROM "PartnerPaymentNotice"',
