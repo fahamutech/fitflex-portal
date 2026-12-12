@@ -12,6 +12,7 @@ import { ColumnDef, DataTable } from '@/components/data-table';
 import { VendorAreaPicker } from '@/components/vendor-area-picker';
 import { PartnerMediaRowAction, PartnerMediaSetDialog } from '@/components/partner-media-set-dialog';
 import type { PartnerSubject } from '@/lib/partner-media';
+import { PersonProfilePanel, ProfileNameButton, MemberPersonalSection, joinedDate, humanise, memberGoals } from '@/components/person-profile-panel';
 import { areaLabel, deliveryIds, freeTextRegions, hasNoArea, indexAreas, localiseAreas, regionOf, suggestAreas, usableAreas } from '@/lib/vendor-areas';
 
 type T = ReturnType<typeof useApp>['t'];
@@ -88,6 +89,8 @@ export default function VendorsPage() {
   const [vendors, setVendors] = useState<VendorSummary[]>([]);
   const [mediaSubject, setMediaSubject] = useState<PartnerSubject | null>(null);
   const [loading, setLoading] = useState(true);
+  // Read-only profile panel (admin people-profile scope). Business details only: no KYC identity data.
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -231,7 +234,7 @@ export default function VendorsPage() {
     {
       key: 'displayName', header: t('vendors.business'), sortable: true,
       cell: (vendor) => <div>
-        <p className="font-medium text-[var(--color-fg-primary)]">{vendor.vendorProfile?.businessName || vendor.displayName || vendor.id}</p>
+        <ProfileNameButton name={vendor.vendorProfile?.businessName || vendor.displayName || vendor.id} onOpen={() => setProfileId(vendor.id)} testId="vendor-open-profile" />
         <p className="text-xs text-[var(--color-fg-quaternary)]">{vendor.vendorProfile?.businessCategory || vendor.vendorProfile?.address || vendor.id}</p>
       </div>,
     },
@@ -249,6 +252,10 @@ export default function VendorsPage() {
     {
       key: 'accountStatus', header: t('vendors.account'), sortable: true,
       cell: (vendor) => <Badge tone={vendor.accountStatus === 'active' ? 'success' : 'danger'}>{t(vendor.accountStatus === 'active' ? 'vendors.active' : 'vendors.suspended')}</Badge>,
+    },
+{
+      key: 'createdAt', header: t('people.joined'), sortable: true,
+      cell: (vendor: VendorSummary) => <span className="whitespace-nowrap text-xs tabular-nums" data-testid="person-joined">{joinedDate(vendor.createdAt) ?? '—'}</span>,
     },
     ...(showAreas ? [{
       key: 'areas', header: t('vendors.areas.title'),
@@ -354,5 +361,34 @@ export default function VendorsPage() {
     </Dialog>
 
     <PartnerMediaSetDialog subject={mediaSubject} onClose={() => setMediaSubject(null)} />
+
+    {(() => {
+      const v = profileId ? vendors.find(x => x.id === profileId) : null;
+      if (!v) return null;
+      const vp = v.vendorProfile || {};
+      return (
+        <PersonProfilePanel
+          open onClose={() => setProfileId(null)} testId="vendor-profile-panel"
+          title={vp.businessName || v.displayName || v.id}
+          description={vp.businessName && v.displayName && v.displayName !== vp.businessName ? v.displayName : undefined}
+          sections={[
+            { title: t('people.section.business'), items: [
+              { label: t('people.field.category'), value: vp.businessCategory },
+              { label: t('people.field.address'), value: vp.address },
+              { label: t('people.field.email'), value: v.email },
+              { label: t('people.field.phone'), value: v.phone },
+            ] },
+            { title: t('people.section.account'), testId: 'vendor-account-section', items: [
+              { label: t('people.field.approval'), value: t(`vendors.${v.approvalStatus === 'pending_approval' ? 'pending' : v.approvalStatus}`) },
+              { label: t('people.field.status'), value: t(v.accountStatus === 'active' ? 'vendors.active' : 'vendors.suspended') },
+              { label: t('people.field.verification'), value: <KycBadge vendor={v} t={t} /> },
+              { label: t('people.field.commission'), value: `${v.commissionPct ?? 10}%` },
+              { label: t('people.field.products'), value: String(v.productCount) },
+              { label: t('people.field.joined'), value: joinedDate(v.createdAt) },
+            ] },
+          ]}
+        />
+      );
+    })()}
   </div>;
 }
