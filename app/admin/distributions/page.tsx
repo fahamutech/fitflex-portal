@@ -207,8 +207,8 @@ export default function DistributionsPage() {
         title="Gym Payment Distribution"
         description={`Period-based distribution · ${periods.length > 0 ? `${periods[0].periodDays}-day periods` : ''} · ${rows.length} records`}
         actions={
-          <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button variant="secondary" size="sm" onClick={load} disabled={loading} aria-label="Refresh" title="Refresh">
+            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         }
       />
@@ -250,8 +250,10 @@ export default function DistributionsPage() {
                   {(['all', 'outstanding', 'paid'] as const).map(f => (
                     <button
                       key={f}
+                      type="button"
+                      aria-pressed={balanceFilter === f}
                       onClick={() => setBalanceFilter(f)}
-                      className={`px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
+                      className={`hit-target inline-flex min-h-9 items-center px-3 py-1 text-xs rounded-[var(--radius-full)] font-medium transition-colors ${
                         balanceFilter === f
                           ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)]'
                           : 'text-[var(--color-fg-tertiary)] hover:bg-[var(--color-bg-tertiary)]'

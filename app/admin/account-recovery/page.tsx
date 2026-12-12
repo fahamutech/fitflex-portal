@@ -4,7 +4,7 @@ import { KeyRound, RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, RecoveryFilter, RecoveryRow } from '@/lib/api';
 import { RECOVERY_FILTERS, RECOVERY_TONE, whenText } from '@/lib/recovery';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch, tabListKeys } from '@/components/shared';
 import { oldestFirst, waitingText } from '@/lib/waiting';
 import { RecoveryCase } from '@/components/account-recovery';
 import { fill } from '@/components/communication-shared';
@@ -91,7 +91,7 @@ export default function AccountRecoveryPage() {
         </Card>
       ) : (
         <>
-          <div role="tablist" aria-label={t('rec.title')} className="flex w-fit max-w-full flex-wrap gap-1 self-start rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+          <div role="tablist" onKeyDown={tabListKeys} aria-label={t('rec.title')} className="flex w-fit max-w-full flex-wrap gap-1 self-start rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
             {RECOVERY_FILTERS.map(f => (
               <button key={f} role="tab" aria-selected={filter === f} onClick={() => { setRows(null); setFilter(f); }} data-testid={`rec-tab-${f}`}
                 className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${filter === f ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

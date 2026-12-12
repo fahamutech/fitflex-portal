@@ -6,7 +6,7 @@
  * dependencies.
  * Import from '@/components/shared'.
  */
-import { ButtonHTMLAttributes, HTMLAttributes, ReactNode, useEffect, useId, useState } from 'react';
+import { ButtonHTMLAttributes, HTMLAttributes, ReactNode, useEffect, useId, useState, KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { useApp } from '../../../app/providers';
@@ -256,4 +256,18 @@ export function FormHeading({ children, first = false, className }: { children: 
       {children}
     </h3>
   );
+}
+
+/* ── tabListKeys (Phase 2B S9): arrow keys for a tab list a page draws itself. Put it on the element
+      with role="tablist": Left and Right move to the neighbouring tab and select it, Home and End go
+      to the first and last. Clicking and Tab still work as before. ── */
+export function tabListKeys(e: KeyboardEvent<HTMLElement>) {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]:not([disabled])'));
+  const at = tabs.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : tabs[(at + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  next.focus();
+  next.click();
 }

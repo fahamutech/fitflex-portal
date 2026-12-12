@@ -478,8 +478,8 @@ export default function GymsPage() {
         description={(loading || loadFailed) && !gyms.length ? undefined : `${gyms.length} gyms registered on the platform.`}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <Button variant="secondary" size="sm" onClick={load} disabled={loading} aria-label="Refresh" title="Refresh">
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
             <Button variant="primary" size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" /> Create gym

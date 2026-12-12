@@ -5,7 +5,7 @@ import { useApp } from '../../providers';
 import { api, GymSettlement, GymSettlementStatus, SettlementClawbacks, SettlementMode, SettlementRun } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
 import { STATEMENT_STATUS, STATEMENT_TABS, clawbackSkipReason, lastMonth, period, settlementError, shortDay, signed, skipReason } from '@/lib/settlements';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, ListSearch, PageHeader, Pager, Segmented, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, ListSearch, PageHeader, Pager, Segmented, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch, tabListKeys } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { SettlementStatementView } from '@/components/settlement-statement';
 
@@ -120,7 +120,7 @@ export default function SettlementsPage() {
 
       {view === 'statements' ? (
         <>
-          <div role="tablist" aria-label="Statement status" className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+          <div role="tablist" onKeyDown={tabListKeys} aria-label="Statement status" className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
             {STATEMENT_TABS.map(s => (
               <button key={s} role="tab" aria-selected={tab === s} onClick={() => setTab(s)} data-testid={`settlement-tab-${s}`}
                 className={`flex min-h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

@@ -313,7 +313,7 @@ function Home({ scope, token, t, gyms, gymId, setGymId, initialTab, onNew, onOpe
             ))}
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="campaign-filters">
-            <Input placeholder={t('comms.history.searchCampaign')} defaultValue={cf.search ?? ''} data-testid="cf-search"
+            <Input placeholder={t('comms.history.searchCampaign')} aria-label={t('comms.history.searchCampaign')} defaultValue={cf.search ?? ''} data-testid="cf-search"
               onKeyDown={e => { if (e.key === 'Enter') setCf(f => ({ ...f, search: (e.target as HTMLInputElement).value.trim() || undefined })); }} />
             <Select value={cf.purpose ?? ''} onChange={e => setCf(f => ({ ...f, purpose: e.target.value || undefined }))} data-testid="cf-purpose" aria-label={t('comms.history.kind')}>
               <option value="">{t('comms.filter.allTypes')}</option>

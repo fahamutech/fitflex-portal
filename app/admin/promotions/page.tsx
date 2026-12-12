@@ -5,7 +5,7 @@ import { useApp } from '../../providers';
 import { api, GeoArea, Promotion } from '@/lib/api';
 import { TYPE_KEY as ENTITY_TYPE_KEY } from '@/lib/moderation';
 import { PLACEMENT_KEY, STATUS_KEY, STATUS_TONE, TABS, TAB_KEY, Tab, TYPE_KEY, dateTime, errorKey, tabOf } from '@/lib/promotions';
-import { Alert, Badge, Button, Card, CardContent, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, ListSearch, PageHeader, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch, tabListKeys } from '@/components/shared';
 import { PromotionWizard } from '@/components/promotion-wizard';
 import { PromotionDetailView } from '@/components/promotion-detail';
 
@@ -82,7 +82,7 @@ export default function PromotionsPage() {
         )}
       />
       {error && <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<Button size="sm" variant="secondary" onClick={load} data-testid="promotion-retry">{t('pro.retry')}</Button></span></Alert>}
-      <div role="tablist" className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+      <div role="tablist" aria-label={t('pro.title')} onKeyDown={tabListKeys} className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
         {TABS.map(s => (
           <button key={s} role="tab" aria-selected={tab === s} onClick={() => setTab(s)} data-testid={`promotion-tab-${s}`}
             className={`flex min-h-10 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${tab === s ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

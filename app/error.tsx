@@ -7,7 +7,7 @@ export default function RouteError({ reset }: { error: Error & { digest?: string
   const { t } = useApp();
   return (
     <div className="mx-auto max-w-xl py-12">
-      <ErrorState title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={reset} retryLabel={t('common.tryAgain')} />
+      <ErrorState pageHeading title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={reset} retryLabel={t('common.tryAgain')} />
     </div>
   );
 }
