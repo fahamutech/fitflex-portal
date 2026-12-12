@@ -31,7 +31,8 @@ test.describe('organizer onboarding', () => {
     await expect(page.getByTestId('organizer-intro')).toBeVisible();
     await expect(page).toHaveURL(/\/organizer\/onboarding\/?$/);
     await page.goto('/organizer/');
-    await expect(page).toHaveURL(/\/org\//);
+    // Two hops (/organizer → /dashboard → /org), and the dev server compiles /dashboard on first visit: allow for it.
+    await expect(page).toHaveURL(/\/org\//, { timeout: 15_000 });
   });
 
   test('state B: submit is disabled until nothing is missing; the hint lists the items (P-ON-3)', async ({ page }) => {
