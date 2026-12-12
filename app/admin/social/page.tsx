@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Lock, RefreshCw } from 'lucide-react';
 import { useApp } from '../../providers';
 import { api, SocialReport, SocialReportStatus } from '@/lib/api';
-import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, SkeletonText } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, PageHeader, SkeletonText, tabListKeys } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
 import { oldestFirst, waitingText } from '@/lib/waiting';
 
@@ -78,7 +78,7 @@ export default function AdminSocialPage() {
         cancelLabel="Cancel"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Report status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
+        <div role="tablist" onKeyDown={tabListKeys} aria-label="Report status" className="flex max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
           {TABS.map(x => (
             <button key={x.value} role="tab" aria-selected={tab === x.value} onClick={() => setTab(x.value)}
               className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${tab === x.value ? 'bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)] shadow-[var(--shadow-sm)]' : 'text-[var(--color-fg-tertiary)] hover:text-[var(--color-fg-primary)]'}`}>

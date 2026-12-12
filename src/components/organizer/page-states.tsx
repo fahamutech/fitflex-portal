@@ -19,7 +19,7 @@ export function EventsUnavailable() {
   const { t } = useApp();
   return (
     <div data-testid="events-unavailable">
-      <EmptyState icon={<Flag />} title={t('events.unavailable.title')} body={t('events.unavailable.body')} />
+      <EmptyState pageHeading icon={<Flag />} title={t('events.unavailable.title')} body={t('events.unavailable.body')} />
     </div>
   );
 }

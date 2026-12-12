@@ -239,7 +239,7 @@ export function DataTable<T extends Record<string, any>>({
             aria-labelledby={`${tableId}-rpp`}
             value={pageSize}
             onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
-            className="!w-auto !px-2 !pr-8"
+            className="!min-h-9 !w-auto !px-2 !pr-8"
             size="sm"
           >
             {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -254,7 +254,7 @@ export function DataTable<T extends Record<string, any>>({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 w-8 p-0"
+            className="hit-target h-9 w-9 p-0"
             aria-label={t('common.previousPage')}
             disabled={safePage <= 1}
             onClick={() => setPage(p => Math.max(1, p - 1))}
@@ -275,7 +275,7 @@ export function DataTable<T extends Record<string, any>>({
                 aria-current={p === safePage ? 'page' : undefined}
                 onClick={() => setPage(p)}
                 className={cn(
-                  'h-8 w-8 rounded-[var(--radius-md)] text-sm font-medium transition-colors',
+                  'hit-target h-9 w-9 rounded-[var(--radius-md)] text-sm font-medium transition-colors',
                   p === safePage
                     ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)] font-semibold'
                     : 'text-[var(--color-fg-tertiary)] hover:bg-[var(--color-bg-tertiary)]',
@@ -288,7 +288,7 @@ export function DataTable<T extends Record<string, any>>({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 w-8 p-0"
+            className="hit-target h-9 w-9 p-0"
             aria-label={t('common.nextPage')}
             disabled={safePage >= totalPages}
             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
