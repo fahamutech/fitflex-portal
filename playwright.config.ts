@@ -95,6 +95,7 @@ export default defineConfig({
     /partner-commercial\.spec\.ts$/,
     /partner-billing\.spec\.ts$/,
     /partner-addons\.spec\.ts$/,
+    /partner-usage\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
     /vendor-workspace\.spec\.ts$/,
     /partner-verification\.spec\.ts$/,
