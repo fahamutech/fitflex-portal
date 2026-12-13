@@ -6,7 +6,7 @@ import { api, type EventsOptions, type KycChecklistItem, type KycItemStatus, typ
 import type { MessageKey } from '@/lib/i18n';
 import { messages } from '@/lib/i18n';
 import { ITEM_STATUS, itemLabel as kycItemLabel } from '@/lib/kyc';
-import { errorBody, errorCode, errorKey, eventDay, fmt, isEmail, isTzPhone } from '@/lib/events';
+import { canRequestOrganizer, errorBody, errorCode, errorKey, eventDay, fmt, isEmail, isTzPhone } from '@/lib/events';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, Field, Input, Select, useToast } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useOrganizer } from '@/components/organizer-context';
@@ -30,8 +30,8 @@ const reasonLabel = (t: (k: MessageKey) => string, code: string | null | undefin
 };
 
 // ── State A: request organizer access (§4.3) ──
-export function OrganizerIntro({ onCreated }: { onCreated: () => void }) {
-  const { t, token, switchPersona } = useApp();
+export function OrganizerIntro() {
+  const { t, token, user, switchPersona } = useApp();
   const toast = useToast();
   const [options, setOptions] = useState<EventsOptions | null>(null);
   const [name, setName] = useState('');
@@ -41,8 +41,21 @@ export function OrganizerIntro({ onCreated }: { onCreated: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [notAllowed, setNotAllowed] = useState(false);
+  // Read once: a successful request moves the session to the organizer login just before this form goes away.
+  const [canRequest] = useState(() => canRequestOrganizer(user));
 
   useEffect(() => { api.eventsOptions().then(setOptions).catch(() => setOptions(null)); }, []);
+
+  /** This person already has an organizer on another persona: move the session onto it. */
+  async function openExisting(): Promise<boolean> {
+    try {
+      const { personas } = await api.myPersonas(token!);
+      const own = personas?.find(p => p.userType === 'event_organizer');
+      if (!own) return false;
+      await switchPersona(own.id);
+      return true;
+    } catch { return false; }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -57,12 +70,12 @@ export function OrganizerIntro({ onCreated }: { onCreated: () => void }) {
     try {
       const created = await api.createOrganizer(token, { name: name.trim(), timezone, contactPhone: phone.trim(), ...(email.trim() ? { contactEmail: email.trim() } : {}) });
       toast.success(t('organizer.intro.created'));
-      // The organizer lives on its own persona: move the session onto it before asking /organizer/me (403 otherwise).
-      if (created.personaId) await switchPersona(created.personaId);
-      onCreated();
+      // The organizer lives on its own persona: move the session onto it. The new token makes the organizer context load
+      // /organizer/me again; reloading from here would ask with the old token and be refused.
+      await switchPersona(created.personaId);
     } catch (err) {
       const code = errorCode(err);
-      if (code === 'organizer_exists') { onCreated(); return; }
+      if (code === 'organizer_exists') { if (!(await openExisting())) toast.error(t(errorKey(err))); return; }
       if (code === 'invalid_name') { setErrors({ name: fmt(t('events.validation.length'), { min: 2, max: 80 }) }); return; }
       if (code === 'invalid_phone') { setErrors({ phone: t('events.validation.phone') }); return; }
       if (code === 'invalid_email') { setErrors({ email: t('events.validation.email') }); return; }
@@ -71,6 +84,9 @@ export function OrganizerIntro({ onCreated }: { onCreated: () => void }) {
       toast.error(t(errorKey(err)));
     } finally { setBusy(false); }
   }
+
+  // FitFlex staff, company HR and gym or vendor staff logins are always refused: say so instead of showing the form.
+  if (!canRequest) return <div data-testid="organizer-not-allowed"><Alert tone="error">{t('organizer.intro.notAllowed')}</Alert></div>;
 
   const timezones = options?.timezones?.length ? options.timezones : ['Africa/Dar_es_Salaam'];
   return (

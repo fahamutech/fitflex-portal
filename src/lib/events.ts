@@ -268,6 +268,10 @@ export const isForbidden = (err: unknown) => {
 };
 export const isFeatureOff = (err: unknown) => errorCode(err) === 'feature_disabled';
 export const isNoOrganizer = (err: unknown) => errorCode(err) === 'no_organizer';
+/** Account types the server lets request an organizer (POST /me/organizer, CAN_BECOME_ORGANIZER); staff logins never can. */
+const CAN_REQUEST_ORGANIZER = new Set(['member', 'trainer', 'gym_operator', 'vendor']);
+export const canRequestOrganizer = (user: { userType?: string; portalUser?: boolean } | null | undefined) =>
+  !!user && CAN_REQUEST_ORGANIZER.has(user.userType ?? '') && user.portalUser !== true;
 
 // ── Dates in the event's timezone (§12) ──
 const intlLocale = (locale: Locale) => (locale === 'sw' ? 'sw-TZ' : 'en-GB');
