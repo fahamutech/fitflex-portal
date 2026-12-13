@@ -10,6 +10,16 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** As GET /owner/members sends them: no active-members total. */
+const MEMBERS = [
+  { id: 'member-1', displayName: 'Existing Member', memberType: 'direct', status: 'active', daysLeft: 20 },
+  { id: 'member-2', displayName: 'Soon Over', memberType: 'direct', status: 'expiring_soon', daysLeft: 3 },
+  { id: 'member-3', displayName: 'Here Today', memberType: 'direct', status: 'checked_in', daysLeft: 12 },
+  { id: 'member-4', displayName: 'Pass Visitor', memberType: 'fitflex', status: 'active', daysLeft: null },
+  { id: 'member-5', displayName: 'Ended But Came', memberType: 'direct', status: 'checked_in', daysLeft: -2 },
+  { id: 'member-6', displayName: 'Suspended One', memberType: 'direct', status: 'suspended', daysLeft: 9 },
+];
+
 test('owner web portal manages members, gym, staff, trainers and access', async ({ page }) => {
   const createdMembers: any[] = [];
   const createdStaff: any[] = [];
@@ -17,7 +27,7 @@ test('owner web portal manages members, gym, staff, trainers and access', async 
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname === '/owner/gyms' && request.method() === 'GET') return route.fulfill({ json: [{ id: 'gym-1', name: 'Mikocheni Fitness', location: 'Mikocheni', tier: 'standard', status: 'active', perVisitRate: 5000, commissionRate: 10 }] });
-    if (url.pathname === '/owner/members' && request.method() === 'GET') return route.fulfill({ json: { members: [{ id: 'member-1', displayName: 'Existing Member', status: 'active' }], stats: { totalMembers: 1, activeMembers: 1 } } });
+    if (url.pathname === '/owner/members' && request.method() === 'GET') return route.fulfill({ json: { members: MEMBERS, stats: { totalMembers: 6, activeToday: 2, expiringSoon: 1 } } });
     if (url.pathname === '/owner/members' && request.method() === 'POST') { createdMembers.push(request.postDataJSON()); return route.fulfill({ status: 201, json: { member: { id: `member-${createdMembers.length}` }, subscription: {} } }); }
     if (url.pathname === '/owner/staff' && request.method() === 'GET') return route.fulfill({ json: [{ id: 'staff-1', displayName: 'Reception One' }] });
     if (url.pathname === '/owner/trainers/pending') return route.fulfill({ json: [{ id: 'trainer-pending', displayName: 'Pending Trainer', gymIds: [], specialties: [], hourlyRateTzs: 0, status: 'active' }] });
@@ -31,6 +41,8 @@ test('owner web portal manages members, gym, staff, trainers and access', async 
   await page.goto('/owner/manage');
   await expect(page.getByRole('heading', { name: 'Gym management' })).toBeVisible();
   await expect(page.getByText('Existing Member')).toBeVisible();
+  // Running memberships, not today's check-ins: the ended and the suspended one are out, even after a visit today.
+  await expect(page.getByTestId('manage-active-members')).toHaveText('4');
   await expect(page.getByText('Reception One')).toBeVisible();
   await expect(page.getByText('Verified Trainer')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Review check-ins' })).toHaveAttribute('href', /\/checkins\/?$/);
