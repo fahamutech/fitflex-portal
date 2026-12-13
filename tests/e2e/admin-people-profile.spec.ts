@@ -147,6 +147,60 @@ test('trainers: Joined column; panel shows work details and gender; date of birt
   await expect(panel.getByTestId('trainer-profile-personal')).toContainText(/not available/i);
 });
 
+test('trainers: specialty codes from the app read as names in the list and the panel; typed names stay as they are', async ({ page }) => {
+  await setup(page, admin);
+  await page.route(`${API}/admin/trainers`, route => route.fulfill({
+    json: [{ ...trainer, specialties: ['weight_training', 'crossfit', 'yoga', 'Weight Training', 'Women Only', 'HIIT'] }],
+  }));
+  await page.goto('/admin/trainers');
+  const names = 'Weight Training, CrossFit, Yoga, Women Only, HIIT';
+  await expect(page.getByRole('cell', { name: names, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open profile for Coach Sample', exact: true }).click();
+  const work = page.getByTestId('trainer-work-section');
+  await expect(work).toContainText(names);
+  await expect(work).not.toContainText('weight_training');
+});
+
+test.describe('Edit trainer: specialties stored as codes by the app', () => {
+  // Opens Edit for a trainer with these stored specialties; `saved` gets what the form sends.
+  async function openEdit(page: Page, specialties: string[]) {
+    const saved: string[][] = [];
+    await setup(page, admin);
+    await page.route(`${API}/admin/settings/specialties`, route => route.fulfill({ json: ['Yoga', 'Weight Training', 'CrossFit', 'Boxing'] }));
+    await page.route(`${API}/admin/trainers`, route => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: [{ ...trainer, specialties }] });
+      saved.push(route.request().postDataJSON().specialties);
+      return route.fulfill({ json: trainer });
+    });
+    await page.goto('/admin/trainers');
+    await page.getByText('Coach Sample', { exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Edit trainer' })).toBeVisible();
+    const chip = (name: string) => dialog.getByRole('button', { name, exact: true });
+    const save = async () => {
+      await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+      await expect.poll(() => saved.length).toBe(1);
+      return saved[0];
+    };
+    return { chip, save };
+  }
+
+  test('clicking a specialty the trainer has removes it, and every copy of it', async ({ page }) => {
+    const { chip, save } = await openEdit(page, ['weight_training', 'Weight Training', 'yoga']);
+    await chip('Weight Training').click();
+    expect(await save()).toEqual(['yoga']);
+  });
+
+  test('stored codes show as selected; adding one leaves the others as they were stored', async ({ page }) => {
+    const { chip, save } = await openEdit(page, ['weight_training', 'crossfit']);
+    for (const name of ['Weight Training', 'CrossFit']) await expect(chip(name)).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['Yoga', 'Boxing']) await expect(chip(name)).toHaveAttribute('aria-pressed', 'false');
+    await chip('Boxing').click();
+    await expect(chip('Boxing')).toHaveAttribute('aria-pressed', 'true');
+    expect(await save()).toEqual(['weight_training', 'crossfit', 'Boxing']);
+  });
+});
+
 test('gym owners: Joined column and a panel with gyms', async ({ page }) => {
   await setup(page, admin);
   await page.goto('/admin/owners');

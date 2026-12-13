@@ -8,7 +8,7 @@ import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
 import { ImageUpload } from '@/components/image-upload';
 import { SearchableSelect, SelectOption } from '@/components/searchable-select';
-import { statusTone, statusLabel, money, currencyLabel, trainerNames } from '@/lib/admin-utils';
+import { statusTone, statusLabel, money, currencyLabel, trainerNames, specialtyNames, sameSpecialty } from '@/lib/admin-utils';
 import { GymCreateForm, GymDraft, BLANK_GYM_DRAFT, validateGymDraft } from '@/components/gym-create-form';
 import { OwnerInlineForm, OwnerFormDraft, BLANK_OWNER_DRAFT, validateOwnerDraft } from '@/components/owner-inline-form';
 import { SOCIAL_PLATFORMS, cleanSocialLinks } from '@/lib/social-handles';
@@ -137,7 +137,8 @@ export default function TrainersPage() {
 
   function toggleSpecialty(spec: string) {
     const current = specialtiesInput ? specialtiesInput.split(',').map(s => s.trim()).filter(Boolean) : [];
-    const next = current.includes(spec) ? current.filter(s => s !== spec) : [...current, spec];
+    // The app stores codes ("weight_training"): match them to this list's names, and remove every copy.
+    const next = current.some(s => sameSpecialty(s, spec)) ? current.filter(s => !sameSpecialty(s, spec)) : [...current, spec];
     setSpecialtiesInput(next.join(','));
     setFormErrors(prev => { const { specialties: _, ...rest } = prev; return rest; });
   }
@@ -302,7 +303,7 @@ export default function TrainersPage() {
       key: 'createdAt', header: t('people.joined'), sortable: true,
       cell: (tr: TrainerProfile) => <span className="whitespace-nowrap text-xs tabular-nums" data-testid="person-joined">{joinedDate(tr.createdAt) ?? '—'}</span>,
     },
-    { key: 'specialties', header: 'Specialties', cell: (t) => <span className="text-xs">{(t.specialties || []).join(', ') || '—'}</span> },
+    { key: 'specialties', header: 'Specialties', cell: (t) => <span className="text-xs">{specialtyNames(t.specialties).join(', ') || '—'}</span> },
     { key: 'hourlyRateTzs', header: 'Session Rate', sortable: true, align: 'right', cell: (t) => <span className="tabular-nums">{money(t.hourlyRateTzs, t.sessionRateCurrency || 'TZS')}</span> },
     {
       key: 'gymIds', header: 'Gym', sortable: false,
@@ -441,12 +442,13 @@ export default function TrainersPage() {
           <Field label="Specialties" hint="Select all that apply." error={formErrors.specialties}>
             <div className="flex flex-wrap gap-1.5 mt-1">
               {(availableSpecialties.length > 0 ? availableSpecialties : ['Yoga','Cardio','Weight Training','Aerobics','Weight Loss','Muscle Gain','Dance','Physiotherapy','Women Only','Boxing','Pilates','CrossFit','Swimming','Nutrition','HIIT','Stretching']).map(spec => {
-                const selected = specialtiesInput.split(',').map(s => s.trim()).filter(Boolean).includes(spec);
+                const selected = specialtiesInput.split(',').map(s => s.trim()).filter(Boolean).some(s => sameSpecialty(s, spec));
                 return (
                   <button
                     key={spec}
                     type="button"
                     onClick={() => toggleSpecialty(spec)}
+                    aria-pressed={selected}
                     className={`px-2.5 py-1 text-xs rounded-[var(--radius-full)] font-medium border transition-colors ${
                       selected
                         ? 'bg-[var(--color-brand-600)] text-white border-[var(--color-brand-600)]'
@@ -691,7 +693,7 @@ export default function TrainersPage() {
                 { label: t('people.field.joined'), value: joinedDate(tr.createdAt) },
               ] },
               { title: t('people.section.work'), testId: 'trainer-work-section', items: [
-                { label: t('people.field.specialties'), value: (tr.specialties || []).join(', ') },
+                { label: t('people.field.specialties'), value: specialtyNames(tr.specialties).join(', ') },
                 { label: t('people.field.experience'), value: typeof tr.experienceYears === 'number' && tr.experienceYears > 0 ? String(tr.experienceYears) : null },
                 { label: t('people.field.gender'), value: tr.gender ? humanise(tr.gender) : null },
                 { label: t('people.field.rating'), value: tr.reviewCount ? t('people.rating').replace('{rating}', (tr.rating ?? 0).toFixed(1)).replace('{count}', String(tr.reviewCount)) : null },
