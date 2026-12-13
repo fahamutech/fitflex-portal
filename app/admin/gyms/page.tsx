@@ -527,15 +527,15 @@ export default function GymsPage() {
               onRowClick={(gym) => openDetail(gym)}
               actions={(gym) => (
                 <>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openDetail(gym); }} title="View details">
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openDetail(gym); }} aria-label="View details" title="View details">
                     <Eye className="h-3.5 w-3.5" />
                   </Button>
                   <PartnerMediaRowAction subject={{ type: 'gym', id: gym.id, name: gym.name }} onOpen={setMediaSubject} />
                   <GymQrRowAction gym={{ id: gym.id, name: gym.name }} onOpen={setQrGym} />
-                  <Button variant="ghost" size="sm" disabled={editLoading} onClick={(e) => { e.stopPropagation(); openEdit(gym); }} title="Edit gym">
+                  <Button variant="ghost" size="sm" disabled={editLoading} onClick={(e) => { e.stopPropagation(); openEdit(gym); }} aria-label="Edit gym" title="Edit gym">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(gym); }}>
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(gym); }} aria-label="Delete gym" title="Delete gym">
                     <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" />
                   </Button>
                 </>

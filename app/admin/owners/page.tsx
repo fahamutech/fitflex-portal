@@ -359,11 +359,11 @@ export default function OwnersPage() {
               onRowClick={(owner) => openEdit(owner)}
               actions={(owner) => (
                 <>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(owner); }}>
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(owner); }} aria-label="Edit owner" title="Edit owner">
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteReason(''); setDeleteReasonError(false); setDeleteError(null); setDeleteTarget(owner); }}>
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteReason(''); setDeleteReasonError(false); setDeleteError(null); setDeleteTarget(owner); }} aria-label="Delete owner" title="Delete owner">
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" aria-hidden />
                   </Button>
                 </>
               )}
