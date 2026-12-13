@@ -419,8 +419,18 @@ function usePersonaSwitch() {
   return { switching, switchError, onSwitchPersona };
 }
 
-const personaLabel = (t: (key: MessageKey) => string, p: { userType?: string; approvalStatus?: string }) =>
-  `${p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}${p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}`;
+/** A login in the "Switch role" menus. "Owner" alone would be unclear beside "Gym owner", so organizers are named in full. */
+function personaLabel(t: (key: MessageKey) => string, p: { userType?: string; approvalStatus?: string }) {
+  const base = p.userType === 'trainer' ? t('tr.role')
+    : p.userType === 'corporate_hr' ? t('nav.personaHr')
+    : p.userType === 'gym_staff' ? t('nav.personaStaff')
+    : p.userType === 'vendor' ? t('nav.personaVendor')
+    : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff')
+    : p.userType === 'event_organizer' ? t('admin.events.organizerCard')
+    : p.userType === 'organizer_staff' ? t('organizer.staff.tableLabel')
+    : t('nav.personaOwner');
+  return p.approvalStatus === 'pending_approval' ? `${base} · ${t('nav.personaPending')}` : base;
+}
 
 /* ── Sidebar links, flat or in collapsible groups ── */
 const NAV_GROUPS_KEY = 'ff.nav.groups';
@@ -767,10 +777,7 @@ function SidebarContent({
             >
               <option value="" disabled>{t('nav.switchRoleChoose')}</option>
               {switchablePersonas.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}
-                  {p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}
-                </option>
+                <option key={p.id} value={p.id}>{personaLabel(t, p)}</option>
               ))}
             </select>
             {switchError && <p className="mt-1 text-xs text-[var(--color-error-300)]" role="alert">{switchError}</p>}
