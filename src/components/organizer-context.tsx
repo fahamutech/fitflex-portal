@@ -58,11 +58,13 @@ export function OrganizerProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       if (n !== seq.current) return;
       setMe(null);
-      if (isNoOrganizer(err)) setStatus('no_organizer');
+      // GET /organizer/me is for organizer logins only: the server answers any other login 403 `forbidden`, not 404. Other
+      // 403s (a suspended account, a password to change) stay errors.
+      if (isNoOrganizer(err) || (!isOrganizerUser && errorCode(err) === 'forbidden')) setStatus('no_organizer');
       else if (isFeatureOff(err)) setStatus('off');
       else { setStatus('error'); setError(errorCode(err) ?? 'network'); }
     }
-  }, [token, wanted]);
+  }, [token, wanted, isOrganizerUser]);
 
   useEffect(() => {
     if (!wanted) { setMe(null); setStatus('none'); return; }
