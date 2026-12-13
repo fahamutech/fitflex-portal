@@ -4,6 +4,7 @@ import { useApp } from '../../providers';
 import { LoadError, Loading, MemberFrame, PageTitle, card, input, linkCls, muted, primaryBtn } from '@/components/member/member-frame';
 import { errorKey, PayPanel, type PayTarget } from '@/components/member/pay-panel';
 import { fmt, revealPanel } from '@/components/member/member-shared';
+import { sameSpecialty, specialtyNames } from '@/lib/admin-utils';
 import {
   canPayByMobileMoney, eatToday, formatDate, formatNumber, formatSlot, formatTzs, MEMBER_ROUTES, MemberApiError, memberApi,
   type BookingQuote, type MemberCode, type MemberSession, type PaymentOptions, type ScheduleDay, type Trainer, type TrainerBooking,
@@ -44,8 +45,8 @@ function Trainers({ session }: { session: MemberSession | null }) {
     void load();
   }, [load]);
 
-  const specialties = useMemo(() => [...new Set(trainers.flatMap(x => x.specialties ?? []))].slice(0, 8), [trainers]);
-  const shown = trainers.filter(x => (!specialty || x.specialties?.includes(specialty)) && (!gymFilter || x.gymIds?.includes(gymFilter) || x.gyms?.some(g => g.id === gymFilter)));
+  const specialties = useMemo(() => specialtyNames(trainers.flatMap(x => x.specialties ?? [])).slice(0, 8), [trainers]);
+  const shown = trainers.filter(x => (!specialty || x.specialties?.some(s => sameSpecialty(s, specialty))) && (!gymFilter || x.gymIds?.includes(gymFilter) || x.gyms?.some(g => g.id === gymFilter)));
   const gymName = gymFilter ? trainers.flatMap(x => x.gyms ?? []).find(g => g.id === gymFilter)?.name : null;
 
   if (state === 'loading') return <Loading />;
@@ -82,7 +83,7 @@ function Trainers({ session }: { session: MemberSession | null }) {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {x.photoUrl ? <img src={x.photoUrl} alt="" className="h-14 w-14 flex-none rounded-full object-cover" /> : <span aria-hidden="true" className="h-14 w-14 flex-none rounded-full bg-[#1e293b]" />}
                       <span className="flex flex-col"><strong>{x.displayName}</strong>
-                        <span className={`text-sm ${muted}`}>{[(x.specialties ?? []).slice(0, 2).join(', '), x.experienceYears ? fmt(t('member.trainers.years'), { n: x.experienceYears }) : null].filter(Boolean).join(' · ')}</span>
+                        <span className={`text-sm ${muted}`}>{[specialtyNames(x.specialties).slice(0, 2).join(', '), x.experienceYears ? fmt(t('member.trainers.years'), { n: x.experienceYears }) : null].filter(Boolean).join(' · ')}</span>
                       </span>
                     </span>
                     {x.gyms?.length ? <span className="text-sm text-[#cbd5e1]">{x.gyms.map(g => g.name).join(', ')}</span> : null}
