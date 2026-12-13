@@ -63,6 +63,27 @@ test('lists only portal personas and switches the session', async ({ page }) => 
   expect(headers.every(h => h === 'identity-v2')).toBe(true);
 });
 
+test('an organizer login is named as one, not "Gym owner", in both menus and both languages', async ({ page }) => {
+  await signedInAsOwner(page);
+  await page.route(`${API}/**`, async route => {
+    if (new URL(route.request().url()).pathname === '/me/personas') {
+      return route.fulfill({ json: { activePersonaId: 'usr_owner', personas: [
+        persona('usr_owner', 'gym_operator'), persona('usr_gym2', 'gym_operator'), persona('usr_org', 'event_organizer'), persona('usr_orgstaff', 'organizer_staff'),
+        persona('usr_vendor', 'vendor', { approvalStatus: 'pending_approval' }),
+      ] } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/scan');
+  const menus = page.getByTestId('persona-select');
+  await expect(menus).toHaveCount(2);
+  const labels = (i: number) => menus.nth(i).locator('option:not([disabled])').allTextContents();
+  for (const i of [0, 1]) expect(await labels(i)).toEqual(['Gym owner', 'Organizer', 'Organizer staff', 'Business · waiting for approval']);
+  await page.getByTestId('locale-select').first().selectOption('sw');
+  await expect.poll(async () => (await labels(0)).slice(0, 3)).toEqual(['Mmiliki wa gym', 'Mwandaaji', 'Wafanyakazi wa mwandaaji']);
+  expect((await labels(1)).slice(0, 3)).toEqual(['Mmiliki wa gym', 'Mwandaaji', 'Wafanyakazi wa mwandaaji']);
+});
+
 test('with Identity V2 off (404) there is no switcher', async ({ page }) => {
   await signedInAsOwner(page);
   await page.route(`${API}/**`, async route => {
