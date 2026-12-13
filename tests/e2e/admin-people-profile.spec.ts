@@ -147,6 +147,20 @@ test('trainers: Joined column; panel shows work details and gender; date of birt
   await expect(panel.getByTestId('trainer-profile-personal')).toContainText(/not available/i);
 });
 
+test('trainers: specialty codes from the app read as names in the list and the panel; typed names stay as they are', async ({ page }) => {
+  await setup(page, admin);
+  await page.route(`${API}/admin/trainers`, route => route.fulfill({
+    json: [{ ...trainer, specialties: ['weight_training', 'crossfit', 'yoga', 'Weight Training', 'Women Only', 'HIIT'] }],
+  }));
+  await page.goto('/admin/trainers');
+  const names = 'Weight Training, CrossFit, Yoga, Women Only, HIIT';
+  await expect(page.getByRole('cell', { name: names, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open profile for Coach Sample', exact: true }).click();
+  const work = page.getByTestId('trainer-work-section');
+  await expect(work).toContainText(names);
+  await expect(work).not.toContainText('weight_training');
+});
+
 test('gym owners: Joined column and a panel with gyms', async ({ page }) => {
   await setup(page, admin);
   await page.goto('/admin/owners');
