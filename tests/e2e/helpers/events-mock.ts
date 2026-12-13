@@ -645,9 +645,11 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
   // Strict about the backend's rules (contract check vs fitflex-functions#249): the organizer lives on its own persona,
   // /me/kyc/* admits only the owner persona, the representative role is fixed, invites are phone/email only, and the
   // kit step must say kitProvided.
-  let currentType: string = String(user.userType);
+  // Each token is one login, as on the server: switching persona mints a new token and the old one keeps its old type.
+  const tokenTypes: Record<string, string> = { 'events-e2e-token': String(user.userType) };
+  const typeOf = (c: Call) => tokenTypes[String(c.headers?.authorization ?? '').replace(/^Bearer /i, '')];
   let created: Json | null = null;
-  const isOrganizerSession = () => currentType === 'event_organizer' || currentType === 'organizer_staff';
+  const isOrganizerSession = (c: Call) => ['event_organizer', 'organizer_staff'].includes(typeOf(c));
   const docs: Record<string, Json> = { evt_1: DOC(), evt_pub: PUBLISHED, evt_sub: SUBMITTED, evt_arch: DOC({ id: 'evt_arch', status: 'archived', allowedActions: [] }) };
   const orgRole = (user.organizationRoles ?? [])[0] ?? (user.userType === 'corporate_hr' ? 'hr' : 'member');
   const s4 = opts.s4 ? makeS4(user, me, orgRole, opts.s4, opts) : null;
@@ -719,19 +721,20 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
       adminCancelled.add(m[2]);
       return { order: { ...ORDER_DETAIL({ id: m[2] }).order, status: 'cancelled', closeReason: 'admin' }, registrations: [] };
     }],
-    ['GET', /^\/organizer\/me$/, () => {
-      if (me) return isOrganizerSession() ? me : { status: 403, json: { error: 'forbidden' } };
-      if (!created) return { status: 404, json: { error: 'no_organizer' } };
-      return isOrganizerSession() ? created : { status: 403, json: { error: 'forbidden' } };
+    ['GET', /^\/organizer\/me$/, c => {
+      // requireAuth('event_organizer', 'organizer_staff') runs first: any other login is 403, whether or not it has an organizer.
+      if (!isOrganizerSession(c)) return { status: 403, json: { error: 'forbidden', requiredRoles: ['event_organizer', 'organizer_staff'] } };
+      return me ?? created ?? { status: 404, json: { error: 'no_organizer' } };
     }],
     ['POST', /^\/me\/organizer$/, c => {
+      if (!['member', 'trainer', 'gym_operator', 'vendor'].includes(typeOf(c)) || user.portalUser) return { status: 403, json: { error: 'persona_not_allowed' } };
       if (created || me) return { status: 409, json: { error: 'organizer_exists' } };
       created = organizerMe('draft', 'owner', { name: c.body?.name });
       return { status: 201, json: { organizer: created.organizer, kycCaseId: 'kyc_1', personaId: 'per_org_1' } };
     }],
     ['POST', /^\/auth\/switch-persona$/, c => {
       if (c.body?.personaId !== 'per_org_1') return { status: 404, json: { error: 'persona_not_found' } };
-      currentType = 'event_organizer';
+      tokenTypes['events-e2e-token-2'] = 'event_organizer';
       return { token: 'events-e2e-token-2', user: { ...OWNER, displayName: user.displayName ?? OWNER.displayName }, personas: [] };
     }],
     ['GET', /^\/organizer\/summary$/, () => SUMMARY],
@@ -754,7 +757,7 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
     ['POST', /^\/organizer\/staff$/, c => { if (c.body?.userId || (!c.body?.email && !c.body?.phone)) return { status: 400, json: { error: 'invalid_contact' } }; const row = { id: `st_${staff.length}`, userId: null, displayName: null, maskedContact: c.body?.email ? 'n•••@example.com' : '+255 7•• ••• 999', role: c.body?.role, status: 'invited', addedAt: '2026-10-22T08:00:00.000Z' }; staff = [...staff, row]; return { status: 201, json: { invitation: row } }; }],
     ['PATCH', /^\/organizer\/staff\/([^/]+)$/, (c, m) => { staff = staff.map(s => (s.id === m[1] ? { ...s, role: c.body?.role } : s)); return staff.find(s => s.id === m[1])!; }],
     ['DELETE', /^\/organizer\/staff\/([^/]+)$/, (_c, m) => { staff = staff.filter(s => s.id !== m[1]); return { status: 204 }; }],
-    ['GET', /^\/me\/kyc$/, () => (currentType === 'event_organizer' ? kyc : { status: 403, json: { error: 'forbidden' } })],
+    ['GET', /^\/me\/kyc$/, c => (typeOf(c) === 'event_organizer' ? kyc : { status: 403, json: { error: 'forbidden' } })],
     ['PUT', /^\/me\/kyc\/business$/, c => { kyc = { ...kyc, case: { ...kyc.case, ...c.body } }; return kyc; }],
     ['PUT', /^\/me\/kyc\/people\/([^/]+)$/, (c, m) => { if (m[1] !== 'authorised_representative') return { status: 400, json: { error: 'invalid_role' } }; kyc = { ...kyc, people: [{ id: 'per_1', role: 'authorised_representative', status: 'active', ...c.body }] }; return kyc; }],
     ['POST', /^\/me\/kyc\/documents\/([^/]+)\/file$/, (_c, m) => { kyc = { ...kyc, documents: [...(kyc.documents ?? []), { id: `doc_${m[1]}`, requirementKey: m[1], docType: m[1], status: 'pending', hasFile: true, fileName: 'scan.pdf', createdAt: '2026-10-22T08:00:00.000Z' }] }; return kyc; }],

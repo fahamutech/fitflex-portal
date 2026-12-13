@@ -24,7 +24,7 @@ export default function OrganizerOnboardingPage() {
       <PageHeader title={t('organizer.onboarding.title')} actions={org.organizer ? <OrganizerStatusBadge status={org.organizer.status} /> : undefined} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          {org.status === 'no_organizer' ? <OrganizerIntro onCreated={() => void org.reload()} /> : <OrganizerChecklist />}
+          {org.status === 'no_organizer' ? <OrganizerIntro /> : <OrganizerChecklist />}
         </div>
         <div className="space-y-4">
           <Card>

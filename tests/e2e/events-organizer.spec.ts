@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, orgUser, setupEvents } from './helpers/events-mock';
+import { EVENTS_STAFF, GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, orgUser, setupEvents } from './helpers/events-mock';
 
 // Organizer onboarding states (spec §4), overview (§5), gates (§4.4) and the language toggle, against the mocked API.
 test.use({ serviceWorkers: 'block' });
@@ -33,6 +33,39 @@ test.describe('organizer onboarding', () => {
     await page.goto('/organizer/');
     // Two hops (/organizer → /dashboard → /org), and the dev server compiles /dashboard on first visit: allow for it.
     await expect(page).toHaveURL(/\/org\//, { timeout: 15_000 });
+  });
+
+  test('a plain member gets the form too: the 403 the server gives non-organizers is not an error', async ({ page }) => {
+    const mock = await setupEvents(page, { id: 'usr_m', userType: 'member', displayName: 'Asha Member' }, { me: null });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByTestId('organizer-intro')).toBeVisible();
+    expect(mock.reads(/\/organizer\/me$/).length).toBeGreaterThan(0);
+  });
+
+  test('FitFlex staff, company HR and gym staff see the not-allowed message, no form', async ({ page }) => {
+    for (const user of [EVENTS_STAFF, { id: 'hr-1', userType: 'corporate_hr' }, { id: 'gs-1', userType: 'gym_staff', gymId: 'gym_1' }]) {
+      await setupEvents(page, user, { me: null });
+      await page.goto('/organizer/onboarding/');
+      await expect(page.getByTestId('organizer-not-allowed')).toContainText("This account can't become an organizer");
+      await expect(page.getByTestId('organizer-intro')).toHaveCount(0);
+    }
+  });
+
+  test('someone who already has an organizer on another login is moved to it', async ({ page }) => {
+    const mock = await setupEvents(page, GYM_OWNER, { me: organizerMe('draft'), extra: [['GET', /^\/me\/personas$/, () => ({ personas: [{ id: 'usr_gym', userType: 'gym_operator' }, { id: 'per_org_1', userType: 'event_organizer' }] })]] });
+    await page.goto('/organizer/onboarding/');
+    await page.getByTestId('intro-name').fill('Dar Runners');
+    await page.getByTestId('intro-phone').fill('0712 345 678');
+    await page.getByTestId('intro-submit').click();
+    await expect(page.getByTestId('organizer-checklist')).toBeVisible();
+    expect(mock.writes(/\/auth\/switch-persona$/)[0].body).toEqual({ personaId: 'per_org_1' });
+  });
+
+  test('a suspended account still gets the error page, not the form', async ({ page }) => {
+    await setupEvents(page, GYM_OWNER, { extra: [['GET', /^\/organizer\/me$/, () => ({ status: 403, json: { error: 'account_suspended' } })]] });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByTestId('organizer-intro')).toHaveCount(0);
   });
 
   test('state B: submit is disabled until nothing is missing; the hint lists the items (P-ON-3)', async ({ page }) => {
