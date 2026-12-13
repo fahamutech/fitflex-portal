@@ -70,3 +70,9 @@ export function specialtyNames(specialties: readonly string[] | null | undefined
     : s));
   return [...new Set(names)];
 }
+
+/** True when two stored specialties are the same one, whether each is a code ("weight_training") or a name ("Weight Training"). */
+export function sameSpecialty(a: string, b: string): boolean {
+  const key = (s: string) => (specialtyNames([s.trim()])[0] ?? '').toLowerCase();
+  return key(a) === key(b);
+}
