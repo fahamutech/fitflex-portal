@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Clock, XCircle } from 'lucide-react';
 import { api, type EventsOptions, type KycChecklistItem, type KycItemStatus, type MyKyc, type MyKycAgreement } from '@/lib/api';
 import type { MessageKey } from '@/lib/i18n';
@@ -10,15 +10,22 @@ import { canRequestOrganizer, errorBody, errorCode, errorKey, eventDay, fmt, isE
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, Field, Input, Select, useToast } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useOrganizer } from '@/components/organizer-context';
+import { COUNTRIES, DocumentEditor } from '@/components/partner-verification';
 import { useApp } from '../../app/providers';
 
 const has = (key: string): key is MessageKey => key in messages.en;
+// Items the server names differently from the translated labels.
+const ITEM_LABEL: Record<string, MessageKey> = {
+  registration_certificate: 'organizer.kyc.item.business_registration', licence: 'organizer.kyc.item.business_licence',
+  id_document: 'organizer.kyc.item.representative_id', contact: 'organizer.intro.phone',
+};
+const FIELD_LABEL: Record<string, MessageKey> = { idType: 'pv.person.idType', documentNumber: 'pv.doc.number', issuer: 'pv.doc.issuer' };
 /** "business.tin" → the translated item label, else the reviewer's label from src/lib/kyc.ts. */
 function useItemLabel() {
   const { t } = useApp();
   return (key: string) => {
     const field = key.split('.').pop() ?? key;
-    const k = `organizer.kyc.item.${field}`;
+    const k = ITEM_LABEL[field] ?? `organizer.kyc.item.${field}`;
     return has(k) ? t(k) : kycItemLabel(key);
   };
 }
@@ -155,6 +162,7 @@ function ItemRow({ item, children }: { item: KycChecklistItem; children?: ReactN
           {label(item.key)} {item.optional && <span className="text-xs font-normal text-[var(--color-fg-quaternary)]">· {t('organizer.kyc.optional')}</span>}
         </p>
         {item.requirementKey === 'event_permit' && <p className="text-xs text-[var(--color-fg-quaternary)]">{t('organizer.kyc.eventPermitHint')}</p>}
+        {item.missingFields && item.missingFields.length > 0 && <p className="text-xs text-[var(--color-fg-tertiary)]">{fmt(t('pv.item.missingFields'), { fields: item.missingFields.map(f => (FIELD_LABEL[f] ? t(FIELD_LABEL[f]) : label(f))).join(', ') })}</p>}
         {item.note && <p className="text-xs text-[var(--color-warning-800)]">{item.note}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -189,13 +197,14 @@ function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
     } catch (err) { toast.error(t(errorKey(err))); } finally { setBusy(false); }
   }
   return (
+    <div className="space-y-4">
     <form onSubmit={save} className="space-y-3" noValidate>
-      {items.map(i => <ItemRow key={i.key} item={i} />)}
+      {items.filter(i => !i.requirementKey).map(i => <ItemRow key={i.key} item={i} />)}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('organizer.kyc.item.legalName')} required><Input {...field('legalName')} data-testid="kyc-legalName" /></Field>
+        <Field label={t('organizer.kyc.item.legalName')}><Input {...field('legalName')} data-testid="kyc-legalName" /></Field>
         <Field label={t('organizer.kyc.item.tradingName')}><Input {...field('tradingName')} /></Field>
         <Field label={t('organizer.kyc.item.registrationNumber')}><Input {...field('registrationNumber')} /></Field>
-        <Field label={t('organizer.kyc.item.tin')}><Input {...field('tin')} /></Field>
+        <Field label={t('organizer.kyc.item.tin')} required><Input {...field('tin')} data-testid="kyc-tin" /></Field>
         <Field label={t('organizer.kyc.addr.line1')}><Input {...field('line1')} /></Field>
         <Field label={t('organizer.kyc.addr.city')}><Input {...field('city')} /></Field>
         <Field label={t('organizer.kyc.addr.region')}><Input {...field('region')} /></Field>
@@ -203,6 +212,8 @@ function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
       </div>
       {canEdit && <Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-business">{t('organizer.kyc.save')}</Button>}
     </form>
+    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} />
+    </div>
   );
 }
 
@@ -210,7 +221,7 @@ function RepresentativeSection({ kyc, items, editable, onSaved }: SectionProps) 
   const { t, token } = useApp();
   const toast = useToast();
   const person = kyc.people.find(p => /representative/.test(p.role)) ?? null;
-  const [form, setForm] = useState({ fullName: person?.fullName ?? '', idNumber: person?.idNumber ?? '', nationality: person?.nationality ?? '', phone: person?.phone ?? '', email: person?.email ?? '', position: person?.position ?? '' });
+  const [form, setForm] = useState({ fullName: person?.fullName ?? '', idType: person?.idType ?? 'nida', idNumber: person?.idNumber ?? '', nationality: person?.nationality ?? 'TZ', phone: person?.phone ?? '', email: person?.email ?? '', position: person?.position ?? '' });
   const [busy, setBusy] = useState(false);
   const canEdit = items.some(editable);
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value })), disabled: !canEdit || busy });
@@ -226,59 +237,40 @@ function RepresentativeSection({ kyc, items, editable, onSaved }: SectionProps) 
     } catch (err) { toast.error(t(errorKey(err))); } finally { setBusy(false); }
   }
   return (
+    <div className="space-y-4">
     <form onSubmit={save} className="space-y-3" noValidate>
       {items.filter(i => !i.requirementKey).map(i => <ItemRow key={i.key} item={i} />)}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t('organizer.kyc.item.fullName')} required><Input {...field('fullName')} data-testid="kyc-fullName" /></Field>
-        <Field label={t('organizer.kyc.item.idNumber')} required><Input {...field('idNumber')} /></Field>
-        <Field label={t('organizer.kyc.item.nationality')}><Input {...field('nationality')} /></Field>
-        <Field label={t('organizer.kyc.item.position')}><Input {...field('position')} /></Field>
-        <Field label={t('organizer.kyc.item.phone')}><Input type="tel" {...field('phone')} /></Field>
+        <Field label={t('organizer.kyc.item.nationality')}><Select {...field('nationality')} data-testid="kyc-nationality">{Object.entries(COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
+        <Field label={t('pv.person.idType')} required><Select {...field('idType')} data-testid="kyc-idType"><option value="nida">{t('pv.person.idType.nida')}</option><option value="passport">{t('pv.person.idType.passport')}</option></Select></Field>
+        <Field label={t('organizer.kyc.item.idNumber')} required><Input {...field('idNumber')} data-testid="kyc-idNumber" /></Field>
+        <Field label={t('organizer.kyc.item.position')} required><Input {...field('position')} data-testid="kyc-position" /></Field>
+        <Field label={t('organizer.kyc.item.phone')} required><Input type="tel" {...field('phone')} data-testid="kyc-phone" /></Field>
         <Field label={t('organizer.kyc.item.email')}><Input type="email" {...field('email')} /></Field>
       </div>
       {canEdit && <Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-representative">{t('organizer.kyc.save')}</Button>}
     </form>
+    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} />
+    </div>
   );
 }
 
-function DocumentRow({ item, kyc, canEdit, onSaved }: { item: KycChecklistItem; kyc: MyKyc; canEdit: boolean; onSaved: (n: MyKyc) => void }) {
-  const { t, token } = useApp();
-  const toast = useToast();
-  const label = useItemLabel();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const key = item.requirementKey ?? item.key.split('.').pop()!;
-  const doc = kyc.documents.filter(d => d.requirementKey === key && d.status !== 'superseded').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
-  async function onFile(file: File | undefined) {
-    if (!file || !token) return;
-    if (file.size > 10 * 1024 * 1024) { toast.error(t('organizer.kyc.fileRules')); return; }
-    setBusy(true);
-    try { onSaved(await api.myKycUploadDocument(token, key, file)); toast.success(t('organizer.kyc.uploaded')); }
-    catch (err) { toast.error(t(errorKey(err))); }
-    finally { setBusy(false); if (inputRef.current) inputRef.current.value = ''; }
-  }
-  return (
-    <ItemRow item={item}>
-      {doc?.hasFile && <span className="text-xs text-[var(--color-fg-quaternary)]" title={doc.fileName ?? ''}>{doc.fileName || t('organizer.kyc.fileOnFile')}</span>}
-      {canEdit && (
-        <>
-          <input ref={inputRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" className="sr-only" aria-label={fmt(t('organizer.kyc.upload'), { item: label(item.key) })}
-            onChange={e => void onFile(e.target.files?.[0])} data-testid={`kyc-file-${key}`} />
-          <Button type="button" variant="secondary" size="sm" loading={busy} onClick={() => inputRef.current?.click()} aria-label={fmt(t('organizer.kyc.upload'), { item: label(item.key) })} data-testid={`kyc-upload-${key}`}>
-            {doc?.hasFile ? t('organizer.kyc.replace') : fmt(t('organizer.kyc.upload'), { item: label(item.key) })}
-          </Button>
-        </>
-      )}
-    </ItemRow>
-  );
-}
-
-function DocumentsSection({ kyc, items, editable, onSaved }: SectionProps) {
+/** The documents of a section: the server lists them with the business and the representative, each naming its requirement. */
+function DocumentItems({ kyc, items, editable, onSaved }: SectionProps) {
   const { t } = useApp();
+  const toast = useToast();
+  const docs = items.filter(i => i.requirementKey);
+  if (docs.length === 0) return null;
   return (
-    <div>
-      {items.map(i => <DocumentRow key={i.key} item={i} kyc={kyc} canEdit={editable(i)} onSaved={onSaved} />)}
-      <p className="mt-2 text-xs text-[var(--color-fg-quaternary)]">{t('organizer.kyc.fileRules')}</p>
+    <div className="space-y-3">
+      {docs.map(i => (
+        <div key={i.key} className="space-y-2">
+          <ItemRow item={i} />
+          {/* Named by its requirement, which has a translated label. */}
+          <DocumentEditor kyc={kyc} item={{ ...i, key: `document.${i.requirementKey}` }} editable={editable} onSaved={(next, notice) => { onSaved(next); if (notice) toast.success(notice); }} fail={err => t(errorKey(err))} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -375,7 +367,7 @@ function AgreementsSection({ items, editable, onSaved }: SectionProps) {
 }
 
 const SECTION_TITLE: Record<string, MessageKey> = {
-  business: 'organizer.kyc.sectionBusiness', representative: 'organizer.kyc.sectionRepresentative', documents: 'organizer.kyc.sectionDocuments',
+  business: 'organizer.kyc.sectionBusiness', representative: 'organizer.kyc.sectionRepresentative',
   settlement: 'organizer.kyc.sectionPayout', agreements: 'organizer.kyc.sectionAgreements',
 };
 
@@ -472,7 +464,6 @@ export function OrganizerChecklist() {
           <SectionCard key={section.key} titleKey={titleKey} items={section.items} defaultOpen={showChecklistFirst} testId={`kyc-section-${section.key}`}>
             {section.key === 'business' ? <BusinessSection {...props} />
               : section.key === 'representative' ? <RepresentativeSection {...props} />
-              : section.key === 'documents' ? <DocumentsSection {...props} />
               : section.key === 'settlement' ? <PayoutSection {...props} />
               : <AgreementsSection {...props} />}
           </SectionCard>
