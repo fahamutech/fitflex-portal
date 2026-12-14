@@ -717,7 +717,7 @@ test.describe('member portal, flag on', () => {
   });
 
   test('activity: no delete for a record from a trainer or a gym', async ({ page }) => {
-    await setup(page, { 'GET /me/activities': ok([{ id: 'act_tr', type: 'strength', source: 'trainer', startedAt: new Date(Date.now() - 3600_000).toISOString(), durationMinutes: 40 }]) });
+    await setup(page, { 'GET /me/activities': ok([{ id: 'act_tr', type: 'strength', source: 'trainer', startedAt: new Date().toISOString(), durationMinutes: 40 }]) }); // "now", not an hour ago: an hour ago is last week between 00:00 and 01:00 on a Monday
     await page.goto('/m/activity/');
     await page.getByTestId('member-activity-period-week').click();
     await page.getByTestId('member-activity-act_tr').click();
