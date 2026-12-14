@@ -480,6 +480,8 @@ export interface EventQuote {
   fields?: Record<string, FieldPolicy>; termsVersion?: string; consentText?: { version: string; self: { en?: string | null; sw?: string | null } | string };
 }
 export interface EventOrder { id: string; reference: string; status: string; totalTzs: number; holdExpiresAt?: string | null }
+/** One of the member's own orders in the list; `event` is null when the event can no longer be shown. */
+export interface EventOrderRow extends EventOrder { event?: EventSummary | null }
 export interface EventTicket { registrationId: string; ticketId?: string | null; displayCode?: string | null; state: string; event: EventSummary; category?: { name: string } | null; ticketType?: { name: string } | null }
 
 export function newIdempotencyKey(): string {
@@ -498,6 +500,11 @@ export const eventsApi = {
   /** A member's order: the body is empty; `next.payment` is "provider" (the phone prompt) or "none". */
   startPayment: (orderId: string, key: string) =>
     authed<{ next: { payment: string; paymentRequestId?: string | null }; order: EventOrder }>('POST', `/me/event-orders/${encodeURIComponent(orderId)}/payment`, {}, { 'Idempotency-Key': key }),
+  /** Orders that still wait for their payment, newest first. */
+  unpaidOrders: () => authed<{ items: EventOrderRow[] }>('GET', '/me/event-orders?status=awaiting_payment').then(r => r.items ?? []),
+  /** One order: `next.paymentRequestId` is the payment already started for it, if there is one. */
+  order: (orderId: string) =>
+    authed<{ order: EventOrder; next?: { payment: string; paymentRequestId?: string | null } }>('GET', `/me/event-orders/${encodeURIComponent(orderId)}`),
   tickets: () => authed<{ items: EventTicket[] }>('GET', '/me/event-tickets').then(r => r.items ?? []),
   ticket: (registrationId: string) => authed<{ ticket: { displayCode: string; state: string }; qrPayload: string }>('GET', `/me/event-registrations/${encodeURIComponent(registrationId)}/ticket`),
   joinWaitlist: (eventId: string, body: { ticketTypeId: string; participants: Participant[]; consent: { accepted: true; textVersion?: string } }) =>

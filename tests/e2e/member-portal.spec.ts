@@ -93,6 +93,7 @@ function base(): Mock {
     'POST /me/event-orders/eo1/payment': ok({ next: { payment: 'provider', paymentRequestId: 'pay_ev1' }, order: { id: 'eo1', status: 'awaiting_payment', totalTzs: 35000 } }, 201),
     'POST /me/payments/pay_ev1/mobile-money': ok({ state: 'in_progress' }, 202),
     'POST /me/payments/pay_ev1/mobile-money/refresh': ok({ state: 'completed' }),
+    'GET /me/event-orders': ok({ items: [], nextCursor: null }),
     'GET /me/event-tickets': ok({ items: [{ registrationId: 'reg1', displayCode: 'K7Q2', state: 'active', event: EVENT, category: { name: '10K' } }] }),
     'GET /me/event-registrations/reg1/ticket': ok({ ticket: { displayCode: 'K7Q2', state: 'active' }, qrPayload: 'FFEV1:TICKETTOKEN' }),
   };
@@ -458,6 +459,33 @@ test.describe('member portal, flag on', () => {
     expect(place.headers['idempotency-key']).toMatch(/^m-/);
     expect(place.body).toMatchObject({ eventId: 'ev1', acceptedTerms: true, consentTextVersion: 'v3', expectedTotalTzs: 35000,
       participants: [{ ticketTypeId: 'tt10', firstName: 'Neema', lastName: 'Mushi', consentBasis: 'self' }] });
+  });
+
+  test('events: a held, unpaid place can be paid later: the payment already started is used, and an expired hold is not offered', async ({ page }) => {
+    const order = (id: string, hours: number) => ({ id, reference: `EV-${id}`, status: 'awaiting_payment', totalTzs: 35000, holdExpiresAt: new Date(Date.now() + hours * 3600_000).toISOString(), event: { ...EVENT, title: `Race ${id}` } });
+    const pays = { enabled: true, environment: 'production', mobileMoney: { products: ['FITFLEX_PASS', 'EVENT_ORDER'] } };
+    const h = await setup(page, {
+      'GET /payments/options': ok(pays),
+      'GET /me/event-orders': ok({ items: [order('eo1', 1), order('eo_new', 1), order('eo_old', -1)], nextCursor: null }),
+      'GET /me/event-orders/eo1': ok({ order: order('eo1', 1), next: { payment: 'provider', paymentRequestId: 'pay_ev1' } }),
+      'GET /me/event-orders/eo_new': ok({ order: order('eo_new', 1), next: { payment: 'provider', paymentRequestId: null } }),
+      'POST /me/event-orders/eo_new/payment': ok({ next: { payment: 'provider', paymentRequestId: 'pay_ev1' }, order: order('eo_new', 1) }, 201),
+    });
+    await page.goto('/m/events/');
+    await expect(page.getByTestId('member-events-unpaid')).toContainText('Race eo1');
+    await expect(page.getByTestId('member-event-pay-eo_old')).toHaveCount(0);
+    await page.getByTestId('member-event-pay-eo1').click();
+    await page.getByTestId('member-pay-send').click();
+    await expect(page.getByTestId('member-pay-done')).toBeVisible({ timeout: 15_000 });
+    expect(h.count('POST /me/event-orders/eo1/payment')).toBe(0);
+    // "Done" goes back to the events, not to the finished payment.
+    await page.getByTestId('member-pay-done').getByRole('link').click();
+    await expect(page.getByTestId('member-events-list')).toBeVisible();
+    // An order whose payment was never started gets one.
+    await page.goto('/m/events/');
+    await page.getByTestId('member-event-pay-eo_new').click();
+    await expect(page.getByTestId('member-pay-send')).toBeVisible();
+    expect(h.count('POST /me/event-orders/eo_new/payment')).toBe(1);
   });
 
   test('events: a free race is confirmed by the payment step at once; tickets show the QR drawn in the page', async ({ page }) => {
