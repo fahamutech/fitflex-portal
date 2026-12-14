@@ -367,6 +367,20 @@ test.describe('member portal, flag on', () => {
     expect(h.reqs.find(r => r.method === 'POST' && r.path === '/me/trainer-bookings')!.body).toEqual({ trainerId: 't1', gymId: 'g1', slots: [{ date: '2030-01-10', slot: '17:30' }] });
   });
 
+  test('trainers: specialties stored as codes read as names, and one filter finds both forms', async ({ page }) => {
+    await setup(page, { 'GET /trainers': ok([
+      { ...TRAINERS[0], specialties: ['weight_training', 'crossfit'] }, { ...TRAINERS[1], specialties: ['Weight Training'] }, { ...TRAINERS[1], id: 't3', displayName: 'Coach Juma', specialties: ['yoga'] },
+    ]) });
+    await page.goto('/m/trainers/');
+    await expect(page.getByTestId('member-trainer-t1')).toContainText('Weight Training, CrossFit');
+    const filters = page.getByRole('group', { name: en['member.trainers.title'] });
+    await expect(filters.getByRole('button')).toHaveText([en['member.trainers.all'], 'Weight Training', 'CrossFit', 'Yoga']);
+    await filters.getByRole('button', { name: 'Weight Training' }).click();
+    await expect(page.getByTestId('member-trainer-t1')).toBeVisible();
+    await expect(page.getByTestId('member-trainer-t2')).toBeVisible();
+    await expect(page.getByTestId('member-trainer-t3')).toHaveCount(0);
+  });
+
   test('trainers: when trainer sessions are not payable by mobile money, nothing is booked on the web', async ({ page }) => {
     const h = await setup(page);
     await page.goto('/m/trainers/');

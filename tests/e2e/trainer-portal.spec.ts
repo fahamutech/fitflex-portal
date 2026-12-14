@@ -162,6 +162,33 @@ test.describe('flag on', () => {
     await expect.poll(() => api.calls('POST', '/me/profile').length).toBe(1);
     expect(api.calls('POST', '/me/profile')[0].body).toEqual({ displayName: 'Baraka J. Mushi', phone: '+255712000333' });
   });
+
+  test('profile: specialties stored as codes by the app are ticked once, by name, and saved without copies', async ({ page }) => {
+    await signIn(page, TRAINER);
+    const api = await mockApi(page, {
+      me: profile({ specialties: ['weight_training', 'cardio', 'Weight Training', 'zumba_gold'] }),
+      override: (s, route) => (s.path === '/settings/specialties' ? route.fulfill({ json: ['Weight Training', 'Cardio', 'CrossFit'] }) : undefined),
+    });
+    const saved = async () => { await page.getByTestId('tr-profile-save').click(); await expect(page.getByTestId('tr-notice')).toContainText('Your profile was saved.'); return api.calls('PUT', '/trainer/me').pop()!.body.specialties; };
+    // Home names them too.
+    await page.goto('/trainer/');
+    await expect(page.getByText('Weight Training, Cardio, Zumba Gold', { exact: true })).toBeVisible();
+
+    await page.goto('/trainer/profile/');
+    const box = page.getByTestId('tr-specialties');
+    await expect(box.locator('label')).toHaveText(['Weight Training', 'Cardio', 'CrossFit', 'Zumba Gold']);
+    for (const name of ['Weight Training', 'Cardio', 'Zumba Gold']) await expect(box.getByLabel(name, { exact: true })).toBeChecked();
+    await expect(box.getByLabel('CrossFit', { exact: true })).not.toBeChecked();
+
+    // Nothing touched: sent as stored.
+    expect(await saved()).toEqual(['weight_training', 'cardio', 'Weight Training', 'zumba_gold']);
+    // Unticking removes the code and the name; ticking again adds it once.
+    await box.getByLabel('Weight Training', { exact: true }).uncheck();
+    await box.getByLabel('CrossFit', { exact: true }).check();
+    expect(await saved()).toEqual(['cardio', 'zumba_gold', 'CrossFit']);
+    await box.getByLabel('Weight Training', { exact: true }).check();
+    expect(await saved()).toEqual(['cardio', 'zumba_gold', 'CrossFit', 'Weight Training']);
+  });
 });
 
 test.describe('flag off', () => {
