@@ -40,6 +40,8 @@ function OverviewInner() {
   if (!summary) return <PageLoading />;
 
   const next = (summary.nextEvents ?? []).filter(e => e.status !== 'archived').slice(0, 3);
+  // The three registration cards explain their zeros; never under real counts.
+  const comingSoon = summary.registrationsTotal || summary.awaitingPaymentTotal || summary.confirmedTotal ? undefined : t('organizer.overview.comingSoon');
   const showGetStarted = (summary.publishedTotal ?? 0) < 1;
 
   return (
@@ -48,9 +50,9 @@ function OverviewInner() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" data-testid="organizer-metrics">
         <MetricCard wrapLabel label={t('organizer.overview.events')} value={summary.eventsTotal ?? 0} sub={fmt(t('organizer.overview.published'), { n: summary.publishedTotal ?? 0 })} />
-        <MetricCard wrapLabel label={t('organizer.overview.registrations')} value={summary.registrationsTotal ?? 0} sub={t('organizer.overview.comingSoon')} />
-        <MetricCard wrapLabel label={t('organizer.overview.awaitingPayment')} value={summary.awaitingPaymentTotal ?? 0} sub={t('organizer.overview.comingSoon')} />
-        <MetricCard wrapLabel label={t('organizer.overview.confirmed')} value={summary.confirmedTotal ?? 0} sub={t('organizer.overview.comingSoon')} />
+        <MetricCard wrapLabel label={t('organizer.overview.registrations')} value={summary.registrationsTotal ?? 0} sub={comingSoon} />
+        <MetricCard wrapLabel label={t('organizer.overview.awaitingPayment')} value={summary.awaitingPaymentTotal ?? 0} sub={comingSoon} />
+        <MetricCard wrapLabel label={t('organizer.overview.confirmed')} value={summary.confirmedTotal ?? 0} sub={comingSoon} />
       </div>
 
       {integrationsOn && health && (health.webhooks || health.apiClients) && (

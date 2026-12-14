@@ -332,8 +332,8 @@ function Checklist({ data }: { data: KycCaseDetail }) {
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-fg-tertiary)]">{SECTION_LABEL[sec.key] ?? sec.key}</h3>
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {sec.items.map((i, n) => (
-                <li key={`${i.key}-${i.gymId ?? n}`} className="flex items-start justify-between gap-2 text-sm" data-testid={`kyc-item-${i.key}`}>
-                  <span>
+                <li key={`${i.key}-${i.gymId ?? n}`} className="flex min-w-0 items-start justify-between gap-2 text-sm" data-testid={`kyc-item-${i.key}`}>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
                     {itemLabel(i.key)}{i.gymName ? <span className="text-[var(--color-fg-quaternary)]"> · {i.gymName}</span> : null}
                     {i.by === 'reviewer' && <span className="ml-1 text-xs text-[var(--color-fg-quaternary)]">(FitFlex)</span>}
                     {i.optional && <span className="ml-1 text-xs text-[var(--color-fg-quaternary)]">(optional)</span>}
