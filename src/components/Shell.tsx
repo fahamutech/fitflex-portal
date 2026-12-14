@@ -242,7 +242,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin',               labelKey: 'admin.nav.overview',       icon: LayoutDashboard, groupKey: 'nav.group.platform' },
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
-  ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory' }] : []),
+  ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
   { href: '/admin/analytics',     labelKey: 'admin.nav.analytics',      icon: LineChart,       groupKey: 'nav.group.platform', aclScope: 'analytics' },

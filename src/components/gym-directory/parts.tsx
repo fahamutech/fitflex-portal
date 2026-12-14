@@ -1,11 +1,11 @@
 'use client';
 import { ReactNode, useState } from 'react';
 import { useApp } from '../../../app/providers';
-import { Alert, Badge, Button, Field, Input, Radio, Textarea, useToast } from '@/components/shared';
+import { Alert, Badge, Button, Field, Input, Radio, Select, Textarea, useToast } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { joinedDate } from '@/components/person-profile-panel';
 import type { MessageKey } from '@/lib/i18n';
-import { Basis, Listing, ListingRow, Match, Operating, PairGym, areaText, directoryApi, errorKey } from '@/lib/gym-directory';
+import { Basis, Decision, Listing, ListingRow, Match, Operating, PERMISSION_METHODS, PairGym, PermissionMethod, areaText, directoryApi, errorKey } from '@/lib/gym-directory';
 
 /** t() with {placeholders} filled in. */
 export function useText() {
@@ -13,20 +13,21 @@ export function useText() {
   return (key: string, vars: Record<string, string | number> = {}) => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), t(key as MessageKey));
 }
 
-export function ListingBadges({ row }: { row: Pick<ListingRow, 'listingVisibility' | 'mergedIntoGymId' | 'possibleDuplicate'> }) {
+export function ListingBadges({ row }: { row: Pick<ListingRow, 'listingVisibility' | 'mergedIntoGymId' | 'possibleDuplicate' | 'archivedAt'> }) {
   const tx = useText();
   return (
     <span className="inline-flex flex-wrap gap-1.5">
-      {row.mergedIntoGymId ? <Badge tone="gray">{tx('gd.status.merged')}</Badge>
+      {row.mergedIntoGymId ? <Badge tone="gray">{tx('gd.status.merged')}</Badge> : row.archivedAt ? <Badge tone="gray">{tx('gd.status.archived')}</Badge>
         : <Badge tone={row.listingVisibility === 'published' ? 'success' : 'gray'}>{tx(`gd.status.${row.listingVisibility}`)}</Badge>}
       {row.possibleDuplicate && <Badge tone="warning">{tx('gd.view.duplicate')}</Badge>}
     </span>
   );
 }
-export function Checked({ row }: { row: Pick<ListingRow, 'infoVerifiedAt' | 'dueCheck'> }) {
+export function Checked({ row }: { row: Pick<ListingRow, 'infoVerifiedAt' | 'verification'> }) {
   const tx = useText();
-  return <span className="inline-flex flex-wrap items-center gap-1.5">{joinedDate(row.infoVerifiedAt) ?? tx('gd.never')}{row.dueCheck && <Badge tone="warning">{tx('gd.view.due')}</Badge>}</span>;
+  return <span className="inline-flex flex-wrap items-center gap-1.5">{joinedDate(row.infoVerifiedAt) ?? tx('gd.never')}{['overdue', 'due_soon'].includes(row.verification.status) && <Badge tone={row.verification.status === 'overdue' ? 'danger' : 'warning'}>{tx(`gd.check.${row.verification.status}`)}</Badge>}</span>;
 }
+export { joinedDate };
 export function Operates({ status }: { status: Operating }) {
   const tx = useText();
   return status === 'permanently_closed' ? <Badge tone="danger">{tx(`gd.op.${status}`)}</Badge> : <>{tx(`gd.op.${status}`)}</>;
@@ -63,22 +64,82 @@ export function ReasonInput({ value, onChange, tried }: { value: string; onChang
 }
 
 type Acted = (l: Listing) => void;
-const BASES: Basis[] = ['owner_consent', 'public_source', 'admin_decision'];
+/** Today's date in Dar es Salaam, as a date field wants it. */
+export const todayHere = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' });
+export type OwnerWords = { decision: Decision | ''; saidBy: string; method: PermissionMethod | ''; decidedOn: string; note: string };
+export const noOwnerWords = (): OwnerWords => ({ decision: '', saidBy: '', method: '', decidedOn: todayHere(), note: '' });
+export const ownerWordsReady = (w: OwnerWords) => !!w.decision && !!w.saidBy.trim() && !!w.method && !!w.decidedOn && w.decidedOn <= todayHere();
+export const ownerBody = (w: OwnerWords) => ({ decision: w.decision, saidBy: w.saidBy, method: w.method, decidedOn: w.decidedOn, ...(w.note.trim() ? { note: w.note } : {}) });
+
+/** What the owner said, who said it, how and when. `choices`: 'withdrawn' is offered only when there is a yes to take back. */
+export function OwnerWordsFields({ value, onChange, tried, choices }: { value: OwnerWords; onChange: (w: OwnerWords) => void; tried: boolean; choices: Decision[] }) {
+  const tx = useText(); const set = (patch: Partial<OwnerWords>) => onChange({ ...value, ...patch });
+  const need = (ok: boolean) => (tried && !ok ? tx('gd.required') : undefined);
+  return (
+    <>
+      <fieldset className="flex flex-col"><legend className="mb-1 text-sm font-medium">{tx('gd.own.said')}</legend>
+        {choices.map(d => <Radio key={d} name="gd-decision" value={d} label={tx(`gd.own.${d}`)} description={tx(`gd.own.${d}.hint`)} checked={value.decision === d} invalid={tried && !value.decision} onChange={() => set({ decision: d })} />)}</fieldset>
+      <Field label={tx('gd.own.who')} hint={tx('gd.own.who.hint')} required error={need(!!value.saidBy.trim())}><Input value={value.saidBy} maxLength={160} onChange={e => set({ saidBy: e.target.value })} data-testid="gd-said-by" /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={tx('gd.own.how')} required error={need(!!value.method)}><Select value={value.method} onChange={e => set({ method: e.target.value as PermissionMethod })} data-testid="gd-said-how"><option value="">{tx('gd.choose')}</option>{PERMISSION_METHODS.map(m => <option key={m} value={m}>{tx(`gd.own.how.${m}`)}</option>)}</Select></Field>
+        <Field label={tx('gd.own.when')} required error={need(!!value.decidedOn && value.decidedOn <= todayHere())}><Input type="date" max={todayHere()} value={value.decidedOn} onChange={e => set({ decidedOn: e.target.value })} data-testid="gd-said-when" /></Field>
+      </div>
+      <Field label={tx('gd.own.note')}><Input value={value.note} maxLength={500} onChange={e => set({ note: e.target.value })} /></Field>
+    </>
+  );
+}
+export function PermissionDialog({ listing, token, onDone, onClose }: { listing: Listing; token: string; onDone: Acted; onClose: () => void }) {
+  const tx = useText(); const [words, setWords] = useState<OwnerWords>(noOwnerWords);
+  return (
+    <ActionDialog testId="gd-permission" title={tx('gd.own.title', { name: listing.name })} body={tx('gd.own.body')} confirm={tx('gd.save')} done={tx('gd.saved')} onClose={onClose} ready={ownerWordsReady(words)}
+      run={async () => onDone(await directoryApi.act(token, listing.id, 'permission', { ...ownerBody(words), version: listing.version }))}>
+      {tried => <>
+        <OwnerWordsFields value={words} onChange={setWords} tried={tried} choices={listing.permission.status === 'granted' ? ['granted', 'withdrawn'] : ['granted', 'declined']} />
+        {words.decision && words.decision !== 'granted' && listing.listingVisibility === 'published' && <Alert tone="warning">{tx('gd.own.unpublishes')}</Alert>}
+      </>}
+    </ActionDialog>
+  );
+}
+
+const OTHER_BASES: Basis[] = ['public_source', 'admin_decision'];
+/** The owner's recorded permission is the reason. Another one is offered only when the server's policy accepts it. */
 export function PublishDialog({ listing, token, onDone, onClose }: { listing: Listing; token: string; onDone: Acted; onClose: () => void }) {
-  const tx = useText();
+  const tx = useText(); const said = listing.permission.history[0]; const agreed = listing.permission.status === 'granted';
+  const others = agreed ? [] : OTHER_BASES.filter(b => listing.publication.acceptedBases.includes(b));
   const [basis, setBasis] = useState<Basis | ''>(''); const [note, setNote] = useState(''); const [reason, setReason] = useState('');
   return (
     <ActionDialog testId="gd-publish" title={tx('gd.pub.title', { name: listing.name })} body={tx('gd.pub.body')} confirm={tx('gd.publish')} done={tx('gd.status.published')} onClose={onClose}
-      ready={!!basis && !!note.trim() && !!reason.trim()}
-      run={async () => onDone(await directoryApi.act(token, listing.id, 'visibility', { listingVisibility: 'published', publicationBasis: basis, publicationBasisNote: note, reason, version: listing.version }))}>
+      ready={!!reason.trim() && (agreed || (!!basis && !!note.trim()))}
+      run={async () => onDone(await directoryApi.act(token, listing.id, 'visibility', { listingVisibility: 'published', reason, version: listing.version, ...(agreed ? {} : { publicationBasis: basis, publicationBasisNote: note }) }))}>
       {tried => <>
-        <fieldset className="flex flex-col">
-          <legend className="mb-1 text-sm font-medium">{tx('gd.pub.why')}</legend>
-          {BASES.map(b => <Radio key={b} name="gd-basis" value={b} label={tx(`gd.basis.${b}`)} description={tx(`gd.basis.${b}.hint`)} checked={basis === b} invalid={tried && !basis} onChange={() => setBasis(b)} />)}
-        </fieldset>
-        <Field label={tx('gd.pub.note')} required error={tried && !note.trim() ? tx('gd.required') : undefined}><Input value={note} maxLength={500} onChange={e => setNote(e.target.value)} data-testid="gd-basis-note" /></Field>
+        {agreed && said && <p className="text-sm [overflow-wrap:anywhere]">{tx('gd.pub.agreed', { who: said.saidBy, how: tx(`gd.own.how.${said.method}`).toLowerCase(), when: joinedDate(said.decidedOn) ?? said.decidedOn })}</p>}
+        {others.length > 0 && <>
+          <fieldset className="flex flex-col"><legend className="mb-1 text-sm font-medium">{tx('gd.pub.why')}</legend>
+            {others.map(b => <Radio key={b} name="gd-basis" value={b} label={tx(`gd.basis.${b}`)} description={tx(`gd.basis.${b}.hint`)} checked={basis === b} invalid={tried && !basis} onChange={() => setBasis(b)} />)}</fieldset>
+          <Field label={tx('gd.pub.note')} required error={tried && !note.trim() ? tx('gd.required') : undefined}><Input value={note} maxLength={500} onChange={e => setNote(e.target.value)} data-testid="gd-basis-note" /></Field>
+        </>}
         <ReasonInput value={reason} onChange={setReason} tried={tried} />
       </>}
+    </ActionDialog>
+  );
+}
+/** Put a listing away, or bring it back. */
+export function ArchiveDialog({ listing, token, onDone, onClose }: { listing: Listing; token: string; onDone: Acted; onClose: () => void }) {
+  const tx = useText(); const [reason, setReason] = useState(''); const action = listing.archivedAt ? 'restore' : 'archive';
+  return (
+    <ActionDialog testId={`gd-${action}`} title={tx(`gd.${action}.title`, { name: listing.name })} body={tx(`gd.${action}.body`)} confirm={tx(`gd.${action}`)} done={tx(`gd.h.gym_directory_${action}d`)} onClose={onClose} ready={!!reason.trim()}
+      run={async () => onDone(await directoryApi.act(token, listing.id, action, { reason, version: listing.version }))}>
+      {tried => <ReasonInput value={reason} onChange={setReason} tried={tried} />}
+    </ActionDialog>
+  );
+}
+/** "I checked these details today", with an optional word on how. */
+export function CheckedDialog({ listing, token, onDone, onClose }: { listing: { id: string; name: string; version: string }; token: string; onDone: Acted; onClose: () => void }) {
+  const tx = useText(); const [note, setNote] = useState('');
+  return (
+    <ActionDialog testId="gd-checked" title={tx('gd.checked.title', { name: listing.name })} body={tx('gd.checked.body')} confirm={tx('gd.checkedToday')} done={tx('gd.checkedDone')} onClose={onClose} ready
+      run={async () => onDone(await directoryApi.act(token, listing.id, 'verified', { version: listing.version, ...(note.trim() ? { note } : {}) }))}>
+      {() => <Field label={tx('gd.checked.note')} hint={tx('gd.checked.note.hint')}><Input value={note} maxLength={500} onChange={e => setNote(e.target.value)} data-testid="gd-checked-note" /></Field>}
     </ActionDialog>
   );
 }

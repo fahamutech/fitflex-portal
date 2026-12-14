@@ -2,39 +2,12 @@
 // Flag on: a REAL local backend on an isolated test database: every click below is saved and read back.
 // Flag off: the page is the not-found page and there is no menu item. See playwright.gym-directory.config.ts.
 // All gyms here are made up.
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { API, STAFF, add, agreed, api, digits, flagOn, jpeg, name, noEmptyTail, noSidewaysScroll, offline, open, phone, run, shot, signIn, sql } from './gym-directory.helpers';
 
-const flagOn = (process.env.GYM_DIRECTORY_FLAG ?? 'true') === 'true';
-const API = process.env.FITFLEX_API_URL!;
-const SHOTS = process.env.GD_SHOTS || '';
-const run = Math.random().toString(36).slice(2, 7);
-/** A run may follow another on the same database: its own phone numbers, or the earlier run's gyms would be duplicates. */
-const digits = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
-const phone = (n: number) => `07${n} ${digits.slice(0, 3)} ${digits.slice(3)}`.replace(/^07(\d) /, '071$1 ');
-const name = (s: string) => `E2E ${run} ${s}`;
+test.beforeEach(({ context }) => offline(context));
 // 1200 x 800, one colour. Made once by the backend's own image library.
 let picture: Buffer;
-
-type Claims = { sub: string; userType: string; portalUser?: boolean; aclPermissions?: string[] };
-const STAFF: Claims = { sub: 'e2e_gd_staff', userType: 'admin', portalUser: true, aclPermissions: ['directory'] };
-const backendRequire = () => createRequire(path.join(process.env.FITFLEX_FUNCTIONS_DIR!, 'package.json'));
-const tokenOf = (c: Claims): string => backendRequire()('jsonwebtoken').sign(c, process.env.GD_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' });
-async function signIn(page: Page, c: Claims = STAFF, locale = 'en') {
-  await page.addInitScript(([token, user, l]) => { localStorage.setItem('token', token); localStorage.setItem('user', user); localStorage.setItem('locale', l); },
-    [flagOn ? tokenOf(c) : 'x', JSON.stringify({ id: c.sub, displayName: 'E2E Staff', email: 's@e2e.test', ...c }), locale] as const);
-}
-async function api(method: string, p: string, body?: object, c: Claims = STAFF) {
-  const r = await fetch(`${API}${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenOf(c)}` }, body: body ? JSON.stringify(body) : undefined });
-  return { status: r.status, body: await r.json() };
-}
-const add = async (s: string, body: object = {}) => (await api('POST', '/admin/gym-directory/records', { name: name(s), infoSource: 'visit', ...body })).body.listing;
-const open = async (page: Page, id: string) => { await page.goto(`/admin/gym-directory?listing=${id}`); await expect(page.getByTestId('gd-editor')).toBeVisible(); };
-async function shot(page: Page, file: string) { if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, `${file}.png`), fullPage: true }); } }
-const noSidewaysScroll = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-/** The shell scrolls its own content: the document itself is never taller than the window (no empty area below). */
-const noEmptyTail = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
 
 test.describe('flag off', () => {
   test.skip(flagOn, 'needs a portal built with NEXT_PUBLIC_GYM_DIRECTORY=false');
@@ -52,7 +25,7 @@ test.describe('flag off', () => {
 test.describe('flag on', () => {
   test.skip(!flagOn, 'needs the real backend');
   test.beforeAll(async () => {
-    picture = await backendRequire()('sharp')({ create: { width: 1200, height: 800, channels: 3, background: '#4a7a5a' } }).jpeg().toBuffer();
+    picture = await jpeg(1200, 800);
   });
 
   test('add, edit, publish and unpublish a listing; the history says what happened', async ({ page }) => {
@@ -83,16 +56,27 @@ test.describe('flag on', () => {
 
     await page.getByTestId('gd-description').fill('Weights and cardio.');
     // An action waits until what was typed is saved.
-    await page.getByTestId('gd-visibility').click();
+    await page.getByTestId('gd-archive-open').click();
     await expect(page.getByText('Save your changes first.')).toBeVisible();
     await page.getByTestId('gd-save').click();
     await expect(page.getByTestId('gd-save')).toBeDisabled();
     await noEmptyTail(page); await shot(page, '2-listing');
+    // Not without the owner's recorded answer.
+    await expect(page.getByTestId('gd-visibility')).toBeDisabled();
+    await expect(page.getByTestId('gd-why-not')).toContainText('The owner has not been asked');
+    await page.getByTestId('gd-permission-open').click();
+    await page.getByTestId('gd-permission-confirm').click();
+    await expect(page.getByTestId('gd-permission').getByText('This is needed')).toHaveCount(2);
+    await page.getByLabel('The owner agreed').check();
+    await page.getByTestId('gd-said-by').fill('Asha Mushi, owner');
+    await page.getByTestId('gd-said-how').selectOption('phone');
+    await shot(page, '10-permission');
+    await page.getByTestId('gd-permission-confirm').click();
+    await expect(page.getByTestId('gd-permission-history')).toContainText('Asha Mushi, owner, by phone');
     await page.getByTestId('gd-visibility').click();
     await page.getByTestId('gd-publish-confirm').click();
-    await expect(page.getByTestId('gd-publish').getByText('This is needed')).toHaveCount(2);
-    await page.getByLabel('The owner agreed').check();
-    await page.getByTestId('gd-basis-note').fill('Owner, by phone, 1 Dec');
+    await expect(page.getByTestId('gd-publish').getByText('This is needed')).toHaveCount(1);
+    await expect(page.getByTestId('gd-publish')).toContainText('The owner agreed: Asha Mushi, owner, by phone');
     await page.getByTestId('gd-reason').fill('Details are complete');
     await shot(page, '3-publish');
     await page.getByTestId('gd-publish-confirm').click();
@@ -111,7 +95,8 @@ test.describe('flag on', () => {
 
   test('closing for good unpublishes and turns publishing off', async ({ page }) => {
     const l = await add('Closed');
-    await api('POST', `/admin/gym-directory/records/${l.id}/visibility`, { listingVisibility: 'published', publicationBasis: 'public_source', publicationBasisNote: 'n', reason: 'r' });
+    await agreed(l.id);
+    expect((await api('POST', `/admin/gym-directory/records/${l.id}/visibility`, { listingVisibility: 'published', reason: 'r' })).status).toBe(200);
     await signIn(page); await open(page, l.id);
     await page.getByTestId('gd-operating-open').click();
     await page.getByLabel('Permanently closed').check();
@@ -174,11 +159,10 @@ test.describe('flag on', () => {
     // Made alike one at a time, so the warning is answered for neither.
     const r = await api('PATCH', `/admin/gym-directory/records/${b.id}`, { version: b.version, location: `plot ${run}, station road` });
     expect([r.status, r.body.error]).toEqual([409, 'possible_duplicate']);
-    const { Client } = backendRequire()('pg');
-    const db = new Client({ connectionString: process.env.FITFLEX_E2E_DATABASE_URL }); await db.connect();
-    await db.query('UPDATE "Gym" SET location = $1 WHERE id = $2', [`plot ${run}, station road`, b.id]); await db.end();
+    await sql('UPDATE "Gym" SET location = $1 WHERE id = $2', [`plot ${run}, station road`, b.id]);
     await signIn(page);
-    await page.goto('/admin/gym-directory');
+    await page.goto('/admin/gym-directory?section=list');
+    await expect(page.getByTestId('gd-row').first()).toBeVisible();
     await shot(page, '1-list');
     await page.getByTestId('gd-pairs-open').click();
     await page.getByRole('button', { name: new RegExp(`Compare with .*${name('Merge A')}`) }).click();
@@ -237,15 +221,13 @@ test.describe('flag on', () => {
     // A picture that is not one is refused in words.
     await page.getByTestId('gd-photo-add').click();
     await page.getByTestId('gd-photo-file').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
-    await page.getByTestId('gd-photo-description').fill('x'); await page.getByLabel('The gym supplied it').check(); await page.getByTestId('gd-photo-note').fill('x'); await page.getByTestId('gd-photo-people').check();
-    await page.getByTestId('gd-photo-confirm').click();
     await expect(page.getByTestId('gd-photo')).toContainText('This file is not a picture FitFlex can read.');
   });
 
   test('the list: search, filters, no match, a failed load with a retry, and switched off on the server', async ({ page }) => {
     await add('Finder One', { neighbourhood: 'Ilemela', cityId: 'tz-mwanza-city' }); await add('Finder Two');
     await signIn(page);
-    await page.goto('/admin/gym-directory');
+    await page.goto('/admin/gym-directory?section=list');
     await page.getByTestId('gd-search').fill(`${run} finder`);
     await expect(page.getByTestId('gd-row')).toHaveCount(2);
     await page.getByTestId('gd-area').selectOption({ label: 'Mwanza' });
@@ -255,7 +237,7 @@ test.describe('flag on', () => {
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await expect(page.getByTestId('gd-row').first()).toBeVisible();
     await page.route('**/admin/gym-directory/records*', r => (r.request().resourceType() === 'fetch' ? r.fulfill({ status: 500, json: { error: 'x' } }) : r.continue()));
-    await page.goto('/admin/gym-directory');
+    await page.goto('/admin/gym-directory?section=list');
     await expect(page.getByText('Something went wrong')).toBeVisible();
     await expect(page.getByText('No gyms listed yet')).toHaveCount(0);
     await page.unroute('**/admin/gym-directory/records*');
@@ -283,7 +265,7 @@ test.describe('flag on', () => {
     const l = await add('Phone screen with quite a long gym name to wrap over more than one line');
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);
-    await page.goto('/admin/gym-directory');
+    await page.goto('/admin/gym-directory?section=list');
     await page.getByTestId('gd-search').fill(`${run} phone`);
     await expect(page.getByTestId('gd-card')).toHaveCount(1);
     await noSidewaysScroll(page); await shot(page, '5-phone');

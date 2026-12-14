@@ -2,14 +2,14 @@ import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Gym directory admin (tests/e2e/gym-directory.spec.ts; gym directory Phase 2). NEXT_PUBLIC_GYM_DIRECTORY is inlined when
+ * Gym directory admin (tests/e2e/gym-directory*.spec.ts; gym directory Phase 2). NEXT_PUBLIC_GYM_DIRECTORY is inlined when
  * the portal is built, so the flag value is fixed at start.
  *
  * Flag on (default): a REAL backend with GYM_DIRECTORY on, on an isolated test database, from a fitflex-functions checkout
  * that has functions/gym-directory.mjs. The spec changes data.
  *   FITFLEX_FUNCTIONS_DIR      fitflex-functions checkout (default ../fitflex-functions)
  *   FITFLEX_E2E_DATABASE_URL   isolated local Postgres database named fitflex_ci_* or fitflex_e2e_*
- *   GD_SHOTS                   optional folder for a screenshot of every screen
+ *   GD_SHOTS                   optional folder for a screenshot of every screen; with GD_TILES=1 the map pictures are fetched too
  * Flag off (GYM_DIRECTORY_FLAG=false): its own portal; no backend and no database.
  *
  *   FITFLEX_E2E_DATABASE_URL=postgresql://localhost:5432/fitflex_e2e_gym_directory npx playwright test --config playwright.gym-directory.config.ts
@@ -44,7 +44,7 @@ process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /gym-directory\.spec\.ts$/,
+  testMatch: /gym-directory(-corrections|-mobile)?\.spec\.ts$/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -58,5 +58,13 @@ export default defineConfig({
       port: portalPort, reuseExistingServer: false, timeout: 120_000,
     },
   ] as never,
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The phones are Chromium with each phone's size, touch and user agent: not a real device, and not Safari's engine.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /-mobile\.spec/ },
+    ...(flagOn ? [
+      { name: 'small', use: { ...devices['Pixel 7'], viewport: { width: 320, height: 568 } }, testMatch: /-mobile\.spec/ },
+      { name: 'android', use: { ...devices['Pixel 7'] }, testMatch: /-mobile\.spec/ },
+      { name: 'iphone', use: { ...devices['iPhone 14'], defaultBrowserType: 'chromium' as const }, testMatch: /-mobile\.spec/ },
+    ] : []),
+  ],
 });
