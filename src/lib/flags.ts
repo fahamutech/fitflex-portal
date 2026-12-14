@@ -164,3 +164,10 @@ export const TRAINER_PAY = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_PAY
  * already calls (/auth/register/*, /me/terms, /trainer/register); the server needs its PIN sign-in on. Default off.
  */
 export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TRAINER_REGISTRATION === 'true';
+
+/**
+ * Gym directory for FitFlex staff (Phase 2, /admin/gym-directory): create, correct, publish and tidy up listings of gyms
+ * that are not partners. Off, the menu item and the permission are absent and the page is the not-found page. The server's
+ * GYM_DIRECTORY decides whether it works. Members see nothing either way. Default off.
+ */
+export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
