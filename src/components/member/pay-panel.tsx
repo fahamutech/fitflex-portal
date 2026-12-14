@@ -193,7 +193,8 @@ export function PayPanel({ target, options, defaultPhone, onBack }: { target: Pa
         <CheckCircle2 aria-hidden="true" className="h-16 w-16 text-[#3dd98e]" />
         <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-extrabold">{t(target.doneTitleKey ?? 'member.pay.doneTitle')}</h2>
         <p>{target.doneBody ?? fmt(t('member.pay.doneBody'), { tier: target.label })}</p>
-        <Link href={target.doneHref ?? MEMBER_ROUTES.home} className={primaryBtn}>{t(target.doneHref ? 'member.pay.done' : 'member.pay.backToday')}</Link>
+        {/* `doneHref` is the page this panel is shown on (events, orders, trainers): a link to it alone changes nothing, so the panel is closed. */}
+        <Link href={target.doneHref ?? MEMBER_ROUTES.home} onClick={target.doneHref ? onBack : undefined} className={primaryBtn}>{t(target.doneHref ? 'member.pay.done' : 'member.pay.backToday')}</Link>
       </section>
     );
   }
