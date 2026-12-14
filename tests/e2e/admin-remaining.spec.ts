@@ -44,6 +44,9 @@ for (const p of FAILING) {
     await expect(page.getByText('API 500')).toHaveCount(0);
     if (p.emptyText) await expect(page.getByText(p.emptyText)).toHaveCount(0);
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    // Money totals are not drawn as zeros above the error: nothing loaded is not "nothing moved".
+    if (p.testId === 'books-load-error') await expect(page.getByTestId('books-summary')).toHaveCount(0);
+    if (p.testId === 'distributions-load-error') await expect(page.getByTestId('distributions-summary')).toHaveCount(0);
     const before = calls;
     await error.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => calls).toBeGreaterThan(before);
@@ -111,4 +114,18 @@ test('companies: search by name', async ({ page }) => {
   await page.getByTestId('companies-search').fill('kilimani');
   await expect(page.getByTestId('company-co-3')).toBeVisible();
   await expect(page.getByTestId('company-co-1')).toHaveCount(0);
+});
+
+test('gym settlements: a clawbacks answer with a list missing does not crash the page', async ({ page }) => {
+  await open(page, path => (path === '/admin/settlements/clawbacks' ? { json: { raised: [], pending: [{ gymId: 'g-1', gymName: 'Gym One', amountTzs: -1500 }] } } : undefined), '/admin/settlements/');
+  await expect(page.getByTestId('settlement-clawbacks-pending')).toContainText('Gym One');
+  await expect(page.locator('main h1')).toHaveCount(1);
+  await expect(page.getByTestId('settlement-clawbacks-error')).toHaveCount(0);
+});
+
+test('book-keeping and distributions: the totals show once data has loaded', async ({ page }) => {
+  await open(page, () => undefined, '/admin/book-keeping/');
+  await expect(page.getByTestId('books-summary')).toBeVisible();
+  await page.goto('/admin/distributions/');
+  await expect(page.getByTestId('distributions-summary')).toBeVisible();
 });
