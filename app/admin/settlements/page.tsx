@@ -55,7 +55,8 @@ export default function SettlementsPage() {
       // Differences from voided check-ins that no statement has taken yet.
       setClawbacksFailed(false);
       if (mode === 'live') {
-        try { setClawbacks(await api.settlementClawbacks(token)); } catch { setClawbacks(null); setClawbacksFailed(true); }
+        // An older server may leave a list out; a missing list is an empty one, not a crash.
+        try { const c = await api.settlementClawbacks(token); setClawbacks({ ...c, raised: c.raised ?? [], pending: c.pending ?? [], skipped: c.skipped ?? [] }); } catch { setClawbacks(null); setClawbacksFailed(true); }
       } else setClawbacks(null);
     } catch (err) {
       setError(settlementError(err));
