@@ -3883,7 +3883,7 @@ export interface CommsPreview {
 }
 
 // ── Partner KYC / KYB ────────────────────────────────────────────────────
-export type KycPartnerType = 'gym_owner' | 'trainer' | 'vendor' | 'corporate';
+export type KycPartnerType = 'gym_owner' | 'trainer' | 'vendor' | 'corporate' | 'event_organizer';
 export type KycCaseStatus = 'draft' | 'submitted' | 'in_review' | 'info_requested' | 'approved' | 'rejected' | 'suspended';
 export type KycDecision = 'approve' | 'reject' | 'request_info' | 'suspend' | 'reinstate' | 'reopen';
 export type KycItemStatus = 'complete' | 'submitted' | 'missing' | 'incomplete' | 'file_missing' | 'rejected' | 'expired' | 'failed' | 'mismatch';

@@ -35,7 +35,7 @@ export function KitStep({ form, update, errors, readOnly }: StepProps) {
                     <TextField path={`${p}.address`} label={t('events.venue.address')} value={pt.address} onChange={v => set(i, { address: v })} error={errors[`${p}.address`]} required readOnly={readOnly} maxLength={200} />
                   </div>
                   {!readOnly && (
-                    <Field label={t('events.venue.pin')}><div><LocationPicker lat={pt.lat} lng={pt.lng} onChange={(lat, lng) => set(i, { lat, lng })} height="200px" /></div></Field>
+                    <Field label={t('events.venue.pin')}><div><LocationPicker lat={pt.lat} lng={pt.lng} onChange={(lat, lng) => set(i, { lat, lng })} height="200px" startEmpty /></div></Field>
                   )}
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{t('events.kit.windows')}</legend>
