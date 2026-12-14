@@ -45,7 +45,7 @@ export type Overview = {
   uniqueGyms: number; partners: { active: number; suspended: number; onboarding: number; missingPin: number };
   listings: { total: number; unclaimed: number; claimedInactive: number; claimPending: number; draft: number; published: number; unpublished: number; missingPin: number; duplicatePairs: number; merged: number; archived: number; temporarilyClosed: number; permanentlyClosed: number };
   verification: { months: number; never: number; overdue: number; due_soon: number; ok: number }; permission: { none: number; granted: number; declined: number; withdrawn: number };
-  coverage: { regions: Coverage[]; districts: Coverage[]; listingsWithoutRegion: number; listingsWithoutDistrict: number };
+  coverage: { regions: Coverage[]; districts: Coverage[]; listingsWithoutRegion: number; listingsWithoutDistrict: number; activePartnersWithoutRegion: number; activePartnersWithoutDistrict: number };
 };
 export const MAP_KINDS = ['active_partner', 'unclaimed', 'claimed_inactive', 'draft', 'temporarily_closed', 'onboarding', 'suspended_partner'] as const;
 export type MapKind = typeof MAP_KINDS[number];

@@ -60,6 +60,7 @@ test('overview: listings and partner gyms are counted apart, and a count opens i
   await expect(count('due')).toHaveText(String(o.verification.never + o.verification.overdue));
   await expect(page.getByTestId('gd-partners')).toContainText('Counted apart from the listings above');
   await expect(page.getByRole('region', { name: 'By region' }).getByRole('row', { name: /Dodoma/ })).toBeVisible();
+  await expect(page.getByText(`Active partners with no area filled in, not counted here: ${o.coverage.activePartnersWithoutRegion}`).first()).toBeVisible();
   await shot(page, '12-overview');
   await page.getByTestId('gd-count-draft').click();
   await expect(page).toHaveURL(/section=list/);
@@ -100,7 +101,7 @@ test('checking queue: never checked and overdue, with dates and who; marking one
   await expect(page.getByText('Nothing is unpublished or deleted when a check is late.')).toBeVisible();
   await page.getByTestId('gd-queue-overdue').click();
   const row = page.getByTestId('gd-queue-row').filter({ hasText: name('Checked long ago') });
-  await expect(row).toContainText('Overdue'); await expect(row).toContainText('10 Jan 2026'); await expect(row).toContainText('10 Jul 2026');
+  await expect(row).toContainText('Overdue'); await expect(row).toContainText('10 Jan 2026'); await expect(row).toContainText('10 Jul 2026'); await expect(row).not.toContainText('Nobody yet');
   await page.getByTestId('gd-queue-due').click(); await expect(page.getByTestId('gd-queue-row').first()).toBeVisible(); await shot(page, '14-queue');
   await page.getByTestId('gd-queue-overdue').click();
   await row.getByRole('button', { name: /checked today/ }).click();

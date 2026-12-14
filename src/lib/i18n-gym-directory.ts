@@ -300,7 +300,8 @@ const en = {
   'gd.ov.coverage': 'Coverage',
   'gd.ov.regions': 'By region',
   'gd.ov.districts': 'By district',
-  'gd.ov.without': '{n} listings are not counted here because this is not filled in.',
+  'gd.ov.without': 'Listings with no area filled in, not counted here: {n}',
+  'gd.ov.partnersWithout': 'Active partners with no area filled in, not counted here: {n}',
 
   // Map
   'gd.kind.active_partner': 'Active partner',
