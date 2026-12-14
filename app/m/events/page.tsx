@@ -8,7 +8,7 @@ import { fmt, revealPanel } from '@/components/member/member-shared';
 import { EVENTS_MODULE } from '@/lib/flags';
 import {
   eventsApi, formatDate, formatTzs, localText, MEMBER_ROUTES, MemberApiError, memberApi, newIdempotencyKey,
-  type EventDetail, type EventQuote, type EventsOptions, type EventSummary, type EventTicket, type MemberCode, type MemberSession,
+  type EventDetail, type EventOrderRow, type EventQuote, type EventsOptions, type EventSummary, type EventTicket, type MemberCode, type MemberSession,
   type Participant, type PaymentOptions, type TicketType,
 } from '@/lib/member-api';
 import type { MessageKey } from '@/lib/i18n';
@@ -40,6 +40,7 @@ function Events({ session }: { session: MemberSession | null }) {
   const [payOpts, setPayOpts] = useState<PaymentOptions | null>(null);
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [tickets, setTickets] = useState<EventTicket[]>([]);
+  const [unpaid, setUnpaid] = useState<EventOrderRow[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'off'>(EVENTS_MODULE ? 'loading' : 'off');
   const [tab, setTab] = useState<'upcoming' | 'tickets'>('upcoming');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -52,8 +53,9 @@ function Events({ session }: { session: MemberSession | null }) {
       // A 404 on the probe means the module is not there (fail closed, like the staff portal).
       const o = await eventsApi.options().catch(e => { if (e instanceof MemberApiError && e.status === 404) return null; throw e; });
       if (!o?.discovery) { setState('off'); return; }
-      const [e, tk, p] = await Promise.all([eventsApi.list(), o.registration ? eventsApi.tickets().catch(() => []) : Promise.resolve([]), memberApi.paymentOptions().catch(() => null)]);
-      setOpts(o); setEvents(e); setTickets(tk); setPayOpts(p); setState('ready');
+      const [e, tk, p, un] = await Promise.all([eventsApi.list(), o.registration ? eventsApi.tickets().catch(() => []) : Promise.resolve([]), memberApi.paymentOptions().catch(() => null),
+        o.registration && o.payment === 'provider' ? eventsApi.unpaidOrders().catch(() => []) : Promise.resolve([])]);
+      setOpts(o); setEvents(e); setTickets(tk); setPayOpts(p); setUnpaid(un); setState('ready');
     } catch { setState('error'); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -75,6 +77,7 @@ function Events({ session }: { session: MemberSession | null }) {
   return (
     <>
       <PageTitle eyebrow={t('member.events.eyebrow')} title={t('member.events.title')} />
+      <UnpaidOrders orders={unpaid} onPay={setPaying} onChanged={() => void load(true)} />
       <div role="tablist" aria-label={t('member.events.title')} className="mb-5 flex gap-1 border-b border-[#1e293b]">
         <button type="button" role="tab" aria-selected={tab === 'upcoming'} className={tabCls(tab === 'upcoming')} onClick={() => setTab('upcoming')}>{t('member.events.tab.upcoming')}</button>
         {opts.registration && <button type="button" role="tab" aria-selected={tab === 'tickets'} className={tabCls(tab === 'tickets')} onClick={() => setTab('tickets')} data-testid="member-events-tab-tickets">{fmt(t('member.events.tab.tickets'), { n: tickets.length })}</button>}
@@ -109,6 +112,45 @@ function Events({ session }: { session: MemberSession | null }) {
         </div>
       )}
     </>
+  );
+}
+
+// A place that is held but not paid yet: the way back to its payment (the page was left, or the payment did not go through).
+function UnpaidOrders({ orders, onPay, onChanged }: { orders: EventOrderRow[]; onPay: (t: PayTarget) => void; onChanged: () => void }) {
+  const { t, locale } = useApp();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<MemberCode | null>(null);
+  // Only while the place is still held: after that the server refuses the payment.
+  const open = orders.filter(o => o.totalTzs > 0 && (!o.holdExpiresAt || +new Date(o.holdExpiresAt) > Date.now()));
+  const pay = async (o: EventOrderRow) => {
+    setBusy(o.id); setError(null);
+    try {
+      // The payment already started for this order is paid again, never a second one.
+      const started = (await eventsApi.order(o.id)).next;
+      const id = started?.paymentRequestId ?? (await eventsApi.startPayment(o.id, newIdempotencyKey())).next.paymentRequestId;
+      if (!id) { onChanged(); return; }
+      onPay({ label: o.event?.title ?? o.reference, amountTzs: o.totalTzs, product: 'EVENT_ORDER', paymentId: id,
+        doneTitleKey: 'member.events.registeredTitle', doneBody: t('member.events.registeredBody'), doneHref: MEMBER_ROUTES.events });
+    } catch (e) {
+      setError(e instanceof MemberApiError ? e.code : 'unknown');
+      onChanged();
+    } finally { setBusy(null); }
+  };
+  if (open.length === 0 && !error) return null;
+  return (
+    <div className="mb-5 flex flex-col gap-3" data-testid="member-events-unpaid">
+      {error && <div role="alert" className="rounded-xl bg-[#3a1d14] px-4 py-3 text-sm text-[#ffd2c4]" data-testid="member-events-unpaid-error">{t(errorKey(error))}</div>}
+      {open.map(o => (
+        <section key={o.id} aria-label={o.event?.title ?? o.reference} className={`${card} flex flex-wrap items-center justify-between gap-4`}>
+          <div className="flex min-w-0 flex-col gap-1">
+            <strong className="text-base">{o.event?.title ?? o.reference}</strong>
+            <span className="text-sm tabular-nums text-[#cbd5e1]">{formatTzs(o.totalTzs, locale)}</span>
+            {o.holdExpiresAt && <span className="text-sm text-[#fec84b]">{fmt(t('member.events.holdUntil'), { time: formatDate(o.holdExpiresAt, locale, true) })}</span>}
+          </div>
+          <button type="button" className={primaryBtn} disabled={busy !== null} onClick={() => void pay(o)} data-testid={`member-event-pay-${o.id}`}>{t('member.events.payTitle')}</button>
+        </section>
+      ))}
+    </div>
   );
 }
 
