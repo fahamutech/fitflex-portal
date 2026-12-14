@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Globe, MapPin, ShieldCheck, Star } from 'lucide-react';
 import { useApp } from '../providers';
 import { Badge, Button, Card, CardContent, CardHeader } from '@/components/shared';
+import { specialtyNames } from '@/lib/admin-utils';
 import { GYM_CUSTOM_PASSES, MEMBER_PORTAL, WEB_GYM_PROFILE, WEB_QR_CHECKIN } from '@/lib/flags';
 import { isWebGymPass, saveBuyIntent, type WebGymPass } from '@/lib/gym-pass-buy';
 import { MEMBER_ROUTES } from '@/lib/member-api';
@@ -366,7 +367,7 @@ function Profile({ profile, onVisit, onBuyPass }: { profile: WebGymProfile; onVi
                   </div>
                   <div className="min-w-0 text-sm">
                     <p className="font-medium text-[var(--color-fg-primary)]">{x.name}</p>
-                    {(x.specialties ?? []).length > 0 && <p className="truncate text-[var(--color-fg-tertiary)]">{x.specialties.join(', ')}</p>}
+                    {(x.specialties ?? []).length > 0 && <p className="truncate text-[var(--color-fg-tertiary)]">{specialtyNames(x.specialties).join(', ')}</p>}
                   </div>
                   {typeof x.rating === 'number' && x.rating > 0 && (
                     <span className="ml-auto inline-flex items-center gap-1 text-sm text-[var(--color-fg-secondary)]">
