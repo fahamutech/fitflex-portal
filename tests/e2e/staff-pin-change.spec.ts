@@ -258,7 +258,7 @@ async function mockOwner(page: Page, staffRows: object[], reset: (body: any) => 
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === '/owner/gyms') return route.fulfill({ json: [{ id: 'gym-1', name: 'Mikocheni Fitness', location: 'Mikocheni', tier: 'standard', status: 'active' }] });
-    if (path === '/owner/members') return route.fulfill({ json: { members: [], stats: { totalMembers: 0, activeMembers: 0 } } });
+    if (path === '/owner/members') return route.fulfill({ json: { members: [], stats: { totalMembers: 0, activeToday: 0, expiringSoon: 0 } } });
     if (path === '/owner/staff') return route.fulfill({ json: staffRows });
     if (path === '/owner/trainers' || path === '/owner/trainers/pending') return route.fulfill({ json: [] });
     const m = path.match(/^\/owner\/staff\/([^/]+)\/pin$/);

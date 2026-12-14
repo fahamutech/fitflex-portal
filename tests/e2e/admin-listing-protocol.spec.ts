@@ -58,11 +58,11 @@ test('UAT 55: admin controls product homepage visibility and priority in a real 
 
   await page.getByLabel(`Show in member listings: ${productName}`).check();
   await productRow.getByRole('button', { name: 'Save listing' }).click();
-  const visibleCatalogue = await ctx.get(`${API}/shop/products`, {
-    headers: { Authorization: `Bearer ${vendorToken}` },
-  });
-  const products = await visibleCatalogue.json();
-  expect(products[0].name).toBe(productName);
+  // The save is not finished when the click returns, so ask until the catalogue shows it (was a race in CI).
+  await expect.poll(async () => {
+    const visibleCatalogue = await ctx.get(`${API}/shop/products`, { headers: { Authorization: `Bearer ${vendorToken}` } });
+    return ((await visibleCatalogue.json()) as Array<{ name: string }>)[0]?.name;
+  }).toBe(productName);
 
   await page.evaluate(() => localStorage.setItem('locale', 'sw'));
   await page.reload();

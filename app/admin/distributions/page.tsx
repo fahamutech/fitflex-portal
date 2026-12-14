@@ -215,8 +215,8 @@ export default function DistributionsPage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {/* Totals */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Totals. Not drawn when the first load failed: zeros would read as "nothing owed". */}
+      {!(loadFailed && !rows.length) && <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="distributions-summary">
         <Card><div className="p-4 text-center">
           <p className="text-xs text-[var(--color-fg-quaternary)]">Total Owed</p>
           <p className="text-2xl font-bold tabular-nums">{money(totalOwed)}</p>
@@ -229,7 +229,7 @@ export default function DistributionsPage() {
           <p className="text-xs text-[var(--color-fg-quaternary)]">Outstanding</p>
           <p className={`text-2xl font-bold tabular-nums ${totalBalance > 0 ? 'text-[var(--color-error-700)]' : 'text-[var(--color-success-700)]'}`}>{money(totalBalance)}</p>
         </div></Card>
-      </div>
+      </div>}
 
       {loadFailed && <div data-testid="distributions-load-error"><ErrorState title="Distributions could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
       {loading && !rows.length ? (
