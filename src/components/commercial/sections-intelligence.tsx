@@ -21,6 +21,8 @@ type Section = typeof SECTIONS[number];
 const PARTNER_TYPES = ['gym', 'trainer', 'vendor'] as const;
 const TIERS = ['basic', 'growth', 'pro'] as const;
 const isoDay = (d: Date) => new Date(d.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+// A picked day starts at 00:00 in Tanzania (EAT, UTC+3), not at UTC midnight (03:00 EAT).
+const eatDayStart = (day: string) => new Date(`${day}T00:00:00+03:00`).toISOString();
 const num = (v: number | null | undefined, locale: string, digits = 2) => (v == null ? '—' : v.toLocaleString(locale === 'sw' ? 'sw-TZ' : 'en-GB', { maximumFractionDigits: digits }));
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 1000) / 10} %`);
 const tzsOf = (v: number | null | undefined, locale: string) => (v == null ? '—' : `TZS ${num(v, locale)}`);
@@ -420,7 +422,7 @@ function ObservationSection() {
     const accountIds = form!.accountIds.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
     try {
       await intelApi.createRun(token!, { name: form!.name, sources: form!.sources, partnerTypes: form!.partnerTypes, accountIds: accountIds.length ? accountIds : undefined,
-        startsAt: new Date(form!.startsAt).toISOString(), endsAt: new Date(form!.endsAt).toISOString(), samplingBps: Number(form!.samplingBps) || 10000 });
+        startsAt: eatDayStart(form!.startsAt), endsAt: eatDayStart(form!.endsAt), samplingBps: Number(form!.samplingBps) || 10000 });
       setForm(null); done(tc('int.obs.created'));
     } catch (e) { setError(why(tc, e)); }
   };
