@@ -72,12 +72,32 @@ export const AUDIT_ACTIONS = [
   'completed', 'archived', 'started', 'registration_closed', 'deleted', 'staff_invited', 'staff_removed', 'staff_role_changed', 'order_cancelled',
   // Events S7: offline desks, waitlist, incident controls, hardening jobs.
   'admin_registration_state_changed', 'rewards_eligible_changed', 'kit_offline_device_prepared', 'kit_offline_device_revoked', 'kit_offline_snapshot', 'kit_offline_synced', 'kit_offline_checked', 'kit_offline_invalid_burst', 'kit_offline_bib_assigned', 'kit_offline_bib_exception', 'kit_manual_collected', 'bib_assigned', 'organizer_status_corrected', 'alerts_sent', 'waitlist_joined', 'waitlist_offered', 'waitlist_left', 'waitlist_removed', 'waitlist_closed', 'waitlist_organizer_toggled', 'api_access_changed', 'admin_api_clients_revoked', 'admin_webhooks_disabled', 'registration_anonymised',
+  // Money and messages on an event's own audit (live test 2026-12-15).
+  'refund_batch_created', 'cancellation_notified', 'claim_invitations_sent', 'claim_invitation_resent', 'payment_cancelled', 'order_repaired',
 ] as const;
 export const AUDIT_ACTION_PREFIX = 'events.';
 export const auditActionName = (code: string) => code.replace(/^events\./, '');
 export const auditActionLabel = (code: string, t: (k: MessageKey) => string) => {
   const name = auditActionName(code);
-  return (AUDIT_ACTIONS as readonly string[]).includes(name) ? t(`admin.events.audit.action.${name}` as MessageKey) : code;
+  if ((AUDIT_ACTIONS as readonly string[]).includes(name)) return t(`admin.events.audit.action.${name}` as MessageKey);
+  // A code with no label yet reads as words ("refund_batch_created" → "Refund batch created"), never as the raw code.
+  const words = name.replace(/[._]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : code;
+};
+/**
+ * The Reason column of an event audit row. Cancellations carry a cancel reason (organizer_decision, weather…), rejections a
+ * reject reason; the note is either text or { en, sw } and is shown in the reader's language.
+ */
+export const auditReasonText = (row: { action: string; reason: string | null; note: unknown }, t: (k: MessageKey) => string, locale: string) => {
+  const name = auditActionName(row.action);
+  const isCancel = name === 'cancelled' || ((CANCEL_REASONS as readonly string[]).includes(row.reason ?? '') && !(REJECT_REASONS as readonly string[]).includes(row.reason ?? ''));
+  const reason = row.reason ? t(isCancel ? cancelReasonKey(row.reason) : rejectReasonKey(row.reason)) : null;
+  const n = row.note;
+  const [first, second] = locale === 'sw' ? ['sw', 'en'] : ['en', 'sw'];
+  const note = typeof n === 'string' ? n.trim()
+    : n && typeof n === 'object' ? String((n as Record<string, unknown>)[first] || (n as Record<string, unknown>)[second] || '').trim()
+    : '';
+  return [reason, note || null].filter(Boolean).join(' · ') || '—';
 };
 /** D24 (S4 §6.7): all five presets are offered. */
 export const POLICY_PRESETS: RefundPolicyPreset[] = ['no_refund', 'refund_until_close', 'full_until_days', 'tiered', 'custom'];
