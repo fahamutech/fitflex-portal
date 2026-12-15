@@ -11,7 +11,7 @@ import { MapView } from './map-view';
 import { CheckQueue } from './queue';
 import { QuickAdd } from './quick-add';
 
-const VIEWS: View[] = ['all', 'mine', 'draft', 'published', 'unpublished', 'unclaimed', 'claimed', 'due', 'no_pin', 'duplicate', 'permission_missing', 'permission_granted', 'permission_refused', 'merged', 'archived'];
+const VIEWS: View[] = ['all', 'mine', 'draft', 'published', 'unpublished', 'unclaimed', 'claimed', 'due', 'no_pin', 'duplicate', 'permission_missing', 'permission_granted', 'permission_refused', 'permission_conflict', 'merged', 'archived'];
 /** Offered even at zero; the others appear when there is something in them. */
 const ALWAYS: View[] = ['all', 'mine', 'draft', 'published', 'due'];
 const SECTIONS = ['overview', 'list', 'map', 'check'] as const;
