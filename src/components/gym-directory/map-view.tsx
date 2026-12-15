@@ -18,13 +18,13 @@ export function MapView({ onOpen }: { onOpen: (id: string) => void }) {
   const load = useCallback(() => { if (!token) return; setFailed(false); directoryApi.map(token).then(setData).catch(() => setFailed(true)); }, [token]);
   useEffect(() => { load(); }, [load]);
   const set = (patch: Partial<typeof f>) => { setF(x => ({ ...x, ...patch })); setPages({ on: 1, off: 1 }); };
-  const keep = useCallback((g: MapGym) => (!f.region || g.regionId === f.region) && (!f.district || g.districtId === f.district || g.cityId === f.district) && (!f.operating || g.operatingStatus === f.operating) && (!f.commercial || g.commercialStatus === f.commercial) && (!f.kind || g.kind === f.kind), [f]);
+  const keep = useCallback((g: MapGym) => (!f.region || g.adminRegionId === f.region) && (!f.district || g.adminDistrictId === f.district) && (!f.operating || g.operatingStatus === f.operating) && (!f.commercial || g.commercialStatus === f.commercial) && (!f.kind || g.kind === f.kind), [f]);
   const shown = useMemo(() => (data?.gyms ?? []).filter(keep), [data, keep]); const missing = useMemo(() => (data?.missing ?? []).filter(keep), [data, keep]);
   if (failed) return <ErrorState title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={load} retryLabel={t('common.tryAgain')} />;
   if (!data) return <SkeletonCard lines={8} />;
 
   const area = (id: string | null) => data.areas.find(a => a.id === id)?.name;
-  const placeOf = (g: MapGym) => [g.neighbourhood, area(g.districtId), area(g.cityId) ?? area(g.regionId)].filter((v, i, all) => v && all.indexOf(v) === i).join(', ') || tx('gd.area.none');
+  const placeOf = (g: MapGym) => [g.neighbourhood, area(g.adminDistrictId), area(g.adminRegionId)].filter((v, i, all) => v && all.indexOf(v) === i).join(', ') || tx('gd.area.none');
   // A partner gym is opened on the Gyms page, which needs its own permission.
   const canOpen = (g: MapGym) => g.type === 'listing' || hasPermission('gyms');
   const open = (g: MapGym) => { if (g.type === 'listing') onOpen(g.id); else if (hasPermission('gyms')) window.location.assign(`/admin/gyms?gym=${encodeURIComponent(g.id)}`); };
@@ -35,13 +35,14 @@ export function MapView({ onOpen }: { onOpen: (id: string) => void }) {
     {rows.length > PER && <Pager className="mt-4" from={(page - 1) * PER + 1} to={Math.min(page * PER, rows.length)} total={rows.length} page={page} pages={Math.ceil(rows.length / PER)} onPage={onPage} testId={`${testId}-pager`} />}</>);
   const pick = (key: keyof typeof f, label: string, all: string, options: { value: string; label: string }[], testId: string) => (
     <div className="min-w-0"><Field label={label}><Select value={f[key]} onChange={e => set(key === 'region' ? { region: e.target.value, district: '' } : { [key]: e.target.value })} data-testid={testId}><option value="">{all}</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field></div>);
-  const inRegion = data.areas.filter(a => a.level === 'city' ? (!f.region || a.parentId === f.region) : a.level === 'district' && (!f.region || data.areas.find(c => c.id === a.parentId)?.parentId === f.region));
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+  const inRegion = data.areas.filter(a => a.level === 'district' && (!f.region || a.parentId === f.region)).sort(byName);
   return (
     <div className="space-y-4">
       <Card className="p-5">
         <div className="mb-4 grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {pick('region', tx('gd.f.region'), tx('gd.map.allRegions'), data.areas.filter(a => a.level === 'region').map(a => ({ value: a.id, label: a.name })), 'gd-map-region')}
-          {pick('district', tx('gd.map.cityDistrict'), tx('gd.area.all'), inRegion.map(a => ({ value: a.id, label: a.name })), 'gd-map-district')}
+          {pick('region', tx('gd.f.region'), tx('gd.map.allRegions'), data.areas.filter(a => a.level === 'region').sort(byName).map(a => ({ value: a.id, label: a.name })), 'gd-map-region')}
+          {pick('district', tx('gd.map.district'), tx('gd.area.all'), inRegion.map(a => ({ value: a.id, label: a.name })), 'gd-map-district')}
           {pick('operating', tx('gd.business'), tx('gd.business.all'), ['open', 'temporarily_closed', 'permanently_closed'].map(o => ({ value: o, label: tx(`gd.op.${o}`) })), 'gd-map-operating')}
           {pick('commercial', tx('gd.map.commercial'), tx('gd.map.any'), ['active', 'onboarding', 'suspended', 'none'].map(o => ({ value: o, label: tx(`gd.map.commercial.${o}`) })), 'gd-map-commercial')}
           {pick('kind', tx('gd.map.kind'), tx('gd.map.any'), MAP_KINDS.map(o => ({ value: o, label: tx(`gd.kind.${o}`) })), 'gd-map-kind')}

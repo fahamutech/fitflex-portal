@@ -6,6 +6,7 @@ import { useApp } from '../../../app/providers';
 import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, SkeletonCard, Textarea } from '@/components/shared';
 import { Area, Listing, Match, directoryApi, errorBody, errorCode, errorKey } from '@/lib/gym-directory';
 import { FoundDialog, OwnerWords, OwnerWordsFields, noOwnerWords, ownerBody, ownerWordsReady, useText } from './parts';
+import { AreaFields, NO_PLACE, Place } from './area-fields';
 import { NO_WORDS, PhotoPicker, PhotoWords, PhotoWordsFields, wordsReady } from './photos';
 
 const LocationPicker = dynamic(() => import('@/components/location-picker').then(m => ({ default: m.LocationPicker })), { ssr: false, loading: () => <SkeletonCard /> });
@@ -13,7 +14,7 @@ const LocationPicker = dynamic(() => import('@/components/location-picker').then
 const SOURCES = { visit: 'Visited the gym', phone: 'Phone call with the gym', own_page: "The gym's own website or page", sign: 'Sign or advert', other: '' } as const;
 type Source = keyof typeof SOURCES;
 type Where = { lat: number; lng: number; metres: number | null };
-const EMPTY = { name: '', regionId: '', neighbourhood: '', source: '' as Source | '', sourceOther: '', location: '', phone: '', notes: '', checked: false };
+const EMPTY = { name: '', place: NO_PLACE as Place, neighbourhood: '', source: '' as Source | '', sourceOther: '', location: '', phone: '', notes: '', checked: false };
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
 
 /**
@@ -60,7 +61,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
   async function save(notDuplicateOf: string[] = []) {
     if (!token || sending.current) return;
     sending.current = true; setBusy('save'); setError(null); setErrors({});
-    const text = { name: f.name, regionId: f.regionId, neighbourhood: f.neighbourhood, location: f.location, publicPhone: f.phone, internalNotes: f.notes, infoSource: f.source === 'other' ? f.sourceOther : SOURCES[f.source as Source] };
+    const text = { name: f.name, ...f.place, neighbourhood: f.neighbourhood, location: f.location, publicPhone: f.phone, internalNotes: f.notes, infoSource: f.source === 'other' ? f.sourceOther : SOURCES[f.source as Source] };
     try {
       const l = await directoryApi.create(token, {
         quick: true, requestId: requestId.current, ...Object.fromEntries(Object.entries(text).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)), ...(at ? { coordinates: { lat: at.lat, lng: at.lng } } : {}),
@@ -81,7 +82,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
     e.preventDefault(); setTried(true);
     const missing: Record<string, string> = {}; const need = tx('gd.err.field.required');
     if (!f.name.trim()) missing.name = need;
-    if (!f.regionId) missing.regionId = need;
+    if (!f.place.adminRegionId) missing.adminRegionId = need;
     if (!f.neighbourhood.trim()) missing.neighbourhood = need;
     if (!f.source) missing.infoSource = need;
     if (f.source === 'other' && !f.sourceOther.trim()) missing.sourceOther = need;
@@ -91,7 +92,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
   }
   function another() {
     // The same area and source are likely for the next gym on the street. Nothing else is carried over.
-    setF({ ...EMPTY, regionId: f.regionId, neighbourhood: f.neighbourhood, source: f.source, sourceOther: f.sourceOther }); setAt(null); setMap(false); setGps(null); setPhoto(null); setWords(NO_WORDS); setAsked(false); setOwner(noOwnerWords());
+    setF({ ...EMPTY, place: f.place, neighbourhood: f.neighbourhood, source: f.source, sourceOther: f.sourceOther }); setAt(null); setMap(false); setGps(null); setPhoto(null); setWords(NO_WORDS); setAsked(false); setOwner(noOwnerWords());
     setErrors({}); setError(null); setTried(false); setSaved(null); setPhotoError(null); setPhotoDone(false); requestId.current = newId(); photoTries.current = 0; window.scrollTo(0, 0);
   }
 
@@ -115,7 +116,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
       <form ref={form} onSubmit={submit} noValidate className="space-y-4">
         <Card className="space-y-4 p-5">
           <Field label={tx('gd.f.name')} required error={errors.name}><Input value={f.name} maxLength={160} autoComplete="off" onChange={e => set({ name: e.target.value })} data-testid="gd-q-name" /></Field>
-          <Field label={tx('gd.f.region')} required error={errors.regionId}><Select value={f.regionId} onChange={e => set({ regionId: e.target.value })} data-testid="gd-q-region"><option value="">{tx('gd.choose')}</option>{areas.filter(a => a.level === 'region').map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+          <AreaFields areas={areas} value={f.place} regionRequired errors={errors} onChange={place => set({ place })} testId="gd-q" />
           <Field label={tx('gd.quick.area')} required error={errors.neighbourhood}><Input value={f.neighbourhood} maxLength={120} autoComplete="off" onChange={e => set({ neighbourhood: e.target.value })} data-testid="gd-q-area" /></Field>
           <Field label={tx('gd.source')} required error={errors.infoSource}><Select value={f.source} onChange={e => set({ source: e.target.value as Source | '' })} data-testid="gd-q-source"><option value="">{tx('gd.choose')}</option>{(Object.keys(SOURCES) as Source[]).map(s => <option key={s} value={s}>{tx(`gd.quick.source.${s}`)}</option>)}</Select></Field>
           {f.source === 'other' && <Field label={tx('gd.quick.source.say')} required error={errors.sourceOther}><Input value={f.sourceOther} maxLength={300} onChange={e => set({ sourceOther: e.target.value })} data-testid="gd-q-source-other" /></Field>}

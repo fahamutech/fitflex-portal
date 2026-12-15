@@ -37,7 +37,7 @@ test.describe('flag on', () => {
     await expect(page.getByText('Some fields need attention.')).toBeVisible();
     await expect(page.getByTestId('gd-name')).toBeFocused();
     await page.getByTestId('gd-name').fill(name('Baobab'));
-    await page.getByTestId('gd-city').selectOption({ label: 'Arusha' });
+    await page.getByTestId('gd-region').selectOption({ label: 'Arusha' }); await page.getByTestId('gd-district').selectOption({ label: 'Arusha City' });
     await page.getByTestId('gd-neighbourhood').fill('Njiro');
     await page.getByTestId('gd-infoSource').fill('Visited by staff');
     await page.getByTestId('gd-publicPhone').fill('12');
@@ -131,16 +131,16 @@ test.describe('flag on', () => {
   });
 
   test('a likely duplicate warns and nothing is saved until someone answers', async ({ page }) => {
-    const first = await add('Twin', { cityId: 'tz-arusha-city', publicPhone: phone(3) });
+    const first = await add('Twin', { adminDistrictId: 'tzd-arusha-arusha-city', publicPhone: phone(3) });
     await signIn(page);
     await page.goto('/admin/gym-directory?listing=new');
     await page.getByTestId('gd-name').fill(name('twin'));
-    await page.getByTestId('gd-city').selectOption({ label: 'Arusha' });
+    await page.getByTestId('gd-region').selectOption({ label: 'Arusha' }); await page.getByTestId('gd-district').selectOption({ label: 'Arusha City' });
     await page.getByTestId('gd-publicPhone').fill(phone(3));
     await page.getByTestId('gd-infoSource').fill('Call');
     await page.getByTestId('gd-save').click();
     const found = page.getByTestId('gd-found');
-    await expect(found).toContainText('same name in the same city, same phone');
+    await expect(found).toContainText('same name in the same district, same phone');
     await page.getByRole('button', { name: 'Go back' }).click();
     await expect(page.getByTestId('gd-name')).toHaveValue(name('twin'));
     const held = async () => (await api('GET', `/admin/gym-directory/records?q=${digits}`)).body.total;
@@ -154,8 +154,8 @@ test.describe('flag on', () => {
   });
 
   test('compare and merge from the duplicates list', async ({ page }) => {
-    const a = await add('Merge A', { cityId: 'tz-mwanza-city', location: `Plot ${run} Station Road` });
-    const b = await add('Merge B', { cityId: 'tz-mwanza-city' });
+    const a = await add('Merge A', { adminDistrictId: 'tzd-mwanza-mwanza-city', location: `Plot ${run} Station Road` });
+    const b = await add('Merge B', { adminDistrictId: 'tzd-mwanza-mwanza-city' });
     // Made alike one at a time, so the warning is answered for neither.
     const r = await api('PATCH', `/admin/gym-directory/records/${b.id}`, { version: b.version, location: `plot ${run}, station road` });
     expect([r.status, r.body.error]).toEqual([409, 'possible_duplicate']);
@@ -225,12 +225,12 @@ test.describe('flag on', () => {
   });
 
   test('the list: search, filters, no match, a failed load with a retry, and switched off on the server', async ({ page }) => {
-    await add('Finder One', { neighbourhood: 'Ilemela', cityId: 'tz-mwanza-city' }); await add('Finder Two');
+    await add('Finder One', { neighbourhood: 'Ilemela', adminDistrictId: 'tzd-mwanza-mwanza-city' }); await add('Finder Two');
     await signIn(page);
     await page.goto('/admin/gym-directory?section=list');
     await page.getByTestId('gd-search').fill(`${run} finder`);
     await expect(page.getByTestId('gd-row')).toHaveCount(2);
-    await page.getByTestId('gd-area').selectOption({ label: 'Mwanza' });
+    await page.getByTestId('gd-area').selectOption({ label: 'Mwanza City' });
     await expect(page.getByTestId('gd-row')).toHaveCount(1);
     await page.getByTestId('gd-view-published').click();
     await expect(page.getByText('No listing matches')).toBeVisible();
