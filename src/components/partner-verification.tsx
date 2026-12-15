@@ -179,7 +179,7 @@ function PersonForm({ kyc, editable, onSaved, fail, items }: Ctx & { items: KycC
 }
 
 /** A document's details and its file. The details are saved first; the file is uploaded on its own. Also used by the organizer checklist. */
-export function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { item: KycChecklistItem }) {
+export function DocumentEditor({ kyc, editable, onSaved, fail, item, onUnsaved }: Ctx & { item: KycChecklistItem; /** Told when typed details are not saved yet (the organizer form warns about them). */ onUnsaved?: (dirty: boolean) => void }) {
   const { t, token } = useApp();
   const { item: label } = useLabels();
   const key = item.requirementKey ?? '';
@@ -190,6 +190,9 @@ export function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { i
   const [busy, setBusy] = useState<'details' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [savedForm, setSavedForm] = useState(form);
+  const unsaved = JSON.stringify(form) !== JSON.stringify(savedForm);
+  useEffect(() => { onUnsaved?.(unsaved); return () => onUnsaved?.(false); }, [unsaved, onUnsaved]);
   if (!spec) return null;
   const canEdit = editable(item);
   const asks = (f: string) => spec.fields.includes(f);
@@ -209,6 +212,7 @@ export function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { i
         ...(asks('issuedOn') ? { issuedOn: form.issuedOn || null } : {}),
         ...(spec.expires ? { expiresOn: form.expiresOn || null } : {}),
       }), t('pv.saved'));
+      setSavedForm(form);
     } catch (err) { setError(fail(err)); } finally { setBusy(null); }
   }
   async function upload(file: File | undefined) {
