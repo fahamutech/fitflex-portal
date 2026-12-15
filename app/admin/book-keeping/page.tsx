@@ -170,8 +170,8 @@ export default function BookKeepingPage() {
         )}
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Summary cards. Not drawn when the first load failed: zeros would read as "no money moved". */}
+      {!(loadFailed && !entries.length) && <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="books-summary">
         <Card>
           <div className="p-5 flex items-center gap-4">
             <div className="h-12 w-12 rounded-[var(--radius-lg)] bg-[var(--color-success-50)] flex items-center justify-center">
@@ -210,7 +210,7 @@ export default function BookKeepingPage() {
             </div>
           </div>
         </Card>
-      </div>
+      </div>}
 
       {loadFailed && <div data-testid="books-load-error"><ErrorState title="The books could not be loaded" message={t('adminLoad.listBody')} onRetry={load} retryLabel={t('common.tryAgain')} /></div>}
       {loading && !entries.length ? (

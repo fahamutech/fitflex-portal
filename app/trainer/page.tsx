@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { money } from '@/lib/admin-utils';
+import { money, specialtyNames } from '@/lib/admin-utils';
 import { PARTNER_VERIFICATION, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { MessageKey } from '@/lib/i18n';
 import { splitAvailability, trainerApi, WEEKDAYS, type TrainerMe } from '@/lib/trainer';
@@ -58,7 +58,7 @@ export default function TrainerHomePage() {
           <CardHeader><h2 className="font-semibold">{t('tr.nav.profile')}</h2></CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div><p className="text-xs text-[var(--color-fg-tertiary)]">{t('tr.home.rate')}</p><p className="font-medium" data-testid="tr-rate">{me.hourlyRateTzs > 0 ? money(me.hourlyRateTzs, me.sessionRateCurrency ?? 'TZS') : t('tr.home.rateNone')}</p></div>
-            <div><p className="text-xs text-[var(--color-fg-tertiary)]">{t('tr.home.specialties')}</p><p className="font-medium">{me.specialties?.length ? me.specialties.join(', ') : t('tr.home.none')}</p></div>
+            <div><p className="text-xs text-[var(--color-fg-tertiary)]">{t('tr.home.specialties')}</p><p className="font-medium">{me.specialties?.length ? specialtyNames(me.specialties).join(', ') : t('tr.home.none')}</p></div>
             <Link href="/trainer/profile/"><Button variant="secondary" className="min-h-11" data-testid="tr-edit-profile">{t('tr.home.editProfile')}</Button></Link>
           </CardContent>
         </Card>

@@ -56,3 +56,23 @@ export function trainerNames(t?: { displayName?: string | null; fullName?: strin
   const own = t?.nickname && t?.fullName && t.fullName !== shown ? t.fullName : '';
   return { shown, own, label: own ? `${shown} (${own})` : shown };
 }
+
+/** Specialty codes whose name is not just the code in title case. */
+const SPECIALTY_NAMES: Record<string, string> = { crossfit: 'CrossFit', hiit: 'HIIT' };
+
+/**
+ * A trainer's specialties as readable names. Trainers who registered in the app have codes ("weight_training"), others
+ * the admin list's names ("Weight Training"). Codes read as that name; anything else is left as it was typed. For display only.
+ */
+export function specialtyNames(specialties: readonly string[] | null | undefined): string[] {
+  const names = (specialties ?? []).map(s => (/^[a-z0-9]+(_[a-z0-9]+)*$/.test(s)
+    ? SPECIALTY_NAMES[s] ?? s.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+    : s));
+  return [...new Set(names)];
+}
+
+/** True when two stored specialties are the same one, whether each is a code ("weight_training") or a name ("Weight Training"). */
+export function sameSpecialty(a: string, b: string): boolean {
+  const key = (s: string) => (specialtyNames([s.trim()])[0] ?? '').toLowerCase();
+  return key(a) === key(b);
+}

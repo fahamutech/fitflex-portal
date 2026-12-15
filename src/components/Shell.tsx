@@ -43,7 +43,7 @@ import {
   Star,
   HandCoins,
   SlidersHorizontal,
-  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, Plug, ScrollText, Truck, Handshake,
+  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -59,6 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
+import { GYM_DIRECTORY } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
@@ -240,6 +241,8 @@ function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; po
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin',               labelKey: 'admin.nav.overview',       icon: LayoutDashboard, groupKey: 'nav.group.platform' },
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
+  // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
+  ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
   { href: '/admin/analytics',     labelKey: 'admin.nav.analytics',      icon: LineChart,       groupKey: 'nav.group.platform', aclScope: 'analytics' },
@@ -308,7 +311,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
  * is. A link that is not listed (one added later) falls into System, at the end.
  */
 const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
-  ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
+  ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/gym-directory', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
   ['nav.group.verification',   ['/admin/kyc', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
   ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/b2b-billing']],
   ['nav.group.financeRecords', ['/admin/distributions', '/admin/book-keeping']],
@@ -419,8 +422,18 @@ function usePersonaSwitch() {
   return { switching, switchError, onSwitchPersona };
 }
 
-const personaLabel = (t: (key: MessageKey) => string, p: { userType?: string; approvalStatus?: string }) =>
-  `${p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}${p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}`;
+/** A login in the "Switch role" menus. "Owner" alone would be unclear beside "Gym owner", so organizers are named in full. */
+function personaLabel(t: (key: MessageKey) => string, p: { userType?: string; approvalStatus?: string }) {
+  const base = p.userType === 'trainer' ? t('tr.role')
+    : p.userType === 'corporate_hr' ? t('nav.personaHr')
+    : p.userType === 'gym_staff' ? t('nav.personaStaff')
+    : p.userType === 'vendor' ? t('nav.personaVendor')
+    : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff')
+    : p.userType === 'event_organizer' ? t('admin.events.organizerCard')
+    : p.userType === 'organizer_staff' ? t('organizer.staff.tableLabel')
+    : t('nav.personaOwner');
+  return p.approvalStatus === 'pending_approval' ? `${base} · ${t('nav.personaPending')}` : base;
+}
 
 /* ── Sidebar links, flat or in collapsible groups ── */
 const NAV_GROUPS_KEY = 'ff.nav.groups';
@@ -767,10 +780,7 @@ function SidebarContent({
             >
               <option value="" disabled>{t('nav.switchRoleChoose')}</option>
               {switchablePersonas.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.userType === 'trainer' ? t('tr.role') : p.userType === 'corporate_hr' ? t('nav.personaHr') : p.userType === 'gym_staff' ? t('nav.personaStaff') : p.userType === 'vendor' ? t('nav.personaVendor') : p.userType === 'vendor_staff' ? t('nav.personaVendorStaff') : t('nav.personaOwner')}
-                  {p.approvalStatus === 'pending_approval' ? ` · ${t('nav.personaPending')}` : ''}
-                </option>
+                <option key={p.id} value={p.id}>{personaLabel(t, p)}</option>
               ))}
             </select>
             {switchError && <p className="mt-1 text-xs text-[var(--color-error-300)]" role="alert">{switchError}</p>}

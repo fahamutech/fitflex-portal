@@ -93,6 +93,7 @@ function base(): Mock {
     'POST /me/event-orders/eo1/payment': ok({ next: { payment: 'provider', paymentRequestId: 'pay_ev1' }, order: { id: 'eo1', status: 'awaiting_payment', totalTzs: 35000 } }, 201),
     'POST /me/payments/pay_ev1/mobile-money': ok({ state: 'in_progress' }, 202),
     'POST /me/payments/pay_ev1/mobile-money/refresh': ok({ state: 'completed' }),
+    'GET /me/event-orders': ok({ items: [], nextCursor: null }),
     'GET /me/event-tickets': ok({ items: [{ registrationId: 'reg1', displayCode: 'K7Q2', state: 'active', event: EVENT, category: { name: '10K' } }] }),
     'GET /me/event-registrations/reg1/ticket': ok({ ticket: { displayCode: 'K7Q2', state: 'active' }, qrPayload: 'FFEV1:TICKETTOKEN' }),
   };
@@ -367,6 +368,20 @@ test.describe('member portal, flag on', () => {
     expect(h.reqs.find(r => r.method === 'POST' && r.path === '/me/trainer-bookings')!.body).toEqual({ trainerId: 't1', gymId: 'g1', slots: [{ date: '2030-01-10', slot: '17:30' }] });
   });
 
+  test('trainers: specialties stored as codes read as names, and one filter finds both forms', async ({ page }) => {
+    await setup(page, { 'GET /trainers': ok([
+      { ...TRAINERS[0], specialties: ['weight_training', 'crossfit'] }, { ...TRAINERS[1], specialties: ['Weight Training'] }, { ...TRAINERS[1], id: 't3', displayName: 'Coach Juma', specialties: ['yoga'] },
+    ]) });
+    await page.goto('/m/trainers/');
+    await expect(page.getByTestId('member-trainer-t1')).toContainText('Weight Training, CrossFit');
+    const filters = page.getByRole('group', { name: en['member.trainers.title'] });
+    await expect(filters.getByRole('button')).toHaveText([en['member.trainers.all'], 'Weight Training', 'CrossFit', 'Yoga']);
+    await filters.getByRole('button', { name: 'Weight Training' }).click();
+    await expect(page.getByTestId('member-trainer-t1')).toBeVisible();
+    await expect(page.getByTestId('member-trainer-t2')).toBeVisible();
+    await expect(page.getByTestId('member-trainer-t3')).toHaveCount(0);
+  });
+
   test('trainers: when trainer sessions are not payable by mobile money, nothing is booked on the web', async ({ page }) => {
     const h = await setup(page);
     await page.goto('/m/trainers/');
@@ -458,6 +473,33 @@ test.describe('member portal, flag on', () => {
     expect(place.headers['idempotency-key']).toMatch(/^m-/);
     expect(place.body).toMatchObject({ eventId: 'ev1', acceptedTerms: true, consentTextVersion: 'v3', expectedTotalTzs: 35000,
       participants: [{ ticketTypeId: 'tt10', firstName: 'Neema', lastName: 'Mushi', consentBasis: 'self' }] });
+  });
+
+  test('events: a held, unpaid place can be paid later: the payment already started is used, and an expired hold is not offered', async ({ page }) => {
+    const order = (id: string, hours: number) => ({ id, reference: `EV-${id}`, status: 'awaiting_payment', totalTzs: 35000, holdExpiresAt: new Date(Date.now() + hours * 3600_000).toISOString(), event: { ...EVENT, title: `Race ${id}` } });
+    const pays = { enabled: true, environment: 'production', mobileMoney: { products: ['FITFLEX_PASS', 'EVENT_ORDER'] } };
+    const h = await setup(page, {
+      'GET /payments/options': ok(pays),
+      'GET /me/event-orders': ok({ items: [order('eo1', 1), order('eo_new', 1), order('eo_old', -1)], nextCursor: null }),
+      'GET /me/event-orders/eo1': ok({ order: order('eo1', 1), next: { payment: 'provider', paymentRequestId: 'pay_ev1' } }),
+      'GET /me/event-orders/eo_new': ok({ order: order('eo_new', 1), next: { payment: 'provider', paymentRequestId: null } }),
+      'POST /me/event-orders/eo_new/payment': ok({ next: { payment: 'provider', paymentRequestId: 'pay_ev1' }, order: order('eo_new', 1) }, 201),
+    });
+    await page.goto('/m/events/');
+    await expect(page.getByTestId('member-events-unpaid')).toContainText('Race eo1');
+    await expect(page.getByTestId('member-event-pay-eo_old')).toHaveCount(0);
+    await page.getByTestId('member-event-pay-eo1').click();
+    await page.getByTestId('member-pay-send').click();
+    await expect(page.getByTestId('member-pay-done')).toBeVisible({ timeout: 15_000 });
+    expect(h.count('POST /me/event-orders/eo1/payment')).toBe(0);
+    // "Done" goes back to the events, not to the finished payment.
+    await page.getByTestId('member-pay-done').getByRole('link').click();
+    await expect(page.getByTestId('member-events-list')).toBeVisible();
+    // An order whose payment was never started gets one.
+    await page.goto('/m/events/');
+    await page.getByTestId('member-event-pay-eo_new').click();
+    await expect(page.getByTestId('member-pay-send')).toBeVisible();
+    expect(h.count('POST /me/event-orders/eo_new/payment')).toBe(1);
   });
 
   test('events: a free race is confirmed by the payment step at once; tickets show the QR drawn in the page', async ({ page }) => {
@@ -675,7 +717,7 @@ test.describe('member portal, flag on', () => {
   });
 
   test('activity: no delete for a record from a trainer or a gym', async ({ page }) => {
-    await setup(page, { 'GET /me/activities': ok([{ id: 'act_tr', type: 'strength', source: 'trainer', startedAt: new Date(Date.now() - 3600_000).toISOString(), durationMinutes: 40 }]) });
+    await setup(page, { 'GET /me/activities': ok([{ id: 'act_tr', type: 'strength', source: 'trainer', startedAt: new Date().toISOString(), durationMinutes: 40 }]) }); // "now", not an hour ago: an hour ago is last week between 00:00 and 01:00 on a Monday
     await page.goto('/m/activity/');
     await page.getByTestId('member-activity-period-week').click();
     await page.getByTestId('member-activity-act_tr').click();

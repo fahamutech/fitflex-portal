@@ -1210,6 +1210,9 @@ export const api = {
     request<{ ok: boolean; owner: GymOwner }>(`/admin/gym-owners/${id}`, reason ? { method: 'DELETE', body: JSON.stringify({ reason }) } : { method: 'DELETE' }, token),
   adminTrainers: (token: string) => request<TrainerProfile[]>('/admin/trainers', {}, token),
   /** View only, audited server-side: call only when an admin opens this trainer's personal details. `id` is the trainer profile id. */
+  /** GET /admin/members/:id/personal-details (scope `members`): the server writes personal_details_viewed for every read. */
+  adminMemberPersonalDetails: (token: string, id: string) =>
+    request<{ memberId: string; personalDetails: { dateOfBirth: string | null; age: number | null; gender: string | null; heightCm: number | null; weightKg: number | null } }>(`/admin/members/${encodeURIComponent(id)}/personal-details`, {}, token),
   adminTrainerPersonalDetails: (token: string, id: string) =>
     request<{ trainerId: string; userId: string | null; personalDetails: PartnerPersonalDetails }>(`/admin/trainers/${encodeURIComponent(id)}/personal-details`, {}, token),
   /** Lightweight trainer refs (id/displayName/email/gymIds) — use for trainer-name/assignment lookups instead of the full adminTrainers() list. */
@@ -2430,6 +2433,8 @@ export interface MemberSummary {
   currentPlan?: { id: string; tier?: string | null; type?: string | null; plan?: string | null; status: string; expiresAt?: string | null } | null;
   /** A paid renewal waiting for the current plan to end. */
   scheduledPlan?: { id: string; tier?: string | null; type?: string | null; plan?: string | null; startsAt?: string | null } | null;
+  /** When the account was created (ISO). */
+  createdAt?: string | null;
   /** Every open payment request, newest first, labelled by what it buys (FITFLEX_PASS, GYM_SUBSCRIPTION, SHOP_ORDER…). */
   openPayments?: Array<{ id: string; amountTzs: number; tier?: string | null; status: string; requestedAt: string; productType?: string | null }>;
 }
@@ -2460,6 +2465,9 @@ export interface GymOwner {
   approvalStatus?: 'pending_approval' | 'approved' | 'rejected';
   /** POST /admin/gym-owners answer only (GYM_PAYOUT_OWNER on): gyms this change left with 2+ owners and no named payout owner. */
   payoutOwnerRequiredGymIds?: string[];
+  /** When the account was created (ISO). */
+  createdAt?: string | null;
+  phone?: string | null;
 }
 
 export interface TrainerProfile {
@@ -2491,6 +2499,11 @@ export interface TrainerProfile {
   homepagePriority?: number;
   availability?: Array<{ day?: string; date?: string; gymId?: string; gymName?: string; slots: string[] }>;
   socialLinks?: TrainerSocialLinks;
+  /** When the trainer profile was created (ISO). */
+  createdAt?: string | null;
+  phone?: string | null;
+  /** As the trainer gave it; shown to clients in the app. */
+  gender?: string | null;
 }
 
 export interface ShopProduct {
@@ -3870,7 +3883,7 @@ export interface CommsPreview {
 }
 
 // ── Partner KYC / KYB ────────────────────────────────────────────────────
-export type KycPartnerType = 'gym_owner' | 'trainer' | 'vendor' | 'corporate';
+export type KycPartnerType = 'gym_owner' | 'trainer' | 'vendor' | 'corporate' | 'event_organizer';
 export type KycCaseStatus = 'draft' | 'submitted' | 'in_review' | 'info_requested' | 'approved' | 'rejected' | 'suspended';
 export type KycDecision = 'approve' | 'reject' | 'request_info' | 'suspend' | 'reinstate' | 'reopen';
 export type KycItemStatus = 'complete' | 'submitted' | 'missing' | 'incomplete' | 'file_missing' | 'rejected' | 'expired' | 'failed' | 'mismatch';
@@ -4695,7 +4708,7 @@ export interface AdminEventDetail extends EventDocument {
   /** Events S7 §8: counts only. */
   waitlist?: { waiting?: number; offered?: number } | null;
 }
-export interface EventAuditRow { id?: string; at: string; actor: { id: string; name: string | null }; action: string; target: string | null; reason: string | null; note: string | null }
+export interface EventAuditRow { id?: string; at: string; actor: { id: string; name: string | null }; action: string; target: string | null; reason: string | null; /** Text, or { en, sw } for a cancellation note. */ note: string | Bilingual | null }
 
 /** GET /me/kyc: the partner's own case, details and checklist (functions partner-kyc-service overview()). */
 export interface MyKyc {

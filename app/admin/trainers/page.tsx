@@ -8,13 +8,14 @@ import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog } from '@/components/dialog';
 import { ImageUpload } from '@/components/image-upload';
 import { SearchableSelect, SelectOption } from '@/components/searchable-select';
-import { statusTone, statusLabel, money, currencyLabel, trainerNames } from '@/lib/admin-utils';
+import { statusTone, statusLabel, money, currencyLabel, trainerNames, specialtyNames, sameSpecialty } from '@/lib/admin-utils';
 import { GymCreateForm, GymDraft, BLANK_GYM_DRAFT, validateGymDraft } from '@/components/gym-create-form';
 import { OwnerInlineForm, OwnerFormDraft, BLANK_OWNER_DRAFT, validateOwnerDraft } from '@/components/owner-inline-form';
 import { SOCIAL_PLATFORMS, cleanSocialLinks } from '@/lib/social-handles';
 import { PartnerPersonalDetails } from '@/components/partner-personal-details';
 import { PartnerMediaRowAction, PartnerMediaSetDialog } from '@/components/partner-media-set-dialog';
 import type { PartnerSubject } from '@/lib/partner-media';
+import { PersonProfilePanel, ProfileNameButton, MemberPersonalSection, joinedDate, humanise, memberGoals } from '@/components/person-profile-panel';
 
 export default function TrainersPage() {
   const { token, user, t } = useApp();
@@ -23,6 +24,8 @@ export default function TrainersPage() {
   const [gyms, setGyms]         = useState<Gym[]>([]);
   const [owners, setOwners]     = useState<GymOwner[]>([]);
   const [loading, setLoading]   = useState(true);
+  // Read-only profile panel (admin people-profile scope).
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [error, setError]       = useState<string | null>(null);
   const [busy, setBusy]         = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -134,7 +137,8 @@ export default function TrainersPage() {
 
   function toggleSpecialty(spec: string) {
     const current = specialtiesInput ? specialtiesInput.split(',').map(s => s.trim()).filter(Boolean) : [];
-    const next = current.includes(spec) ? current.filter(s => s !== spec) : [...current, spec];
+    // The app stores codes ("weight_training"): match them to this list's names, and remove every copy.
+    const next = current.some(s => sameSpecialty(s, spec)) ? current.filter(s => !sameSpecialty(s, spec)) : [...current, spec];
     setSpecialtiesInput(next.join(','));
     setFormErrors(prev => { const { specialties: _, ...rest } = prev; return rest; });
   }
@@ -287,7 +291,7 @@ export default function TrainersPage() {
       key: 'displayName', header: 'Trainer', sortable: true,
       cell: (t) => (
         <div>
-          <div className="font-medium text-[var(--color-fg-primary)]">{t.displayName || t.email || t.id}</div>
+          <ProfileNameButton name={t.displayName || t.email || t.id} onOpen={() => setProfileId(t.id)} testId="trainer-open-profile" />
           {trainerNames(t).own && (
             <div className="text-xs text-[var(--color-fg-tertiary)]" data-testid={`trainer-own-name-${t.id}`}>Name: {trainerNames(t).own}</div>
           )}
@@ -295,7 +299,11 @@ export default function TrainersPage() {
         </div>
       ),
     },
-    { key: 'specialties', header: 'Specialties', cell: (t) => <span className="text-xs">{(t.specialties || []).join(', ') || '—'}</span> },
+{
+      key: 'createdAt', header: t('people.joined'), sortable: true,
+      cell: (tr: TrainerProfile) => <span className="whitespace-nowrap text-xs tabular-nums" data-testid="person-joined">{joinedDate(tr.createdAt) ?? '—'}</span>,
+    },
+    { key: 'specialties', header: 'Specialties', cell: (t) => <span className="text-xs">{specialtyNames(t.specialties).join(', ') || '—'}</span> },
     { key: 'hourlyRateTzs', header: 'Session Rate', sortable: true, align: 'right', cell: (t) => <span className="tabular-nums">{money(t.hourlyRateTzs, t.sessionRateCurrency || 'TZS')}</span> },
     {
       key: 'gymIds', header: 'Gym', sortable: false,
@@ -387,11 +395,11 @@ export default function TrainersPage() {
               actions={(trainer) => (
                 <>
                   <PartnerMediaRowAction subject={{ type: 'trainer', id: trainer.id, name: trainerNames(trainer).label || trainer.email || null }} onOpen={setMediaSubject} />
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(trainer); }}>
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(trainer); }} aria-label="Edit trainer" title="Edit trainer">
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(trainer); }}>
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteTarget(trainer); }} aria-label="Delete trainer" title="Delete trainer">
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" aria-hidden />
                   </Button>
                 </>
               )}
@@ -434,12 +442,13 @@ export default function TrainersPage() {
           <Field label="Specialties" hint="Select all that apply." error={formErrors.specialties}>
             <div className="flex flex-wrap gap-1.5 mt-1">
               {(availableSpecialties.length > 0 ? availableSpecialties : ['Yoga','Cardio','Weight Training','Aerobics','Weight Loss','Muscle Gain','Dance','Physiotherapy','Women Only','Boxing','Pilates','CrossFit','Swimming','Nutrition','HIIT','Stretching']).map(spec => {
-                const selected = specialtiesInput.split(',').map(s => s.trim()).filter(Boolean).includes(spec);
+                const selected = specialtiesInput.split(',').map(s => s.trim()).filter(Boolean).some(s => sameSpecialty(s, spec));
                 return (
                   <button
                     key={spec}
                     type="button"
                     onClick={() => toggleSpecialty(spec)}
+                    aria-pressed={selected}
                     className={`px-2.5 py-1 text-xs rounded-[var(--radius-full)] font-medium border transition-colors ${
                       selected
                         ? 'bg-[var(--color-brand-600)] text-white border-[var(--color-brand-600)]'
@@ -666,6 +675,38 @@ export default function TrainersPage() {
       <ConfirmDialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete} title="Delete trainer" description={`Remove "${deleteTarget?.displayName || deleteTarget?.email}"? This cannot be undone.`} confirmLabel="Delete" tone="danger" busy={busy} />
 
       <PartnerMediaSetDialog subject={mediaSubject} onClose={() => setMediaSubject(null)} />
+
+      {(() => {
+        const tr = profileId ? trainers.find(x => x.id === profileId) : null;
+        if (!tr) return null;
+        return (
+          <PersonProfilePanel
+            open onClose={() => setProfileId(null)} testId="trainer-profile-panel"
+            title={tr.displayName || tr.email || tr.id}
+            description={trainerNames(tr).own ? `${trainerNames(tr).own}` : undefined}
+            sections={[
+              { title: t('people.section.account'), items: [
+                { label: t('people.field.email'), value: tr.email },
+                { label: t('people.field.phone'), value: tr.phone },
+                { label: t('people.field.status'), value: statusLabel(tr.status) },
+                { label: t('people.field.approval'), value: tr.approvalStatus ? statusLabel(tr.approvalStatus) : null },
+                { label: t('people.field.joined'), value: joinedDate(tr.createdAt) },
+              ] },
+              { title: t('people.section.work'), testId: 'trainer-work-section', items: [
+                { label: t('people.field.specialties'), value: specialtyNames(tr.specialties).join(', ') },
+                { label: t('people.field.experience'), value: typeof tr.experienceYears === 'number' && tr.experienceYears > 0 ? String(tr.experienceYears) : null },
+                { label: t('people.field.gender'), value: tr.gender ? humanise(tr.gender) : null },
+                { label: t('people.field.rating'), value: tr.reviewCount ? t('people.rating').replace('{rating}', (tr.rating ?? 0).toFixed(1)).replace('{count}', String(tr.reviewCount)) : null },
+                { label: t('people.field.rate'), value: money(tr.hourlyRateTzs, tr.sessionRateCurrency || 'TZS') },
+                { label: t('people.field.gyms'), value: (tr.gyms || []).map(g => g.name).join(', ') },
+                { label: t('people.field.bio'), value: tr.bio ? <span className="whitespace-pre-line font-normal">{tr.bio}</span> : null },
+              ] },
+            ]}
+          >
+            <PartnerPersonalDetails subjectId={tr.id} testId="trainer-profile-personal" load={() => api.adminTrainerPersonalDetails(token!, tr.id)} />
+          </PersonProfilePanel>
+        );
+      })()}
     </div>
   );
 }

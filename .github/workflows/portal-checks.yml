@@ -159,8 +159,9 @@ jobs:
   # Commercial Management Centre (partner plans P2), flag on: a real backend with PARTNER_PLANS and PARTNER_COMMERCIAL on.
   # The backend is the fitflex-functions branch with the SAME NAME as this portal branch when one exists (a change that
   # spans both repos is tested together), otherwise release-candidate. Nothing in this module charges or restricts a partner.
+  # The gym directory (Phase 2) runs here too: same backend checkout, its own database, GYM_DIRECTORY on.
   e2e-commercial:
-    name: Playwright e2e (commercial centre, real backend)
+    name: Playwright e2e (commercial centre and gym directory, real backend)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -251,6 +252,19 @@ jobs:
         working-directory: portal
         run: npx playwright test --config playwright.partner-commercial.config.ts --reporter=list
 
+      # Also when the suite above failed: the two say nothing about each other.
+      - name: Run e2e (gym directory, flag on)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_gym_directory
+        run: |
+          if [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/gym-directory.mjs" ]; then
+            echo "::error::The backend under test has no gym directory routes."
+            exit 1
+          fi
+          npx playwright test --config playwright.gym-directory.config.ts --output test-results/gym-directory --reporter=list
+
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v4
@@ -311,6 +325,7 @@ jobs:
           suite GYM_PASSES_FLAG=true gym-passes
           suite GYM_PASSES_FLAG=false gym-passes
           suite PARTNER_COMMERCIAL_FLAG=false partner-commercial
+          suite GYM_DIRECTORY_FLAG=false gym-directory
           exit $failed
 
       - name: Upload Playwright results

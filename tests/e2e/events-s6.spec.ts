@@ -814,6 +814,7 @@ test.describe('admin reward desk (§7.4, §7.6, §9.4)', () => {
   test('rewards flag off: not available, no calls, no nav item; on: nav item for an events-scope admin', async ({ page }) => {
     const off = await adminDesk(page, { rewards: false });
     await expect(page.getByTestId('rewards-unavailable')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: "Results aren't available yet." })).toBeVisible();
     expect(off.reads(/admin\/reward|admin\/medal-art|event-award/)).toHaveLength(0);
     await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Event rewards' })).toHaveCount(0);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

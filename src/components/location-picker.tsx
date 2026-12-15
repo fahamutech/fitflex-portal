@@ -21,9 +21,11 @@ interface LocationPickerProps {
   lng: number | null;
   onChange: (lat: number, lng: number) => void;
   height?: string;
+  /** With no position yet, show the map without a marker instead of one on the default place. */
+  startEmpty?: boolean;
 }
 
-export function LocationPicker({ lat, lng, onChange, height = '260px' }: LocationPickerProps) {
+export function LocationPicker({ lat, lng, onChange, height = '260px', startEmpty = false }: LocationPickerProps) {
   const { t } = useApp();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
@@ -58,7 +60,7 @@ export function LocationPicker({ lat, lng, onChange, height = '260px' }: Locatio
     mapInstance.current = map;
 
     // Place initial marker
-    updateMarker(defaultLat, defaultLng);
+    if (!startEmpty || (lat != null && lng != null)) updateMarker(defaultLat, defaultLng);
 
     // Click to place marker
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -81,6 +83,8 @@ export function LocationPicker({ lat, lng, onChange, height = '260px' }: Locatio
   useEffect(() => {
     if (lat != null && lng != null && mapInstance.current) {
       updateMarker(lat, lng);
+      // A place set from outside the map (the device's own location) may be off the part being shown.
+      if (!mapInstance.current.getBounds().contains([lat, lng])) mapInstance.current.setView([lat, lng], 16);
     }
   }, [lat, lng, updateMarker]);
 

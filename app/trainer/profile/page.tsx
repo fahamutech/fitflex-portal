@@ -1,6 +1,7 @@
 'use client';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Plus, X } from 'lucide-react';
+import { sameSpecialty, specialtyNames } from '@/lib/admin-utils';
 import { API_BASE, ApiError } from '@/lib/api';
 import { TRAINER_PORTAL } from '@/lib/flags';
 import { MessageKey, messages } from '@/lib/i18n';
@@ -63,8 +64,9 @@ export default function TrainerProfilePage() {
     setDraft(d => (d ? { ...d, ...patch } : d)); setFormError(null); setNotice(null);
     if (clear) setErrors(e => { const n = { ...e }; delete n[clear]; return n; });
   };
-  // The trainer's own specialties stay offered even when they are no longer on the list.
-  const allSpecialties = [...new Set([...options, ...draft.specialties])];
+  // The trainer's own specialties stay offered even when they are no longer on the list. The app stores codes
+  // ("weight_training"), the list has names ("Weight Training"): the same specialty is offered once.
+  const allSpecialties = [...options, ...draft.specialties].filter((s, i, all) => all.findIndex(x => sameSpecialty(x, s)) === i);
 
   async function addPhoto(f: File | undefined) {
     if (!f || !draft) return;
@@ -131,8 +133,8 @@ export default function TrainerProfilePage() {
         <CardContent>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="tr-specialties">
             {allSpecialties.map(s => (
-              <label key={s} className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={draft.specialties.includes(s)} data-testid={`tr-specialty-${s}`}
-                onChange={e => set({ specialties: e.target.checked ? [...draft.specialties, s] : draft.specialties.filter(x => x !== s) })} />{s}</label>
+              <label key={s} className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={draft.specialties.some(x => sameSpecialty(x, s))} data-testid={`tr-specialty-${s}`}
+                onChange={e => set({ specialties: e.target.checked ? [...draft.specialties, s] : draft.specialties.filter(x => !sameSpecialty(x, s)) })} />{specialtyNames([s])[0]}</label>
             ))}
           </div>
         </CardContent>

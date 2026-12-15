@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, orgUser, setupEvents } from './helpers/events-mock';
+import { EVENTS_STAFF, GYM_OWNER, KYC_INFO, KYC_READY, KYC_REJECTED, KYC_SUBMITTED, OWNER, STAFF_OPS, expectNoRawKeys, organizerMe, orgUser, setupEvents } from './helpers/events-mock';
 
 // Organizer onboarding states (spec §4), overview (§5), gates (§4.4) and the language toggle, against the mocked API.
 test.use({ serviceWorkers: 'block' });
@@ -31,18 +31,52 @@ test.describe('organizer onboarding', () => {
     await expect(page.getByTestId('organizer-intro')).toBeVisible();
     await expect(page).toHaveURL(/\/organizer\/onboarding\/?$/);
     await page.goto('/organizer/');
-    await expect(page).toHaveURL(/\/org\//);
+    // Two hops (/organizer → /dashboard → /org), and the dev server compiles /dashboard on first visit: allow for it.
+    await expect(page).toHaveURL(/\/org\//, { timeout: 15_000 });
+  });
+
+  test('a plain member gets the form too: the 403 the server gives non-organizers is not an error', async ({ page }) => {
+    const mock = await setupEvents(page, { id: 'usr_m', userType: 'member', displayName: 'Asha Member' }, { me: null });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByTestId('organizer-intro')).toBeVisible();
+    expect(mock.reads(/\/organizer\/me$/).length).toBeGreaterThan(0);
+  });
+
+  test('FitFlex staff, company HR and gym staff see the not-allowed message, no form', async ({ page }) => {
+    for (const user of [EVENTS_STAFF, { id: 'hr-1', userType: 'corporate_hr' }, { id: 'gs-1', userType: 'gym_staff', gymId: 'gym_1' }]) {
+      await setupEvents(page, user, { me: null });
+      await page.goto('/organizer/onboarding/');
+      await expect(page.getByTestId('organizer-not-allowed')).toContainText("This account can't become an organizer");
+      await expect(page.getByTestId('organizer-intro')).toHaveCount(0);
+    }
+  });
+
+  test('someone who already has an organizer on another login is moved to it', async ({ page }) => {
+    const mock = await setupEvents(page, GYM_OWNER, { me: organizerMe('draft'), extra: [['GET', /^\/me\/personas$/, () => ({ personas: [{ id: 'usr_gym', userType: 'gym_operator' }, { id: 'per_org_1', userType: 'event_organizer' }] })]] });
+    await page.goto('/organizer/onboarding/');
+    await page.getByTestId('intro-name').fill('Dar Runners');
+    await page.getByTestId('intro-phone').fill('0712 345 678');
+    await page.getByTestId('intro-submit').click();
+    await expect(page.getByTestId('organizer-checklist')).toBeVisible();
+    expect(mock.writes(/\/auth\/switch-persona$/)[0].body).toEqual({ personaId: 'per_org_1' });
+  });
+
+  test('a suspended account still gets the error page, not the form', async ({ page }) => {
+    await setupEvents(page, GYM_OWNER, { extra: [['GET', /^\/organizer\/me$/, () => ({ status: 403, json: { error: 'account_suspended' } })]] });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByTestId('organizer-intro')).toHaveCount(0);
   });
 
   test('state B: submit is disabled until nothing is missing; the hint lists the items (P-ON-3)', async ({ page }) => {
     await setupEvents(page, OWNER, { me: organizerMe('draft') });
     await page.goto('/organizer/onboarding/');
     await expect(page.getByTestId('kyc-submit')).toBeDisabled();
-    await expect(page.getByTestId('kyc-missing-hint')).toContainText('Still needed: Registration number, TIN');
+    await expect(page.getByTestId('kyc-missing-hint')).toContainText('Still needed: TIN, Full legal name');
     await expect(page.getByTestId('kyc-missing-hint')).toContainText('Payout account');
     // The event permit row carries its hint and is optional.
-    await expect(page.getByTestId('kyc-item-documents-event_permit')).toContainText('Optional');
-    await expect(page.getByTestId('kyc-item-documents-event_permit')).toContainText('FitFlex asks for it before an event is published');
+    await expect(page.getByTestId('kyc-item-business-event_permit')).toContainText('Optional');
+    await expect(page.getByTestId('kyc-item-business-event_permit')).toContainText('FitFlex asks for it before an event is published');
     await expectNoRawKeys(page);
   });
 
@@ -57,8 +91,54 @@ test.describe('organizer onboarding', () => {
     await expect.poll(() => mock.writes(/\/me\/kyc\/people\//).length).toBe(1);
     expect(mock.writes(/\/me\/kyc\/people\//)[0].path).toBe('/me/kyc/people/authorised_representative');
     await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-    await page.getByTestId('kyc-file-tin_certificate').setInputFiles({ name: 'tin.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+    await page.getByTestId('pv-doc-tin_certificate-file').setInputFiles({ name: 'tin.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
     await expect.poll(() => mock.writes(/\/me\/kyc\/documents\/tin_certificate\/file$/).length).toBe(1);
+  });
+
+  test('the whole form, filled in from nothing, can be submitted: ID type and ID document included', async ({ page }) => {
+    const mock = await setupEvents(page, OWNER, { me: organizerMe('draft') });
+    const pdf = { name: 'id.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') };
+    await page.goto('/organizer/onboarding/');
+    const submit = page.getByTestId('kyc-submit');
+    // An ID uploaded before its number is known: the row says what is still needed.
+    await page.getByTestId('pv-doc-representative_id-file').setInputFiles(pdf);
+    await expect(page.getByTestId('kyc-item-representative-id_document')).toContainText('Document number');
+    await page.getByTestId('pv-doc-representative_id-docType').selectOption('passport');
+    await page.getByTestId('pv-doc-representative_id-documentNumber').fill('TEST-ID-0001');
+    await page.getByTestId('pv-doc-representative_id-save').click();
+    await expect(page.getByTestId('kyc-item-representative-id_document')).toContainText('To review');
+    expect(mock.writes(/\/me\/kyc\/documents\/representative_id$/)[0].body).toEqual({ docType: 'passport', documentNumber: 'TEST-ID-0001', expiresOn: null });
+    await page.getByTestId('kyc-tin').fill('TEST-TIN');
+    await page.getByTestId('kyc-save-business').click();
+    await page.getByTestId('kyc-fullName').fill('Neema Organizer');
+    await page.getByTestId('kyc-idType').selectOption('passport');
+    await page.getByTestId('kyc-idNumber').fill('TEST-ID-0001');
+    await page.getByTestId('kyc-position').fill('Director');
+    await page.getByTestId('kyc-phone').fill('0712345678');
+    await page.getByTestId('kyc-save-representative').click();
+    await expect(page.getByTestId('kyc-item-representative-idNumber')).toContainText('Done');
+    expect(mock.writes(/\/me\/kyc\/people\//)[0].body).toMatchObject({ fullName: 'Neema Organizer', nationality: 'TZ', idType: 'passport', idNumber: 'TEST-ID-0001' });
+    await page.getByTestId('kyc-payout-name').fill('Dar Runners');
+    await page.getByTestId('kyc-payout-number').fill('0712345678');
+    await page.getByTestId('kyc-save-payout').click();
+    await expect(page.getByTestId('kyc-payout-accounts')).toBeVisible();
+    await expect(page.getByTestId('kyc-missing-hint')).toHaveText('Still needed: Verification consent');
+    await expect(submit).toBeDisabled();
+    await page.getByTestId('kyc-agreement-kyc_consent').getByRole('checkbox').click();
+    await expect(submit).toBeEnabled();
+    await submit.click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Submit for review' }).click();
+    await expect.poll(() => mock.writes(/\/me\/kyc\/submit$/).length).toBe(1);
+    await expectNoRawKeys(page);
+  });
+
+  test('Swahili: every checklist item has its Swahili name, documents included', async ({ page }) => {
+    await setupEvents(page, OWNER, { me: organizerMe('draft'), locale: 'sw' });
+    await page.goto('/organizer/onboarding/');
+    await expect(page.getByTestId('kyc-item-business-registration_certificate')).toContainText('Cheti cha usajili');
+    await expect(page.getByTestId('kyc-item-business-licence')).toContainText('Leseni ya biashara');
+    await expect(page.getByTestId('kyc-item-representative-id_document')).toContainText('Kitambulisho cha mwakilishi');
+    await expectNoRawKeys(page);
   });
 
   test('state B → C: a ready checklist submits and shows Under review with a read-only checklist (P-ON-4)', async ({ page }) => {
@@ -79,7 +159,7 @@ test.describe('organizer onboarding', () => {
     await setupEvents(page, OWNER, { me: organizerMe('pending_review'), kyc: KYC_INFO });
     await page.goto('/organizer/onboarding/');
     await expect(page.getByRole('alert').filter({ hasText: 'Note from the reviewer' })).toContainText('Please re-upload the TIN certificate.');
-    await expect(page.getByTestId('kyc-upload-tin_certificate')).toBeVisible();
+    await expect(page.getByTestId('pv-doc-tin_certificate-upload')).toBeVisible();
     await expect(page.getByTestId('kyc-submit')).toBeVisible();
   });
 

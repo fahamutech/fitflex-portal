@@ -62,7 +62,8 @@ async function openPartner(page: Page, who: Who, name: string) {
   await open(page, who, 'partners');
   await page.getByTestId('com-partner-q').fill(name);
   await page.getByTestId('com-partner-search').click();
-  await page.locator('[data-testid^="com-partner-open-"]').first().click();
+  // Pick the result by name: clicking the first row could hit the unfiltered list before the search answers.
+  await page.locator(`[data-testid^="com-partner-open-"][aria-label*="${name}"]`).first().click();
   await expect(page.getByTestId('com-sim-name')).toContainText(name);
 }
 

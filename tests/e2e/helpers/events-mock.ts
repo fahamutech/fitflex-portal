@@ -81,29 +81,60 @@ export const STAFF = [
   { id: 'st_ops', userId: null, displayName: null, maskedContact: '+255 6•• ••• 456', role: 'ops', status: 'invited', addedAt: '2026-10-03T08:00:00.000Z' },
 ];
 const item = (key: string, status: string, extra: Json = {}) => ({ key, by: 'partner', status, ...extra });
-export const KYC_DRAFT = {
+/**
+ * The checklist as the server works it out for an organizer (functions: src/shared/partner-kyc-requirements.mjs,
+ * eventOrganizerSections). Documents are listed with the business and the representative, never in a section of their
+ * own, and an ID number needs its type. A number given once (ID, TIN, registration) also fills its document, as
+ * shareDetails does in partner-kyc-service.mjs. Keep in step with the server.
+ */
+const OPTIONAL = new Set(['business.legalName', 'business.tradingName', 'business.registrationNumber', 'business.registeredAddress', 'business.registration_certificate', 'business.tin_certificate', 'business.licence', 'business.event_permit', 'representative.email']);
+const DOC_FIELDS: Record<string, string[]> = { business_registration: ['documentNumber'], tin_certificate: ['documentNumber'], business_licence: ['documentNumber', 'issuer'], representative_id: ['documentNumber'], event_permit: [] };
+export function withChecklist(kyc: Json): Json {
+  const c = kyc.case ?? {}; const person = (kyc.people ?? [])[0] ?? {};
+  const field = (key: string, value: unknown) => item(key, value ? 'complete' : 'missing');
+  const doc = (key: string, requirementKey: string) => {
+    const d = (kyc.documents ?? []).filter((x: Json) => x.requirementKey === requirementKey && x.status !== 'superseded').slice(-1)[0];
+    const shared: Json = { documentNumber: ({ representative_id: person.idNumber, tin_certificate: c.tin, business_registration: c.registrationNumber } as Json)[requirementKey] };
+    const missingFields = d ? DOC_FIELDS[requirementKey].filter(f => !d[f] && !shared[f]) : [];
+    return item(key, !d ? 'missing' : d.status === 'rejected' ? 'rejected' : missingFields.length ? 'incomplete' : !d.hasFile ? 'file_missing' : d.status === 'accepted' ? 'complete' : 'submitted', { requirementKey, ...(missingFields.length ? { missingFields } : {}) });
+  };
+  const sections = [
+    { key: 'business', items: [
+      field('business.legalName', c.legalName), field('business.tradingName', c.tradingName), field('business.registrationNumber', c.registrationNumber), field('business.tin', c.tin),
+      field('business.registeredAddress', c.registeredAddress?.line1 && c.registeredAddress?.city),
+      doc('business.registration_certificate', 'business_registration'), doc('business.tin_certificate', 'tin_certificate'), doc('business.licence', 'business_licence'), doc('business.event_permit', 'event_permit'),
+      item('business.contact', 'complete'),
+    ] },
+    { key: 'representative', items: [
+      field('representative.fullName', person.fullName),
+      person.idNumber && !person.idType ? item('representative.idNumber', 'incomplete', { missingFields: ['idType'] }) : field('representative.idNumber', person.idNumber),
+      field('representative.phone', person.phone), field('representative.email', person.email), field('representative.position', person.position),
+      doc('representative.id_document', 'representative_id'),
+    ] },
+    { key: 'settlement', items: [item('settlement.payout_account', (kyc.settlementAccounts ?? []).length ? 'submitted' : 'missing')] },
+    { key: 'agreements', items: [item('agreements.kyc_consent', kyc.consentAccepted ? 'complete' : 'missing')] },
+  ].map(s => ({ ...s, items: s.items.map(i => (OPTIONAL.has(i.key) ? { ...i, optional: true } : i)) }));
+  const all: Json[] = sections.flatMap(s => s.items);
+  const missing = all.filter(i => !i.optional && !['complete', 'submitted'].includes(i.status)).map(i => i.key);
+  return { ...kyc, checklist: { partnerType: 'event_organizer', tier: 3, sections, missing, awaitingReview: all.filter(i => i.status === 'submitted').map(i => i.key), readyToSubmit: missing.length === 0, complete: all.every(i => i.optional || i.status === 'complete') } };
+}
+const kycDoc = (requirementKey: string, over: Json = {}) => ({ id: `doc_${requirementKey}`, requirementKey, docType: requirementKey === 'representative_id' ? 'national_id' : requirementKey, status: 'pending', documentNumber: null, issuer: null, issuedOn: null, expiresOn: null, hasFile: false, fileName: null, createdAt: '2026-10-22T08:00:00.000Z', ...over });
+export const KYC_DRAFT: Json = withChecklist({
   partnerType: 'event_organizer',
   case: { id: 'kyc_1', partnerType: 'event_organizer', userId: 'usr_owner', corporateId: null, status: 'draft', tier: 3, round: 1, legalName: 'Dar Runners Ltd', tradingName: null, entityType: null, registrationNumber: null, registrationAuthority: null, incorporatedOn: null, registeredAddress: null, businessActivity: null, tin: null, submittedAt: null, reviewerId: null, decidedAt: null, decidedBy: null, reasonCode: null, reasonNote: null, reverifyAt: null, updatedAt: '2026-10-20T08:00:00.000Z' },
   people: [], documents: [], settlementAccounts: [],
-  checklist: {
-    partnerType: 'event_organizer', tier: 3,
-    sections: [
-      { key: 'business', items: [item('business.legalName', 'complete'), item('business.tradingName', 'missing', { optional: true }), item('business.registrationNumber', 'missing'), item('business.tin', 'missing'), item('business.registeredAddress', 'missing')] },
-      { key: 'representative', items: [item('representative.fullName', 'missing'), item('representative.idNumber', 'missing'), item('representative.phone', 'missing'), item('representative.email', 'missing', { optional: true }), item('representative.position', 'missing')] },
-      { key: 'documents', items: [item('documents.business_registration', 'missing', { requirementKey: 'business_registration' }), item('documents.tin_certificate', 'missing', { requirementKey: 'tin_certificate' }), item('documents.business_licence', 'missing', { requirementKey: 'business_licence', optional: true }), item('documents.representative_id', 'missing', { requirementKey: 'representative_id' }), item('documents.event_permit', 'missing', { requirementKey: 'event_permit', optional: true })] },
-      { key: 'settlement', items: [item('settlement.payout_account', 'missing')] },
-      { key: 'agreements', items: [item('agreements.partner_terms', 'missing'), item('agreements.kyc_consent', 'missing')] },
-    ],
-    missing: ['business.registrationNumber', 'business.tin', 'business.registeredAddress', 'representative.fullName', 'representative.idNumber', 'representative.phone', 'representative.position', 'documents.business_registration', 'documents.tin_certificate', 'documents.representative_id', 'settlement.payout_account', 'agreements.partner_terms', 'agreements.kyc_consent'],
-    awaitingReview: [], readyToSubmit: false, complete: false,
-  },
-};
-export const KYC_READY = { ...KYC_DRAFT, checklist: { ...KYC_DRAFT.checklist, sections: KYC_DRAFT.checklist.sections.map(s => ({ ...s, items: s.items.map(i => ({ ...i, status: 'complete' })) })), missing: [], readyToSubmit: true, complete: true } };
-export const KYC_SUBMITTED = { ...KYC_READY, case: { ...KYC_DRAFT.case, status: 'submitted', submittedAt: '2026-10-21T08:00:00.000Z' } };
+});
+export const KYC_READY: Json = withChecklist({
+  ...KYC_DRAFT, consentAccepted: true, case: { ...KYC_DRAFT.case, tin: 'TEST-TIN' },
+  people: [{ id: 'per_1', role: 'authorised_representative', status: 'active', fullName: 'Neema Organizer', nationality: 'TZ', idType: 'nida', idNumber: 'TEST-ID-0001', phone: '+255712345678', email: null, position: 'Director' }],
+  documents: [kycDoc('representative_id', { documentNumber: 'TEST-ID-0001', hasFile: true, fileName: 'id.pdf' })],
+  settlementAccounts: [{ id: 'acc_1', status: 'pending_verification', isPrimary: false, currency: 'TZS', branch: null, method: 'mobile_money', provider: 'mpesa', accountName: 'Dar Runners', accountNumber: '•••678', createdAt: '2026-10-22T08:00:00.000Z' }],
+});
+export const KYC_SUBMITTED: Json = { ...KYC_READY, case: { ...KYC_READY.case, status: 'submitted', submittedAt: '2026-10-21T08:00:00.000Z' } };
 export const KYC_INFO = { ...KYC_DRAFT, case: { ...KYC_DRAFT.case, status: 'info_requested', reasonCode: 'document_unreadable', reasonNote: 'Please re-upload the TIN certificate.' } };
 export const KYC_REJECTED = { ...KYC_READY, case: { ...KYC_DRAFT.case, status: 'rejected', reasonCode: 'duplicate_partner', reasonNote: null } };
+// The server asks organizers for the KYC consent only: organizer terms are still with counsel.
 export const AGREEMENTS = { agreements: [
-  { agreementType: 'partner_agreement', version: '2026-09-29', reference: 'FFA-ORG-001', title: 'Organizer partner terms', lang: 'en', sections: [{ heading: 'Scope', text: 'These terms cover events you organize on FitFlex.' }], acceptedAt: null },
   { agreementType: 'kyc_consent', version: '2026-09-29', reference: 'FFA-KYC-CON-001 v1.0', title: 'Consent to verification', lang: 'en', sections: [{ heading: 'What this covers', text: 'Verification of your details.' }], acceptedAt: null },
 ] };
 const adminRow = (d: Json, over: Json = {}) => ({ ...summary(), ...d, organizer: { id: 'org_1', name: 'Dar Runners', verified: true, status: 'active', kycCaseId: 'kyc_1' }, permitOnFile: false, submittedAt: d.submittedAt ?? null, ...over });
@@ -645,9 +676,16 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
   // Strict about the backend's rules (contract check vs fitflex-functions#249): the organizer lives on its own persona,
   // /me/kyc/* admits only the owner persona, the representative role is fixed, invites are phone/email only, and the
   // kit step must say kitProvided.
-  let currentType: string = String(user.userType);
+  // Each token is one login, as on the server: switching persona mints a new token and the old one keeps its old type.
+  const tokenTypes: Record<string, string> = { 'events-e2e-token': String(user.userType) };
+  const typeOf = (c: Call) => tokenTypes[String(c.headers?.authorization ?? '').replace(/^Bearer /i, '')];
   let created: Json | null = null;
-  const isOrganizerSession = () => currentType === 'event_organizer' || currentType === 'organizer_staff';
+  const isOrganizerSession = (c: Call) => ['event_organizer', 'organizer_staff'].includes(typeOf(c));
+  const putDoc = (key: string, patch: Json) => {
+    if (!(key in DOC_FIELDS)) return { status: 400, json: { error: 'invalid_requirement' } };
+    const rest = kyc.documents.filter((d: Json) => d.requirementKey !== key); const current = kyc.documents.find((d: Json) => d.requirementKey === key) ?? kycDoc(key);
+    return (kyc = withChecklist({ ...kyc, documents: [...rest, { ...current, ...patch }] }));
+  };
   const docs: Record<string, Json> = { evt_1: DOC(), evt_pub: PUBLISHED, evt_sub: SUBMITTED, evt_arch: DOC({ id: 'evt_arch', status: 'archived', allowedActions: [] }) };
   const orgRole = (user.organizationRoles ?? [])[0] ?? (user.userType === 'corporate_hr' ? 'hr' : 'member');
   const s4 = opts.s4 ? makeS4(user, me, orgRole, opts.s4, opts) : null;
@@ -719,19 +757,20 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
       adminCancelled.add(m[2]);
       return { order: { ...ORDER_DETAIL({ id: m[2] }).order, status: 'cancelled', closeReason: 'admin' }, registrations: [] };
     }],
-    ['GET', /^\/organizer\/me$/, () => {
-      if (me) return isOrganizerSession() ? me : { status: 403, json: { error: 'forbidden' } };
-      if (!created) return { status: 404, json: { error: 'no_organizer' } };
-      return isOrganizerSession() ? created : { status: 403, json: { error: 'forbidden' } };
+    ['GET', /^\/organizer\/me$/, c => {
+      // requireAuth('event_organizer', 'organizer_staff') runs first: any other login is 403, whether or not it has an organizer.
+      if (!isOrganizerSession(c)) return { status: 403, json: { error: 'forbidden', requiredRoles: ['event_organizer', 'organizer_staff'] } };
+      return me ?? created ?? { status: 404, json: { error: 'no_organizer' } };
     }],
     ['POST', /^\/me\/organizer$/, c => {
+      if (!['member', 'trainer', 'gym_operator', 'vendor'].includes(typeOf(c)) || user.portalUser) return { status: 403, json: { error: 'persona_not_allowed' } };
       if (created || me) return { status: 409, json: { error: 'organizer_exists' } };
       created = organizerMe('draft', 'owner', { name: c.body?.name });
       return { status: 201, json: { organizer: created.organizer, kycCaseId: 'kyc_1', personaId: 'per_org_1' } };
     }],
     ['POST', /^\/auth\/switch-persona$/, c => {
       if (c.body?.personaId !== 'per_org_1') return { status: 404, json: { error: 'persona_not_found' } };
-      currentType = 'event_organizer';
+      tokenTypes['events-e2e-token-2'] = 'event_organizer';
       return { token: 'events-e2e-token-2', user: { ...OWNER, displayName: user.displayName ?? OWNER.displayName }, personas: [] };
     }],
     ['GET', /^\/organizer\/summary$/, () => SUMMARY],
@@ -754,14 +793,17 @@ export async function setupEvents(page_: Page, user: Json = OWNER, opts: { me?: 
     ['POST', /^\/organizer\/staff$/, c => { if (c.body?.userId || (!c.body?.email && !c.body?.phone)) return { status: 400, json: { error: 'invalid_contact' } }; const row = { id: `st_${staff.length}`, userId: null, displayName: null, maskedContact: c.body?.email ? 'n•••@example.com' : '+255 7•• ••• 999', role: c.body?.role, status: 'invited', addedAt: '2026-10-22T08:00:00.000Z' }; staff = [...staff, row]; return { status: 201, json: { invitation: row } }; }],
     ['PATCH', /^\/organizer\/staff\/([^/]+)$/, (c, m) => { staff = staff.map(s => (s.id === m[1] ? { ...s, role: c.body?.role } : s)); return staff.find(s => s.id === m[1])!; }],
     ['DELETE', /^\/organizer\/staff\/([^/]+)$/, (_c, m) => { staff = staff.filter(s => s.id !== m[1]); return { status: 204 }; }],
-    ['GET', /^\/me\/kyc$/, () => (currentType === 'event_organizer' ? kyc : { status: 403, json: { error: 'forbidden' } })],
-    ['PUT', /^\/me\/kyc\/business$/, c => { kyc = { ...kyc, case: { ...kyc.case, ...c.body } }; return kyc; }],
-    ['PUT', /^\/me\/kyc\/people\/([^/]+)$/, (c, m) => { if (m[1] !== 'authorised_representative') return { status: 400, json: { error: 'invalid_role' } }; kyc = { ...kyc, people: [{ id: 'per_1', role: 'authorised_representative', status: 'active', ...c.body }] }; return kyc; }],
-    ['POST', /^\/me\/kyc\/documents\/([^/]+)\/file$/, (_c, m) => { kyc = { ...kyc, documents: [...(kyc.documents ?? []), { id: `doc_${m[1]}`, requirementKey: m[1], docType: m[1], status: 'pending', hasFile: true, fileName: 'scan.pdf', createdAt: '2026-10-22T08:00:00.000Z' }] }; return kyc; }],
-    ['POST', /^\/me\/kyc\/settlement-accounts$/, c => { kyc = { ...kyc, settlementAccounts: [{ id: 'acc_1', status: 'pending_verification', isPrimary: false, currency: 'TZS', branch: null, createdAt: '2026-10-22T08:00:00.000Z', ...c.body }] }; return kyc; }],
-    ['GET', /^\/me\/kyc\/agreements$/, () => AGREEMENTS],
-    ['POST', /^\/me\/kyc\/agreements$/, () => kyc],
-    ['POST', /^\/me\/kyc\/submit$/, () => (kyc.checklist?.readyToSubmit ? (kyc = KYC_SUBMITTED) : { status: 409, json: { error: 'kyc_incomplete', missing: kyc.checklist?.missing ?? [] } })],
+    ['GET', /^\/me\/kyc$/, c => (typeOf(c) === 'event_organizer' ? kyc : { status: 403, json: { error: 'forbidden' } })],
+    ['PUT', /^\/me\/kyc\/business$/, c => (kyc = withChecklist({ ...kyc, case: { ...kyc.case, ...c.body } }))],
+    ['PUT', /^\/me\/kyc\/people\/([^/]+)$/, (c, m) => { if (m[1] !== 'authorised_representative') return { status: 400, json: { error: 'invalid_role' } }; return (kyc = withChecklist({ ...kyc, people: [{ id: 'per_1', role: 'authorised_representative', status: 'active', ...c.body }] })); }],
+    // As the server: one waiting document per requirement, filled in by the details and the file in either order.
+    ['PUT', /^\/me\/kyc\/documents\/([^/]+)$/, (c, m) => putDoc(m[1], c.body ?? {})],
+    ['POST', /^\/me\/kyc\/documents\/([^/]+)\/file$/, (_c, m) => putDoc(m[1], { hasFile: true, fileName: 'scan.pdf' })],
+    // The new account only, not the whole record.
+    ['POST', /^\/me\/kyc\/settlement-accounts$/, c => { const account = { id: 'acc_1', status: 'pending_verification', isPrimary: false, currency: 'TZS', branch: null, createdAt: '2026-10-22T08:00:00.000Z', ...c.body }; kyc = withChecklist({ ...kyc, settlementAccounts: [account] }); return { status: 201, json: { account } }; }],
+    ['GET', /^\/me\/kyc\/agreements$/, () => ({ agreements: AGREEMENTS.agreements.map(a => ({ ...a, acceptedAt: kyc.consentAccepted ? '2026-10-22T08:00:00.000Z' : null })) })],
+    ['POST', /^\/me\/kyc\/agreements$/, () => (kyc = withChecklist({ ...kyc, consentAccepted: true }))],
+    ['POST', /^\/me\/kyc\/submit$/, () => (kyc.checklist?.readyToSubmit ? (kyc = { ...kyc, case: { ...kyc.case, status: 'submitted' } }) : { status: 409, json: { error: 'kyc_incomplete', missing: kyc.checklist?.missing ?? [] } })],
     ['POST', /^\/me\/kyc\/withdraw$/, () => (kyc = KYC_READY)],
     ['GET', /^\/admin\/events\/summary$/, () => ({ submitted: ADMIN_ROWS.filter(r => r.status === 'submitted').length })],
     ['GET', /^\/admin\/events\/audit$/, () => pageOf(AUDIT)],

@@ -187,7 +187,7 @@ test.describe('Payments: who approved (4) and names as written (7)', () => {
     await expect(other.getByTestId('payment-approved-by')).toHaveAttribute('class', cls!);
     await expect(rows.filter({ hasText: 'Approved By Me' }).getByTestId('payment-approved-by')).toContainText('Approved by you');
     // A provider or the system decided these: never "another admin".
-    await expect(rows.filter({ hasText: 'Paid By AzamPay' }).getByTestId('payment-approved-by')).toHaveText('Confirmed by AzamPay · 19 Oct 2026, 13:00');
+    await expect(rows.filter({ hasText: 'Paid By AzamPay' }).getByTestId('payment-approved-by')).toHaveText('Approved by AzamPay · 19 Oct 2026, 13:00');
     await expect(rows.filter({ hasText: 'Paid By System' }).getByTestId('payment-approved-by')).toHaveText('Approved automatically · 19 Oct 2026, 13:00');
     // A pending change request is the one audit line that matters there.
     const changed = rows.filter({ hasText: 'Approved By Unknown' });

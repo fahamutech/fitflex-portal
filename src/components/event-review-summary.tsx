@@ -5,6 +5,7 @@ import { money } from '@/lib/admin-utils';
 import type { MessageKey } from '@/lib/i18n';
 import { distanceLabel, eventDateTime, fmt, generatedPolicyLine, stepKey, typeKey, type WizardStep } from '@/lib/events';
 import { Button, Card, CardContent, CardHeader } from '@/components/shared';
+import { useEventsOptions } from '@/components/events-options';
 import { useApp } from '../../app/providers';
 
 /**
@@ -13,6 +14,9 @@ import { useApp } from '../../app/providers';
  */
 export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; lang: 'en' | 'sw'; onEdit?: (step: WizardStep) => void }) {
   const { t, locale } = useApp();
+  const regions = useEventsOptions()?.regions ?? [];
+  const region = regions.find(r => r.code === doc.venue?.region)?.name;
+  const regionName = region ? (locale === 'sw' ? region.sw || region.en : region.en) : doc.venue?.region;
   const tz = doc.timezone;
   const abbr = doc.timezoneAbbr || null;
   const when = (iso: string | null | undefined) => (iso ? eventDateTime(iso, tz, locale, abbr) : t('events.review.noValue'));
@@ -38,7 +42,7 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
           <Row label={t('events.basics.type')} value={t(typeKey(doc.type))} />
           <Row label={t('events.basics.starts')} value={when(doc.startsAt)} />
           <Row label={t('events.basics.ends')} value={when(doc.endsAt)} />
-          <Row label={t('events.basics.regOpens')} value={doc.registrationOpensAt ? when(doc.registrationOpensAt) : t('events.basics.regOpensHint')} />
+          <Row label={t('events.basics.regOpens')} value={doc.registrationOpensAt ? when(doc.registrationOpensAt) : t('events.review.regOpensOnPublish')} />
           <Row label={t('events.basics.regCloses')} value={when(doc.registrationClosesAt)} />
           <Row label={lang === 'sw' ? t('events.basics.descriptionSw') : t('events.basics.descriptionEn')} value={<p className="whitespace-pre-line">{text(doc.description)}</p>} />
           {doc.heroImageUrl && <Row label={t('events.basics.cover')} value={<img src={doc.heroThumbUrl || doc.heroImageUrl} alt={doc.coverAlt ?? ''} className="h-24 w-auto rounded-[var(--radius-md)] object-cover" />} />}
@@ -47,7 +51,7 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
       <Section step="venue">
         <dl className="space-y-2">
           {virtual && !doc.venue?.name ? <Row label={t('events.venue.name')} value={t('events.review.virtualVenue')} /> : <Row label={t('events.venue.name')} value={doc.venue?.name || t('events.review.noValue')} />}
-          <Row label={t('events.venue.address')} value={[doc.venue?.address, doc.venue?.city, doc.venue?.region].filter(Boolean).join(', ') || t('events.review.noValue')} />
+          <Row label={t('events.venue.address')} value={[doc.venue?.address, doc.venue?.city, regionName].filter((v, i, all) => v && all.indexOf(v) === i).join(', ') || t('events.review.noValue')} />
           <Row label={t('events.venue.pin')} value={doc.venue?.lat != null && doc.venue?.lng != null ? `${doc.venue.lat.toFixed(5)}, ${doc.venue.lng.toFixed(5)}` : t('events.review.noValue')} />
           {doc.routeUrl && <Row label={t('events.venue.routeUrl')} value={<a href={doc.routeUrl} target="_blank" rel="noreferrer" className="text-[var(--color-brand-700)] underline-offset-4 hover:underline">{doc.routeUrl}</a>} />}
           {doc.accessibility && <Row label={lang === 'sw' ? t('events.venue.accessSw') : t('events.venue.accessEn')} value={text(doc.accessibility)} />}

@@ -21,6 +21,7 @@ const DOCS: Record<string, { types: string[]; fields: string[]; expires?: boolea
   business_licence: { types: ['business_licence'], fields: ['documentNumber', 'issuer'], expires: true },
   vat_certificate: { types: ['vat_certificate'], fields: [] },
   representative_authority: { types: ['letter_of_authority', 'board_resolution'], fields: [] },
+  event_permit: { types: ['event_permit'], fields: [], expires: true },
 };
 // The one person each partner type names, and the details asked for (PERSON_REQUIREMENTS).
 const PERSON: Record<string, { role: string; fields: string[] }> = {
@@ -29,7 +30,7 @@ const PERSON: Record<string, { role: string; fields: string[] }> = {
   // A trainer is their own principal. Tanzanians give a NIDA number, others a passport (the server checks this).
   trainer: { role: 'principal', fields: ['phone', 'email', 'address'] },
 };
-const COUNTRIES: Record<string, string> = { TZ: 'Tanzania', KE: 'Kenya', UG: 'Uganda', RW: 'Rwanda', BI: 'Burundi', CD: 'DR Congo' };
+export const COUNTRIES: Record<string, string> = { TZ: 'Tanzania', KE: 'Kenya', UG: 'Uganda', RW: 'Rwanda', BI: 'Burundi', CD: 'DR Congo' };
 const RELATIONSHIPS = ['owner', 'co_owner', 'director', 'manager', 'employee', 'other'];
 const VENDOR_POSITIONS = ['owner', 'co_owner', 'employee'];
 const PROVIDERS: Record<string, string> = { mpesa: 'M-Pesa', airtel_money: 'Airtel Money', mixx: 'Mixx by Yas', halopesa: 'HaloPesa' };
@@ -177,8 +178,8 @@ function PersonForm({ kyc, editable, onSaved, fail, items }: Ctx & { items: KycC
   );
 }
 
-/** A document's details and its file. The details are saved first; the file is uploaded on its own. */
-function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { item: KycChecklistItem }) {
+/** A document's details and its file. The details are saved first; the file is uploaded on its own. Also used by the organizer checklist. */
+export function DocumentEditor({ kyc, editable, onSaved, fail, item, onUnsaved }: Ctx & { item: KycChecklistItem; /** Told when typed details are not saved yet (the organizer form warns about them). */ onUnsaved?: (dirty: boolean) => void }) {
   const { t, token } = useApp();
   const { item: label } = useLabels();
   const key = item.requirementKey ?? '';
@@ -189,6 +190,9 @@ function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { item: Ky
   const [busy, setBusy] = useState<'details' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [savedForm, setSavedForm] = useState(form);
+  const unsaved = JSON.stringify(form) !== JSON.stringify(savedForm);
+  useEffect(() => { onUnsaved?.(unsaved); return () => onUnsaved?.(false); }, [unsaved, onUnsaved]);
   if (!spec) return null;
   const canEdit = editable(item);
   const asks = (f: string) => spec.fields.includes(f);
@@ -208,6 +212,7 @@ function DocumentEditor({ kyc, editable, onSaved, fail, item }: Ctx & { item: Ky
         ...(asks('issuedOn') ? { issuedOn: form.issuedOn || null } : {}),
         ...(spec.expires ? { expiresOn: form.expiresOn || null } : {}),
       }), t('pv.saved'));
+      setSavedForm(form);
     } catch (err) { setError(fail(err)); } finally { setBusy(null); }
   }
   async function upload(file: File | undefined) {

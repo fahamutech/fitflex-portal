@@ -3,7 +3,7 @@ import type { BadgeTone } from '@/lib/admin-utils';
 import type { KycCaseStatus, KycDecision, KycItemStatus, KycPartnerType } from '@/lib/api';
 
 export const PARTNER_TYPE_LABEL: Record<KycPartnerType, string> = {
-  gym_owner: 'Gym owner', trainer: 'Trainer', vendor: 'Vendor', corporate: 'Company',
+  gym_owner: 'Gym owner', trainer: 'Trainer', vendor: 'Vendor', corporate: 'Company', event_organizer: 'Event organizer',
 };
 
 export const CASE_STATUS: Record<KycCaseStatus, { label: string; tone: BadgeTone }> = {
@@ -51,7 +51,7 @@ const ITEM_LABEL: Record<string, string> = {
   delivery: 'Delivery', returns: 'Returns policy', settlement: 'Settlement account',
   seats: 'Seats', pass_tier: 'Pass tier', subsidy: 'Subsidy', billing_cycle: 'Billing cycle',
   contract: 'Signed contract', billing_contact: 'Billing contact',
-  partner_terms: 'Partner terms', kyc_consent: 'Verification consent',
+  partner_terms: 'Partner terms', kyc_consent: 'Verification consent', event_permit: 'Event permit',
 };
 
 /** "business.tin_certificate" → "TIN certificate". */
@@ -69,7 +69,7 @@ export const REQUIREMENT_LABEL: Record<string, string> = {
   owner_id: 'Owner ID', trainer_id: 'Trainer ID', representative_id: 'Representative ID',
   business_registration: 'Registration certificate', tin_certificate: 'TIN certificate',
   business_licence: 'Business licence', certification: 'Certification', liability_insurance: 'Liability cover',
-  representative_authority: 'Proof of authority',
+  representative_authority: 'Proof of authority', event_permit: 'Event permit',
 };
 
 export const DECISION_COPY: Record<KycDecision, { title: string; action: string; needsReason: boolean; hint: string }> = {

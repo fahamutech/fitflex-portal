@@ -112,6 +112,12 @@ test.describe(FLAG_ON ? 'flag on' : 'flag off', () => {
     await expect(page.getByTestId('web-gym-photos').locator('img').first()).toHaveAttribute('loading', 'lazy');
   });
 
+  test('trainer specialties stored as codes read as names', async ({ page }) => {
+    await mockApi(page, (_n, lang) => ({ status: 200, body: profile(lang as 'en' | 'sw', { trainers: [{ name: 'Asha M', photoUrl: null, specialties: ['weight_training', 'crossfit', 'Yoga'], rating: 4.8 }] }) }));
+    await open(page);
+    await expect(page.getByText('Weight Training, CrossFit, Yoga', { exact: true })).toBeVisible();
+  });
+
   test('Visit button is shown but disabled, with the sign-in hint', async ({ page }) => {
     await mockApi(page, (_n, lang) => ({ status: 200, body: profile(lang as 'en' | 'sw') }));
     await open(page);

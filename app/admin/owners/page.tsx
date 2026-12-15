@@ -15,6 +15,7 @@ import { fill } from '@/components/communication-shared';
 import { ReasonField } from '@/components/reason-field';
 import { isReasonRequired, reasonOf, REASON_REQUIRED_KEY } from '@/lib/admin-reason';
 import { PayoutOwnerRequiredAlert } from '@/components/gym-payout-owner';
+import { PersonProfilePanel, ProfileNameButton, MemberPersonalSection, joinedDate, humanise, memberGoals } from '@/components/person-profile-panel';
 
 export default function OwnersPage() {
   const { token, user, t } = useApp();
@@ -22,6 +23,8 @@ export default function OwnersPage() {
   const [gyms, setGyms]         = useState<Gym[]>([]);
   const [trainers, setTrainers] = useState<TrainerProfile[]>([]);
   const [loading, setLoading]   = useState(true);
+  // Read-only profile panel (admin people-profile scope).
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [error, setError]       = useState<string | null>(null);
   const [busy, setBusy]         = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -257,7 +260,7 @@ export default function OwnersPage() {
       key: 'displayName', header: 'Owner', sortable: true,
       cell: (o) => (
         <div>
-          <div className="font-medium text-[var(--color-fg-primary)]">{o.displayName || o.email || o.id}</div>
+          <ProfileNameButton name={o.displayName || o.email || o.id} onOpen={() => setProfileId(o.id)} testId="owner-open-profile" />
           <div className="text-xs text-[var(--color-fg-quaternary)]">{o.email || o.id}</div>
         </div>
       ),
@@ -282,6 +285,10 @@ export default function OwnersPage() {
           </div>
         );
       },
+    },
+{
+      key: 'createdAt', header: t('people.joined'), sortable: true,
+      cell: (o) => <span className="whitespace-nowrap text-xs tabular-nums" data-testid="person-joined">{joinedDate(o.createdAt) ?? '—'}</span>,
     },
     { key: 'approvalStatus', header: 'Approval', sortable: true, cell: (o) => <Badge tone={statusTone(o.approvalStatus)}>{statusLabel(o.approvalStatus)}</Badge> },
     {
@@ -352,11 +359,11 @@ export default function OwnersPage() {
               onRowClick={(owner) => openEdit(owner)}
               actions={(owner) => (
                 <>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(owner); }}>
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(owner); }} aria-label="Edit owner" title="Edit owner">
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteReason(''); setDeleteReasonError(false); setDeleteError(null); setDeleteTarget(owner); }}>
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" />
+                  <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteReason(''); setDeleteReasonError(false); setDeleteError(null); setDeleteTarget(owner); }} aria-label="Delete owner" title="Delete owner">
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--color-error-600)]" aria-hidden />
                   </Button>
                 </>
               )}
@@ -462,6 +469,32 @@ export default function OwnersPage() {
           <ReasonField value={deleteReason} onChange={v => { setDeleteReason(v); setDeleteReasonError(false); }} error={deleteReasonError ? t(REASON_REQUIRED_KEY) : null} testId="owner-delete-reason" />
         </div>
       )} confirmLabel={t('adminReason.owner.deleteConfirm')} tone="danger" busy={busy} />
+
+      {(() => {
+        const o = profileId ? owners.find(x => x.id === profileId) : null;
+        if (!o) return null;
+        const ownedGyms = o.gyms && o.gyms.length ? o.gyms : gyms.filter(g => (o.gymIds || (o.gymId ? [o.gymId] : [])).includes(g.id));
+        return (
+          <PersonProfilePanel
+            open onClose={() => setProfileId(null)} testId="owner-profile-panel"
+            title={o.displayName || o.email || o.id}
+            sections={[
+              { title: t('people.section.account'), items: [
+                { label: t('people.field.email'), value: o.email },
+                { label: t('people.field.phone'), value: o.phone },
+                { label: t('people.field.status'), value: statusLabel(o.accountStatus || 'active') },
+                { label: t('people.field.approval'), value: o.approvalStatus ? statusLabel(o.approvalStatus) : null },
+                { label: t('people.field.joined'), value: joinedDate(o.createdAt) },
+              ] },
+              { title: t('people.section.work'), items: [
+                { label: t('people.field.gyms'), value: ownedGyms.map(g => g.name).join(', ') },
+              ] },
+            ]}
+          >
+            <PartnerPersonalDetails subjectId={o.id} testId="owner-profile-personal" load={() => api.adminGymOwnerPersonalDetails(token!, o.id)} />
+          </PersonProfilePanel>
+        );
+      })()}
     </div>
   );
 }

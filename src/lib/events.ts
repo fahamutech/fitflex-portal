@@ -72,12 +72,32 @@ export const AUDIT_ACTIONS = [
   'completed', 'archived', 'started', 'registration_closed', 'deleted', 'staff_invited', 'staff_removed', 'staff_role_changed', 'order_cancelled',
   // Events S7: offline desks, waitlist, incident controls, hardening jobs.
   'admin_registration_state_changed', 'rewards_eligible_changed', 'kit_offline_device_prepared', 'kit_offline_device_revoked', 'kit_offline_snapshot', 'kit_offline_synced', 'kit_offline_checked', 'kit_offline_invalid_burst', 'kit_offline_bib_assigned', 'kit_offline_bib_exception', 'kit_manual_collected', 'bib_assigned', 'organizer_status_corrected', 'alerts_sent', 'waitlist_joined', 'waitlist_offered', 'waitlist_left', 'waitlist_removed', 'waitlist_closed', 'waitlist_organizer_toggled', 'api_access_changed', 'admin_api_clients_revoked', 'admin_webhooks_disabled', 'registration_anonymised',
+  // Money and messages on an event's own audit (live test 2026-12-15).
+  'refund_batch_created', 'cancellation_notified', 'claim_invitations_sent', 'claim_invitation_resent', 'payment_cancelled', 'order_repaired',
 ] as const;
 export const AUDIT_ACTION_PREFIX = 'events.';
 export const auditActionName = (code: string) => code.replace(/^events\./, '');
 export const auditActionLabel = (code: string, t: (k: MessageKey) => string) => {
   const name = auditActionName(code);
-  return (AUDIT_ACTIONS as readonly string[]).includes(name) ? t(`admin.events.audit.action.${name}` as MessageKey) : code;
+  if ((AUDIT_ACTIONS as readonly string[]).includes(name)) return t(`admin.events.audit.action.${name}` as MessageKey);
+  // A code with no label yet reads as words ("refund_batch_created" → "Refund batch created"), never as the raw code.
+  const words = name.replace(/[._]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : code;
+};
+/**
+ * The Reason column of an event audit row. Cancellations carry a cancel reason (organizer_decision, weather…), rejections a
+ * reject reason; the note is either text or { en, sw } and is shown in the reader's language.
+ */
+export const auditReasonText = (row: { action: string; reason: string | null; note: unknown }, t: (k: MessageKey) => string, locale: string) => {
+  const name = auditActionName(row.action);
+  const isCancel = name === 'cancelled' || ((CANCEL_REASONS as readonly string[]).includes(row.reason ?? '') && !(REJECT_REASONS as readonly string[]).includes(row.reason ?? ''));
+  const reason = row.reason ? t(isCancel ? cancelReasonKey(row.reason) : rejectReasonKey(row.reason)) : null;
+  const n = row.note;
+  const [first, second] = locale === 'sw' ? ['sw', 'en'] : ['en', 'sw'];
+  const note = typeof n === 'string' ? n.trim()
+    : n && typeof n === 'object' ? String((n as Record<string, unknown>)[first] || (n as Record<string, unknown>)[second] || '').trim()
+    : '';
+  return [reason, note || null].filter(Boolean).join(' · ') || '—';
 };
 /** D24 (S4 §6.7): all five presets are offered. */
 export const POLICY_PRESETS: RefundPolicyPreset[] = ['no_refund', 'refund_until_close', 'full_until_days', 'tiered', 'custom'];
@@ -268,6 +288,10 @@ export const isForbidden = (err: unknown) => {
 };
 export const isFeatureOff = (err: unknown) => errorCode(err) === 'feature_disabled';
 export const isNoOrganizer = (err: unknown) => errorCode(err) === 'no_organizer';
+/** Account types the server lets request an organizer (POST /me/organizer, CAN_BECOME_ORGANIZER); staff logins never can. */
+const CAN_REQUEST_ORGANIZER = new Set(['member', 'trainer', 'gym_operator', 'vendor']);
+export const canRequestOrganizer = (user: { userType?: string; portalUser?: boolean } | null | undefined) =>
+  !!user && CAN_REQUEST_ORGANIZER.has(user.userType ?? '') && user.portalUser !== true;
 
 // ── Dates in the event's timezone (§12) ──
 const intlLocale = (locale: Locale) => (locale === 'sw' ? 'sw-TZ' : 'en-GB');
@@ -522,6 +546,36 @@ export function stepPayload(form: EventForm, step: WizardStep): Omit<EventPatch,
     default:
       return {};
   }
+}
+/** A row just added and not touched yet. It holds nothing the person could lose. */
+const blankTicket = (tt: TicketForm) => !tt.id && ![tt.name, tt.priceText, tt.capacity, tt.saleOpensAt, tt.saleClosesAt].some(v => v.trim());
+const blankCategory = (c: CategoryForm) => !c.id && ![c.name, c.distanceKm, c.startsAt, c.capacity, c.eligibilityEn, c.eligibilitySw, c.minAge].some(v => v.trim()) && c.ticketTypes.every(blankTicket);
+const blankPoint = (p: PointForm) => !p.id && ![p.name, p.address, p.instructionsEn, p.instructionsSw].some(v => v.trim()) && p.lat == null && p.windows.every(w => !w.opensAt && !w.closesAt);
+/** Only rows at the end are left out, so the row numbers in the server's answer still match the form. */
+const dropBlankEnd = <T,>(rows: T[], blank: (row: T) => boolean): T[] => { let n = rows.length; while (n && blank(rows[n - 1])) n -= 1; return rows.slice(0, n); };
+/**
+ * One step as a DRAFT saves it. The server refuses a category, ticket type or collection point without a name (and a
+ * category without a distance), and an empty price would be stored as free. So a new row nobody has filled in is left
+ * out, and while a row is half typed its whole list is held back: the server replaces the list with what it is sent, so
+ * sending only the finished rows would delete the others. `unfinished` is the number of rows that hold the list back.
+ */
+export function draftStepPayload(form: EventForm, step: WizardStep): { payload: Omit<EventPatch, 'version'>; unfinished: number } {
+  if (step === 'categories' || step === 'tickets') {
+    const categories = dropBlankEnd(form.categories, blankCategory).map(c => ({ ...c, ticketTypes: dropBlankEnd(c.ticketTypes, blankTicket) }));
+    const unfinished = categories.reduce((n, c) => n + (!c.name.trim() || !(Number(c.distanceKm) > 0) ? 1 : 0)
+      + c.ticketTypes.filter(tt => { const price = parseShillings(tt.priceText); return !tt.name.trim() || price == null || Number.isNaN(price); }).length, 0);
+    const payload = stepPayload({ ...form, categories }, step);
+    if (unfinished) delete payload.categories;
+    return { payload, unfinished };
+  }
+  if (step === 'kit' && form.hasKit) {
+    const collectionPoints = dropBlankEnd(form.collectionPoints, blankPoint);
+    const unfinished = collectionPoints.filter(p => !p.name.trim()).length;
+    const payload = stepPayload({ ...form, collectionPoints }, step);
+    if (unfinished) delete payload.collectionPoints;
+    return { payload, unfinished };
+  }
+  return { payload: stepPayload(form, step), unfinished: 0 };
 }
 function categoryPayload(c: CategoryForm): EventCategory {
   const km = Number(c.distanceKm);

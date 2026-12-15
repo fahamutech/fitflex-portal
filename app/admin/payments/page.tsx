@@ -27,8 +27,6 @@ type Translate = (key: MessageKey) => string;
  * no subscription and no plan of its own. The list gives no plan name, so the label is the generic "Gym pass".
  */
 const isGymPass = (payment: PaymentRequest) => !!payment.passPurchaseId;
-/** Payment providers the server records as the decider when they confirm a payment themselves (brand names, not translated). */
-const PROVIDER_NAMES: Record<string, string> = { azampay: 'AzamPay', selcom: 'Selcom' };
 
 /** A trainer pass is known by its subscription type; `note` can be edited. */
 function isTrainerPass(payment: PaymentRequest): boolean {
@@ -292,16 +290,13 @@ export default function PaymentsPage() {
   const changeLine = (p: PaymentRequest) => (isMe(p.changeRequestedBy)
     ? fill(t('money2.changeRequestedByYou'), { status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) })
     : fill(t('money2.changeRequestedBy'), { who: otherAdminLead(p.changeRequestedByName), status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) }));
-  /** Who approved it (decidedBy is the approver; decidedByName from functions#206), styled like "Verified by". */
+  /** Who approved it (decidedBy is the approver, 'azampay' when the provider confirmed it and no person did; decidedByName from functions#206), styled like "Verified by". */
   const approvedLine = (p: PaymentRequest) => {
     const time = whenText(p.decidedAt, locale);
     if (isMe(p.decidedBy)) return fill(t('money2.approvedByYou'), { time });
-    // No staff name: a payment provider (AzamPay writes 'azampay') or the system decided it, not another admin.
-    if (!p.decidedByName?.trim()) {
-      const provider = PROVIDER_NAMES[String(p.decidedBy ?? '').toLowerCase()];
-      if (provider) return fill(t('money2.confirmedByProvider'), { provider, time });
-      if (/^(system|policy)\b/.test(String(p.decidedBy ?? ''))) return fill(t('money2.approvedAutomatically'), { time });
-    }
+    if (p.decidedBy === 'azampay') return fill(t('money2.approvedBy'), { who: 'AzamPay', time });
+    // No staff name and a system actor ('system…', 'policy'): approved by the platform itself, not another admin.
+    if (!p.decidedByName?.trim() && /^(system|policy)\b/.test(String(p.decidedBy ?? ''))) return fill(t('money2.approvedAutomatically'), { time });
     return fill(t('money2.approvedBy'), { who: otherAdmin(p.decidedByName), time });
   };
   const showApprovedBy = (p: PaymentRequest) => p.status === 'approved' && !p.changeRequestedBy && (!!p.decidedBy || !!p.decidedByName?.trim());
