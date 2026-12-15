@@ -121,6 +121,8 @@ export function AdminOrderPaymentPanel({ eventId, orderId, orderReference, order
   // Staff with `events` but not `payments` never see the payer's number or transaction ID (§6.1): masked, never the raw value.
   const phone = payment?.payerPhone ? (canPayments ? payment.payerPhone : maskContact(payment.payerPhone)) : null;
   const reference = payment?.reference ? (canPayments ? payment.reference : '•••') : null;
+  // The server does not say who decided here (it may have been AzamPay itself), so a person is named only when it does.
+  const by = (name: string | null | undefined) => (name?.trim() ? ` · ${name.trim()}` : '');
   return (
     <section className="space-y-3 rounded-[var(--radius-xl)] border border-[var(--color-border-secondary)] p-4" aria-labelledby={`pay-h-${orderId}`} data-testid="order-payment-panel">
       <div className="flex flex-wrap items-center gap-2">
@@ -160,10 +162,10 @@ export function AdminOrderPaymentPanel({ eventId, orderId, orderReference, order
 
           <ol className="space-y-1 border-l-2 border-[var(--color-border-secondary)] pl-4 text-sm" data-testid="order-payment-timeline" aria-label={t('events.order.payment.timeline')}>
             {payment.submittedAt && <li>{t('events.order.payment.timeline.submitted')} · {when(payment.submittedAt)}</li>}
-            {payment.verifiedAt && <li>{t('events.order.payment.timeline.verified')} · {payment.verifiedByName ?? t('money2.otherAdmin')} · {when(payment.verifiedAt)}</li>}
-            {payment.state === 'confirmed' && payment.decidedAt && <li>{t('events.order.payment.timeline.approved')} · {payment.decidedByName ?? t('money2.otherAdmin')} · {when(payment.decidedAt)}</li>}
+            {payment.verifiedAt && <li>{t('events.order.payment.timeline.verified')}{by(payment.verifiedByName)} · {when(payment.verifiedAt)}</li>}
+            {payment.state === 'confirmed' && payment.decidedAt && <li>{t('events.order.payment.timeline.approved')}{by(payment.decidedByName)} · {when(payment.decidedAt)}</li>}
             {(payment.state === 'rejected' || payment.state === 'failed') && payment.decidedAt && (
-              <li>{t('events.order.payment.timeline.rejected')} · {payment.decidedByName ?? t('money2.otherAdmin')} · {when(payment.decidedAt)}{payment.rejectCode ? ` · ${t(rejectCodeKey(payment.rejectCode))}` : ''}{payment.memberNote ? ` · “${payment.memberNote}”` : ''}</li>
+              <li>{t('events.order.payment.timeline.rejected')}{by(payment.decidedByName)} · {when(payment.decidedAt)}{payment.rejectCode ? ` · ${t(rejectCodeKey(payment.rejectCode))}` : ''}{payment.memberNote ? ` · “${payment.memberNote}”` : ''}</li>
             )}
             {payment.ticketsIssuedAt && <li>{t('events.order.payment.timeline.tickets')} · {when(payment.ticketsIssuedAt)}</li>}
             {(payment.holdHistory ?? []).map((h, i) => <li key={i} className="text-[var(--color-fg-tertiary)]">{fmt(t('events.order.payment.holdExtended'), { time: when(h.holdExpiresAt) })}</li>)}

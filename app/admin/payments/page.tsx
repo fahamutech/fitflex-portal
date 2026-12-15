@@ -290,10 +290,10 @@ export default function PaymentsPage() {
   const changeLine = (p: PaymentRequest) => (isMe(p.changeRequestedBy)
     ? fill(t('money2.changeRequestedByYou'), { status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) })
     : fill(t('money2.changeRequestedBy'), { who: otherAdminLead(p.changeRequestedByName), status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) }));
-  /** Who approved it (decidedBy is the approver; decidedByName from functions#206), styled like "Verified by". */
+  /** Who approved it (decidedBy is the approver, 'azampay' when the provider confirmed it and no person did; decidedByName from functions#206), styled like "Verified by". */
   const approvedLine = (p: PaymentRequest) => (isMe(p.decidedBy)
     ? fill(t('money2.approvedByYou'), { time: whenText(p.decidedAt, locale) })
-    : fill(t('money2.approvedBy'), { who: otherAdmin(p.decidedByName), time: whenText(p.decidedAt, locale) }));
+    : fill(t('money2.approvedBy'), { who: p.decidedBy === 'azampay' ? 'AzamPay' : otherAdmin(p.decidedByName), time: whenText(p.decidedAt, locale) }));
   const showApprovedBy = (p: PaymentRequest) => p.status === 'approved' && !p.changeRequestedBy && (!!p.decidedBy || !!p.decidedByName?.trim());
   // Shop-order and event-order payments both need the amount actually received when a change to approved is confirmed.
   const needsAmount = (p: PaymentRequest | null) => (!!p?.orderId || isEventPayment(p)) && p?.changeRequestedStatus === 'approved';

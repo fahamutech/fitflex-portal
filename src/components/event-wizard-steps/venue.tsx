@@ -37,7 +37,7 @@ export function VenueStep({ form, update, errors, readOnly, token, options }: St
           <div id="ev-pin" tabIndex={-1} data-testid="ev-pin">
             {readOnly
               ? <p className="text-sm text-[var(--color-fg-secondary)]">{form.lat != null && form.lng != null ? `${form.lat.toFixed(5)}, ${form.lng.toFixed(5)}` : '—'}</p>
-              : <LocationPicker lat={form.lat} lng={form.lng} onChange={(lat, lng) => update({ lat, lng })} height="260px" />}
+              : <LocationPicker lat={form.lat} lng={form.lng} onChange={(lat, lng) => update({ lat, lng })} height="260px" startEmpty />}
           </div>
         </Field>
       )}

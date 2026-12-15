@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, ListSe
 import { oldestFirst, waitingText } from '@/lib/waiting';
 import { KycCaseView } from '@/components/kyc-case';
 
-const TYPES: Array<KycPartnerType | 'all'> = ['all', 'gym_owner', 'trainer', 'vendor', 'corporate'];
+const TYPES: Array<KycPartnerType | 'all'> = ['all', 'gym_owner', 'trainer', 'vendor', 'corporate', 'event_organizer'];
 
 /**
  * Partner verification: the queue of KYC/KYB cases, and one case at a time
@@ -72,7 +72,7 @@ export default function KycPage() {
     <div className="space-y-6">
       <PageHeader
         title="Partner verification"
-        description="KYC and KYB for gym owners, trainers, vendors and companies. Take a submitted case into review, check its documents and payout account, then decide."
+        description="KYC and KYB for gym owners, trainers, vendors, companies and event organizers. Take a submitted case into review, check its documents and payout account, then decide."
         actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="h-4 w-4" />Refresh</Button>}
       />
       {error && <Alert tone="error">{error}</Alert>}
