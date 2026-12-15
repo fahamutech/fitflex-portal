@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_DOC, EVENTS_KYC_STAFF, EVENTS_STAFF, OTHER_STAFF, PUBLISHED, SUPER_ADMIN, expectNoRawKeys, setupEvents } from './helpers/events-mock';
+import { ADMIN_DOC, EVENTS_KYC_STAFF, EVENTS_STAFF, OTHER_STAFF, PUBLISHED, SUPER_ADMIN, expectNoRawKeys, pageOf, setupEvents } from './helpers/events-mock';
 
 // Admin moderation queue (spec §8) against the mocked API: scope gating, tabs, permit badge, approve, reject, KYC link, audit.
 test.use({ serviceWorkers: 'block' });
@@ -93,6 +93,25 @@ test('later statuses offer cancel/archive, the audit card lists rows, the Audit 
   await expect(page.getByRole('combobox', { name: 'Action' }).locator('option', { hasText: 'Staff role changed' })).toHaveAttribute('value', 'events.staff_role_changed');
   await page.goto('/admin/events/?tab=published');
   await expect(page.getByRole('region', { name: 'Events for review' })).toContainText('Arusha Trail 10K');
+});
+
+test('audit: a cancellation shows its cancel reason and note text; unlabelled actions read as words (live test 2026-12-15)', async ({ page }) => {
+  const rows = [
+    { id: 'a1', at: '2026-12-15T11:43:00Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.cancelled', target: 'evt_pub', reason: 'organizer_decision', note: { en: 'Test over', sw: 'Jaribio limeisha' } },
+    { id: 'a2', at: '2026-12-15T11:43:01Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.refund_batch_created', target: 'evt_pub', reason: null, note: null },
+    { id: 'a3', at: '2026-12-15T11:43:02Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.medal_template_created', target: 'evt_pub', reason: null, note: null },
+    { id: 'a4', at: '2026-12-15T11:43:03Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.rejected', target: 'evt_pub', reason: 'permit_missing', note: 'Send the permit' },
+  ];
+  await setupEvents(page, SUPER_ADMIN, { extra: [['GET', /^\/admin\/events\/([^/]+)\/audit$/, () => pageOf(rows)]] });
+  await page.goto('/admin/events/?event=evt_pub');
+  const audit = page.getByTestId('admin-event-audit');
+  await expect(audit).toContainText('Organizer decision · Test over');
+  await expect(audit).toContainText('Refunds raised');
+  await expect(audit).toContainText('Medal template created');
+  await expect(audit).toContainText('Event permit missing · Send the permit');
+  await expect(audit).not.toContainText('[object Object]');
+  await expect(audit).not.toContainText('events.');
+  await expectNoRawKeys(page);
 });
 
 test('server flag off: the queue renders the not-available state', async ({ page }) => {
