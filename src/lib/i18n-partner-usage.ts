@@ -85,6 +85,7 @@ const en = {
   'usg.spend.overageNote': 'Record the partner\'s written authorisation. A different person must approve it. It expires on the date given (at most one year).',
   'usg.spend.budgetNote': 'Warnings only. A budget never blocks an operation.',
   'usg.f.account': 'Billing account', 'usg.f.accountHint': 'The billing account identifier shown in Revenue.',
+  'usg.f.partner': 'Partner', 'usg.f.partnerHint': 'Search for the partner by name, email or phone. Their billing account is found for you.',
   'usg.f.cap': 'Cap (TZS)', 'usg.f.budget': 'Monthly budget (TZS)', 'usg.f.exposure': 'Most unpaid usage allowed (TZS, optional)',
   'usg.f.expires': 'Expires on', 'usg.f.partnerRef': 'Partner\'s written authorisation', 'usg.f.partnerRefHint': 'Reference to the letter, email or signed form. At least five characters.',
 

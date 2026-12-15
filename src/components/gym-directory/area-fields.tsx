@@ -27,7 +27,8 @@ export function AreaFields({ areas, value, onChange, disabled, errors = {}, regi
     return () => { live = false; };
   }, [wards, token, district, loaded]);
   const regions = areas.filter(a => a.level === 'region').sort(byName);
-  const districts = areas.filter(a => a.level === 'district' && a.parentId === value.adminRegionId).sort(byName);
+  // A retired district is shown only on a gym that already has it (it cannot be chosen again), marked as no longer in use.
+  const districts = areas.filter(a => a.level === 'district' && a.parentId === value.adminRegionId && (!a.retired || a.id === district)).sort(byName);
   const zanzibar = areas.find(a => a.id === district)?.zone === 'zanzibar';
   const below = (district && loaded[district]) || [];
   const zone = (z: Area['zone']) => regions.filter(r => r.zone === z).map(a => <option key={a.id} value={a.id}>{a.name}</option>);
@@ -40,9 +41,10 @@ export function AreaFields({ areas, value, onChange, disabled, errors = {}, regi
     </Field>
     <Field label={tx('gd.f.district')} error={errors.adminDistrictId}>
       <Select value={value.adminDistrictId} disabled={disabled || !value.adminRegionId} onChange={e => onChange({ ...value, adminDistrictId: e.target.value, adminWardId: '' })} data-testid={`${testId}-district`}>
-        <option value="">{value.adminRegionId ? tx('gd.f.notSet') : tx('gd.f.regionFirst')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        <option value="">{value.adminRegionId ? tx('gd.f.notSet') : tx('gd.f.regionFirst')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.retired ? tx('gd.area.retired', { name: a.name }) : a.name}</option>)}
       </Select>
     </Field>
+    {areas.find(a => a.id === district)?.retired && <p className="text-sm text-[var(--color-warning-700)]" data-testid={`${testId}-district-retired`}>{tx('gd.area.retired.hint')}</p>}
     {wards && below.length > 0 && <Field label={tx(zanzibar ? 'gd.f.shehia' : 'gd.f.ward')} error={errors.adminWardId}>
       <Select value={value.adminWardId} disabled={disabled} onChange={e => onChange({ ...value, adminWardId: e.target.value })} data-testid={`${testId}-ward`}>
         <option value="">{tx('gd.f.notSet')}</option>{[...below].sort(byName).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}

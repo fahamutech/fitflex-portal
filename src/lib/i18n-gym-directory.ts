@@ -480,6 +480,11 @@ const en = {
   'gd.quick.draft.notKept': 'For privacy, the phone number, photo, notes and owner\'s answer are not kept on this device. Add them again if you have them.',
   'gd.quick.draft.discard': 'Discard draft',
   'gd.quick.draft.discard.confirm': 'Discard this draft? What you typed will be cleared.',
+
+  // Zanzibar areas reconciled with the 2022 census (Scope C1)
+  'gd.area.retired': '{name} (no longer used)',
+  'gd.area.retired.hint': 'This district is no longer used: since the 2022 census it is two districts. Choose the one this gym is in.',
+  'gd.err.field.retired_area': 'That area is no longer used. Choose one of the current ones.',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };

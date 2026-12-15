@@ -12,13 +12,14 @@ import { commercialApi, PartnerRow } from '@/lib/partner-commercial';
 import { billingApi, BilledSubscription, Configuration, FinancialRequest, Filters, Invoice, Notice } from '@/lib/partner-billing';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Select, Stat, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
-import { PARTNER_ADDONS_ADMIN, PARTNER_USAGE_ADMIN } from '@/lib/flags';
+import { PARTNER_ADDONS_ADMIN, PARTNER_COSTS_ADMIN, PARTNER_USAGE_ADMIN } from '@/lib/flags';
 import { AddOnsView } from './sections-addons';
 import { unappliedApi, UnappliedCase } from '@/lib/partner-usage';
 import { UsageView } from './sections-usage';
+import { CostsView } from './sections-costs';
 import { day, dayTime, Loadable, PartnerPicker, row, tableHead, td, th, tzs, useCom, versionChoices, Tc } from './common';
 
-const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'usage', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
+const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
 type View = typeof VIEWS[number];
 type Tone = 'success' | 'warning' | 'gray' | 'danger' | 'info' | 'brand';
 const TONE: Record<string, Tone> = {
@@ -92,7 +93,7 @@ export function RevenueSection() {
   return (
     <div className="space-y-4">
       <Alert tone="warning"><span data-testid="rev-test-banner"><strong>{tc('rev.banner.title')}</strong> {tc('rev.banner.body')}</span></Alert>
-      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(k => (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN)).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
+      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(k => (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN)).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
       <div key={view} data-testid={`rev-view-${view}`}>
         {view === 'overview' && <OverviewView go={setView} />}
         {view === 'charges' && <ChargesView />}
@@ -107,6 +108,7 @@ export function RevenueSection() {
         {view === 'reports' && <ReportsView />}
         {view === 'addons' && PARTNER_ADDONS_ADMIN && <AddOnsView />}
         {view === 'usage' && PARTNER_USAGE_ADMIN && <UsageView />}
+        {view === 'costs' && PARTNER_COSTS_ADMIN && <CostsView />}
       </div>
     </div>
   );
