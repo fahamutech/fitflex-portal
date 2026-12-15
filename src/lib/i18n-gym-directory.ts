@@ -475,6 +475,11 @@ const en = {
   'gd.err.nothing_to_withdraw': 'The owner has not agreed yet, so there is nothing to take back.',
   'gd.err.acl_forbidden': 'You do not have permission to do this.',
   'gd.err.field.socialLinks': 'Use a link to the gym\'s own page on that site, or @name.',
+
+  // Zanzibar areas reconciled with the 2022 census (Scope C1)
+  'gd.area.retired': '{name} (no longer used)',
+  'gd.area.retired.hint': 'This district is no longer used: since the 2022 census it is two districts. Choose the one this gym is in.',
+  'gd.err.field.retired_area': 'That area is no longer used. Choose one of the current ones.',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };

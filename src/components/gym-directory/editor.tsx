@@ -160,7 +160,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       setFound(null);
       if (code === 'listing_changed') setStale(true);
       else if (code === 'invalid_field' && body.field) {
-        const known = ['required', 'too_long'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'publicEmail', 'publicWebsite', 'coordinates', 'operatingHours', 'socialLinks'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field';
+        const known = ['required', 'too_long', 'retired_area'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'publicEmail', 'publicWebsite', 'coordinates', 'operatingHours', 'socialLinks'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field';
         setErrors({ [body.field]: tx(known) }); setError(tx('gd.err.form'));
         setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       } else setError(tx(errorKey(e)));
