@@ -513,6 +513,11 @@ const en = {
   'gd.reason.consent_conflict': 'The owner answers conflict after a merge',
   'gd.err.photo_withdrawn': 'Permission for this photo was withdrawn.',
   'gd.err.photo_not_withdrawn': 'This photo has not been withdrawn.',
+
+  // Zanzibar areas reconciled with the 2022 census (Scope C1)
+  'gd.area.retired': '{name} (no longer used)',
+  'gd.area.retired.hint': 'This district is no longer used: since the 2022 census it is two districts. Choose the one this gym is in.',
+  'gd.err.field.retired_area': 'That area is no longer used. Choose one of the current ones.',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };

@@ -441,6 +441,15 @@ test.describe('orders', () => {
 });
 
 test.describe('payouts', () => {
+  test('during the payout-account waiting period, payouts say there is nothing to fix', async ({ page }) => {
+    await signedInAs(page, VENDOR);
+    await mockApi(page, vendorBase({ 'GET /vendor/statements': { json: { payoutReady: false, payoutBlockedBy: 'payout_account_cooling_off', statements: [] } } }));
+    await page.goto('/vendor/payouts/');
+    await expect(page.getByTestId('vendor-payout-blocked')).toContainText('still in its waiting period');
+    await expect(page.getByTestId('payout-cooling-off')).toHaveText('There is nothing to fix: payouts start once the waiting period is over.');
+    await expect(page.getByTestId('payout-open-verification')).toHaveCount(0);
+  });
+
   test('partner mode is read-only and explains a blocked payout', async ({ page }) => {
     await signedInAs(page, VENDOR);
     await mockApi(page, vendorBase({

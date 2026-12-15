@@ -74,7 +74,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
       if (errorCode(e) === 'possible_duplicate') { setFound(body.matches ?? []); return; }
       setFound(null);
       if (errorCode(e) === 'invalid_field' && body.field) {
-        setErrors({ [body.field]: tx(['required', 'too_long'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'coordinates'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field') }); setError(tx('gd.err.form')); showFirstError();
+        setErrors({ [body.field]: tx(['required', 'too_long', 'retired_area'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'coordinates'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field') }); setError(tx('gd.err.form')); showFirstError();
       } else setError(tx(errorKey(e)));
     } finally { sending.current = false; setBusy(b => (b === 'save' ? null : b)); }
   }

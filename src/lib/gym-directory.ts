@@ -11,7 +11,8 @@ export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export const DAYS: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export type Hours = Partial<Record<Day, { open: string; close: string }>>;
 /** The directory's own areas: region > district > ward (mainland) or shehia (Zanzibar). Not the promotion or shop areas. */
-export type Area = { id: string; level: 'region' | 'district' | 'ward' | 'shehia'; name: string; nameSw: string | null; parentId: string | null; zone: 'mainland' | 'zanzibar' };
+/** `retired`: no longer an official area (e.g. Zanzibar West, now Magharibi A and B). Kept on the gyms that have it; never offered. */
+export type Area = { id: string; level: 'region' | 'district' | 'ward' | 'shehia'; name: string; nameSw: string | null; parentId: string | null; zone: 'mainland' | 'zanzibar'; retired?: boolean };
 export type AreaNames = { region: string | null; district: string | null; ward: string | null; wardLevel: 'ward' | 'shehia' | null; neighbourhood: string | null };
 export type View = 'all' | 'unclaimed' | 'claimed' | 'mine' | 'draft' | 'published' | 'unpublished' | 'due' | 'never' | 'overdue' | 'due_soon' | 'no_pin' | 'duplicate' | 'permission_missing' | 'permission_granted' | 'permission_refused' | 'permission_conflict' | 'merged' | 'archived';
 export type Decision = 'granted' | 'declined' | 'withdrawn';
