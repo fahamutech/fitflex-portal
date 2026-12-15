@@ -10,8 +10,9 @@ export type PhotoPermission = 'taken_with_permission' | 'supplied_by_gym' | 'lic
 export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export const DAYS: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export type Hours = Partial<Record<Day, { open: string; close: string }>>;
-export type Area = { id: string; level: 'region' | 'city' | 'district'; name: string; nameSw: string | null; parentId: string | null };
-export type AreaNames = { region: string | null; city: string | null; district: string | null; neighbourhood: string | null };
+/** The directory's own areas: region > district > ward (mainland) or shehia (Zanzibar). Not the promotion or shop areas. */
+export type Area = { id: string; level: 'region' | 'district' | 'ward' | 'shehia'; name: string; nameSw: string | null; parentId: string | null; zone: 'mainland' | 'zanzibar' };
+export type AreaNames = { region: string | null; district: string | null; ward: string | null; wardLevel: 'ward' | 'shehia' | null; neighbourhood: string | null };
 export type View = 'all' | 'unclaimed' | 'claimed' | 'mine' | 'draft' | 'published' | 'unpublished' | 'due' | 'never' | 'overdue' | 'due_soon' | 'no_pin' | 'duplicate' | 'permission_missing' | 'permission_granted' | 'permission_refused' | 'merged' | 'archived';
 export type Decision = 'granted' | 'declined' | 'withdrawn';
 export const PERMISSION_METHODS = ['visit', 'phone', 'message', 'email', 'letter'] as const;
@@ -34,7 +35,7 @@ export type Listing = Omit<ListingRow, 'permission'> & {
   socialLinks: Partial<Record<Social, string>> | null; internalNotes: string | null; archiveReason: string | null; addedBy: string | null; reverifyMonths: number; missing: string[];
   permission: { status: Decision | 'none'; history: PermissionRecord[] }; publication: { eligible: boolean; basis: string | null; problems: string[]; acceptedBases: string[] };
   can: { manage: boolean; edit: boolean; check: boolean };
-  neighbourhood: string | null; description: string | null; infoSource: string | null; regionId: string | null; cityId: string | null; districtId: string | null;
+  neighbourhood: string | null; description: string | null; infoSource: string | null; adminRegionId: string | null; adminDistrictId: string | null; adminWardId: string | null;
   publicPhone: string | null; publicEmail: string | null; publicWebsite: string | null; coordinates: { lat: number; lng: number } | null; operatingHours: Hours | null; amenities: string[];
   publicationBasis: string | null; publicationBasisNote: string | null; mergedInto: { id: string; name: string; kind: 'listing' | 'partner' } | null;
   photos: ListingPhoto[]; photoLimit: number; duplicates: Match[]; createdAt: string | null;
@@ -51,7 +52,7 @@ export const MAP_KINDS = ['active_partner', 'unclaimed', 'claimed_inactive', 'dr
 export type MapKind = typeof MAP_KINDS[number];
 export type MapGym = {
   id: string; name: string; type: 'listing' | 'partner'; kind: MapKind; commercialStatus: 'none' | 'onboarding' | 'active' | 'suspended'; operatingStatus: Operating; listingVisibility: Visibility;
-  regionId: string | null; cityId: string | null; districtId: string | null; neighbourhood: string | null; lat?: number; lng?: number;
+  adminRegionId: string | null; adminDistrictId: string | null; neighbourhood: string | null; lat?: number; lng?: number;
 };
 export type MapData = { gyms: (MapGym & { lat: number; lng: number })[]; missing: MapGym[]; areas: Area[] };
 export type PairGym = Omit<Match, 'reasons' | 'metres'>;
@@ -66,6 +67,8 @@ export const directoryApi = {
   list: (token: string, params: { q?: string; view?: View; area?: string; operating?: string; page?: number; sort?: 'name' | 'due' }) => request<ListPage>(`${base}/records${qs(params)}`, {}, token),
   overview: (token: string) => request<Overview>(`${base}/overview`, {}, token),
   map: (token: string) => request<MapData>(`${base}/map`, {}, token),
+  /** The wards or shehias of one district. */
+  areas: (token: string, parent: string) => request<{ areas: Area[] }>(`${base}/areas${qs({ parent })}`, {}, token),
   get: (token: string, id: string) => request<{ listing: Listing }>(rec(id), {}, token).then(r => r.listing),
   create: (token: string, body: object) => send(token, `${base}/records`, 'POST', body),
   edit: (token: string, id: string, body: object) => send(token, rec(id), 'PATCH', body),
@@ -106,4 +109,4 @@ export const errorKey = (e: unknown) => {
   const c = errorCode(e); return `gd.err.${c && TOLD.has(c) ? c : 'generic'}`;
 };
 
-export const areaText = (a: AreaNames) => [a.neighbourhood, a.district, a.city ?? a.region].filter((v, i, all) => v && all.indexOf(v) === i).join(', ');
+export const areaText = (a: AreaNames) => [a.neighbourhood, a.ward, a.district, a.region].filter((v, i, all) => v && all.indexOf(v) === i).join(', ');

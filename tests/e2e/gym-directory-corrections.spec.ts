@@ -49,7 +49,7 @@ test('when the owner changes their mind the listing is unpublished at once, and 
 });
 
 test('overview: listings and partner gyms are counted apart, and a count opens its records', async ({ page }) => {
-  await add('Counted', { regionId: 'tz-dodoma' });
+  await add('Counted', { adminRegionId: 'tzr-dodoma' });
   const made = await api('POST', '/admin/gyms', { name: name('Partner'), tier: 'standard', location: 'Arusha', perVisitRate: 5000, commissionRate: 12, coordinates: { lat: -3.3731, lng: 36.6858 } }, ROOT);
   expect(made.status, JSON.stringify(made.body)).toBe(200);
   const o = (await api('GET', '/admin/gym-directory/overview')).body;
@@ -69,10 +69,10 @@ test('overview: listings and partner gyms are counted apart, and a count opens i
 
 test('map: kinds are told apart, filters narrow it, a marker opens the record, and gyms without a pin are listed', async ({ page }) => {
   const at = (lat: number, lng: number) => ({ coordinates: { lat, lng } });
-  const pinned = await add('Map Stone Town', { cityId: 'tz-znz-city', ...at(-6.1622, 39.1921) }); await add('Map nowhere', { regionId: 'tz-znz' });
-  const closed = await add('Map closed', { cityId: 'tz-arusha-city', ...at(-3.3869, 36.683) }); await act(closed.id, 'operating', { operatingStatus: 'temporarily_closed', reason: 'Repairs' });
+  const pinned = await add('Map Stone Town', { adminDistrictId: 'tzd-mjini-magharibi-zanzibar-city', ...at(-6.1622, 39.1921) }); await add('Map nowhere', { adminRegionId: 'tzr-mjini-magharibi' });
+  const closed = await add('Map closed', { adminDistrictId: 'tzd-arusha-arusha-city', ...at(-3.3869, 36.683) }); await act(closed.id, 'operating', { operatingStatus: 'temporarily_closed', reason: 'Repairs' });
   await signIn(page); await page.goto('/admin/gym-directory?section=map');
-  await page.getByTestId('gd-map-region').selectOption('tz-znz');
+  await page.getByTestId('gd-map-region').selectOption('tzr-mjini-magharibi');
   await expect(page.getByTestId('gd-map-list')).toContainText(name('Map Stone Town'));
   await expect(page.getByTestId('gd-map-list')).not.toContainText(name('Map closed'));
   await expect(page.getByTestId('gd-map-missing')).toContainText(name('Map nowhere'));
@@ -86,7 +86,7 @@ test('map: kinds are told apart, filters narrow it, a marker opens the record, a
   await page.getByTestId('gd-map-commercial').selectOption('');
   await shot(page, '13-map');
   // One gym left in view: its own marker, by keyboard.
-  await page.getByTestId('gd-map-region').selectOption('tz-znz'); await page.getByTestId('gd-map-kind').selectOption('draft');
+  await page.getByTestId('gd-map-region').selectOption('tzr-mjini-magharibi'); await page.getByTestId('gd-map-kind').selectOption('draft');
   const marker = page.getByTestId('gd-map').getByRole('button', { name: `${name('Map Stone Town')}, Draft listing` });
   for (let i = 0; i < 8 && !(await marker.count()); i++) { await page.getByTestId('gd-map').getByRole('button', { name: /gyms here/ }).first().click(); await page.waitForTimeout(500); }
   await marker.focus(); await page.keyboard.press('Enter');
@@ -134,7 +134,7 @@ test('archive takes a listing away and restore brings it back unpublished', asyn
 });
 
 test('social links, internal notes, search by ID, and a preview without anything internal', async ({ page }) => {
-  const l = await add('Preview', { cityId: 'tz-znz-city', neighbourhood: 'Mlandege' });
+  const l = await add('Preview', { adminDistrictId: 'tzd-mjini-magharibi-zanzibar-city', neighbourhood: 'Mlandege' });
   await signIn(page); await page.goto('/admin/gym-directory?section=list');
   await page.getByTestId('gd-search').fill(l.id); await expect(page.getByTestId('gd-row')).toHaveCount(1);
   await page.getByTestId('gd-row').getByRole('button').first().click();
@@ -159,4 +159,27 @@ test('the scopes on the users page: adding drafts and supervising are separate',
   await expect(page.getByText('Gym directory: add and edit drafts').first()).toBeVisible();
   await expect(page.getByText('Gym directory: publish, merge and archive').first()).toBeVisible();
   expect(STAFF.aclPermissions).toEqual(['directory_manage']);
+});
+
+test('national areas: every region of Tanzania, districts follow the region, and the area is saved with the listing', async ({ page }) => {
+  await signIn(page); await page.goto('/admin/gym-directory?listing=new');
+  const region = page.getByTestId('gd-region');
+  await expect(region.locator('optgroup')).toHaveCount(2);
+  await expect(region.locator('optgroup').nth(0).locator('option')).toHaveCount(26); // Tanzania Bara
+  await expect(region.locator('optgroup').nth(1).locator('option')).toHaveCount(5); // Zanzibar
+  await expect(page.getByTestId('gd-district')).toBeDisabled();
+  await page.getByTestId('gd-name').fill(name('Kagera'));
+  await region.selectOption({ label: 'Kagera' });
+  await page.getByTestId('gd-district').selectOption({ label: 'Bukoba City' });
+  await expect(page.getByTestId('gd-ward')).toHaveCount(0); // no wards loaded for this district yet
+  await page.getByTestId('gd-infoSource').fill('Visited by staff');
+  await page.getByTestId('gd-save').click();
+  const stored = async () => (await sql(`SELECT "adminRegionId", "adminDistrictId", "regionId" FROM "Gym" WHERE name = $1`, [name('Kagera')])).rows[0] ?? null;
+  // Saved in the directory's own areas; the targeting area (used by promotions and the shop) is left empty.
+  await expect.poll(stored).toEqual({ adminRegionId: 'tzr-kagera', adminDistrictId: 'tzd-kagera-bukoba-city', regionId: null });
+  await expect(page.getByTestId('gd-editor')).toBeVisible();
+  // Changing the region clears the district.
+  await region.selectOption({ label: 'Pemba South' });
+  await expect(page.getByTestId('gd-district')).toHaveValue('');
+  await expect(page.getByTestId('gd-district').locator('option')).toHaveCount(3);
 });

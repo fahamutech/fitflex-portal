@@ -100,7 +100,7 @@ export function GymDirectory() {
         <Card className="p-5">
           <div className="mb-4 flex flex-wrap items-end gap-4">
             <ListSearch label={tx('gd.search')} value={q} onChange={setQ} testId="gd-search" className="sm:max-w-sm" />
-            <div className="w-full sm:w-52"><Field label={tx('gd.area')}><Select value={area} onChange={e => setArea(e.target.value)} data-testid="gd-area"><option value="">{tx('gd.area.all')}</option>{areas.map(a => <option key={a.id} value={a.id}>{a.level === 'region' ? tx('gd.area.region', { name: a.name }) : a.name}</option>)}</Select></Field></div>
+            <div className="w-full sm:w-52"><Field label={tx('gd.area')}><Select value={area} onChange={e => setArea(e.target.value)} data-testid="gd-area"><option value="">{tx('gd.area.all')}</option>{areas.filter(a => a.level === 'region').sort((a, b) => a.name.localeCompare(b.name)).map(r => <optgroup key={r.id} label={r.name}><option value={r.id}>{tx('gd.area.region', { name: r.name })}</option>{areas.filter(d => d.parentId === r.id).sort((a, b) => a.name.localeCompare(b.name)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</optgroup>)}</Select></Field></div>
             <div className="w-full sm:w-52"><Field label={tx('gd.business')}><Select value={operating} onChange={e => setOperating(e.target.value)}><option value="">{tx('gd.business.all')}</option>{OPERATING.map(o => <option key={o} value={o}>{tx(`gd.op.${o}`)}</option>)}</Select></Field></div>
           </div>
           <div aria-busy={state === 'loading'}>
