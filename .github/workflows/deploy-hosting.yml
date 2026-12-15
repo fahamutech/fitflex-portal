@@ -67,6 +67,10 @@ jobs:
       # Trainer pass / gym plan purchase and AzamPay payment in the trainer workspace (src/lib/flags.ts TRAINER_PAY).
       # Needs NEXT_PUBLIC_TRAINER_PORTAL and the server's AZAMPAY_TRAINER_PRODUCTS. Off unless exactly 'true'.
       NEXT_PUBLIC_TRAINER_PAY: ${{ vars.NEXT_PUBLIC_TRAINER_PAY || 'false' }}
+      # Owner Members page /owner/members (src/lib/flags.ts OWNER_MEMBERS): the gym's members and one member's record
+      # with the desk actions, for owners and gym staff with the members permission; also the Members menu entry and
+      # the member links on Gym management. The server decides who may do what. Off unless exactly 'true'.
+      NEXT_PUBLIC_OWNER_MEMBERS: ${{ vars.NEXT_PUBLIC_OWNER_MEMBERS || 'false' }}
 
     steps:
       - name: Checkout repository

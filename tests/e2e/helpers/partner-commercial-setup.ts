@@ -71,6 +71,8 @@ export default async function setup() {
       u('uat_fin_maker', 'admin', 'Finance Maker (test)', { portalUser: true, aclPermissions: ['partner_finance_adjust'] }),
       u('uat_fin_checker', 'admin', 'Finance Checker (test)', { portalUser: true, aclPermissions: ['partner_finance_approve', 'partner_billing_verify', 'partner_billing_approve'] }),
       u('uat_fin_reader', 'admin', 'Finance Read-only (test)', { portalUser: true, aclPermissions: ['partner_finance_view'] }),
+      // P5b (BL-50): the finance-only billing-account lookup and nothing else.
+      u('uat_lookup', 'admin', 'Billing Lookup (test)', { portalUser: true, aclPermissions: ['partner_billing_lookup'] }),
     ];
     const partners = [
       u('uat_owner_a', 'gym_operator', 'Asha Owner (test)', { gymIds: ['uat_gym_arena', 'uat_gym_shared'], createdAt: new Date('2026-08-01T00:00:00Z') }),

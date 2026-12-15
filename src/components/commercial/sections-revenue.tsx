@@ -12,14 +12,15 @@ import { commercialApi, PartnerRow } from '@/lib/partner-commercial';
 import { billingApi, BilledSubscription, Configuration, FinancialRequest, Filters, Invoice, Notice } from '@/lib/partner-billing';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Select, Stat, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
-import { PARTNER_ADDONS_ADMIN, PARTNER_COSTS_ADMIN, PARTNER_USAGE_ADMIN } from '@/lib/flags';
+import { PARTNER_ADDONS_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COSTS_ADMIN, PARTNER_INTELLIGENCE_ADMIN, PARTNER_USAGE_ADMIN } from '@/lib/flags';
 import { AddOnsView } from './sections-addons';
 import { unappliedApi, UnappliedCase } from '@/lib/partner-usage';
 import { UsageView } from './sections-usage';
 import { CostsView } from './sections-costs';
+import { IntelligenceView, LookupView } from './sections-intelligence';
 import { day, dayTime, Loadable, PartnerPicker, row, tableHead, td, th, tzs, useCom, versionChoices, Tc } from './common';
 
-const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
+const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'intelligence', 'lookup', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
 type View = typeof VIEWS[number];
 type Tone = 'success' | 'warning' | 'gray' | 'danger' | 'info' | 'brand';
 const TONE: Record<string, Tone> = {
@@ -86,16 +87,22 @@ function FilterBar({ value, onChange, statuses, tc }: { value: Filters; onChange
   );
 }
 
+/** Finance scopes other than the lookup: someone with partner_billing_lookup alone sees the lookup and nothing else (BL-50). */
+const FINANCE_VIEW_SCOPES = ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve', 'partner_commercial', 'partner_commercial_approve'];
 export function RevenueSection() {
   const { token, tc } = useRev();
-  const [view, setView] = useState<View>('overview');
+  const { hasPermission } = useApp();
+  const lookup = PARTNER_BILLING_LOOKUP_ADMIN && hasPermission('partner_billing_lookup');
+  const lookupOnly = lookup && !FINANCE_VIEW_SCOPES.some(s => hasPermission(s));
+  const [view, setView] = useState<View>(lookupOnly ? 'lookup' : 'overview');
   if (!token) return null;
+  const shown = (k: View) => (lookupOnly ? k === 'lookup' : (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN) && (k !== 'intelligence' || PARTNER_INTELLIGENCE_ADMIN) && (k !== 'lookup' || lookup));
   return (
     <div className="space-y-4">
       <Alert tone="warning"><span data-testid="rev-test-banner"><strong>{tc('rev.banner.title')}</strong> {tc('rev.banner.body')}</span></Alert>
-      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(k => (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN)).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
+      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(shown).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
       <div key={view} data-testid={`rev-view-${view}`}>
-        {view === 'overview' && <OverviewView go={setView} />}
+        {view === 'overview' && !lookupOnly && <OverviewView go={setView} />}
         {view === 'charges' && <ChargesView />}
         {view === 'invoices' && <InvoicesView />}
         {view === 'payments' && <PaymentsView />}
@@ -109,6 +116,8 @@ export function RevenueSection() {
         {view === 'addons' && PARTNER_ADDONS_ADMIN && <AddOnsView />}
         {view === 'usage' && PARTNER_USAGE_ADMIN && <UsageView />}
         {view === 'costs' && PARTNER_COSTS_ADMIN && <CostsView />}
+        {view === 'intelligence' && PARTNER_INTELLIGENCE_ADMIN && <IntelligenceView />}
+        {view === 'lookup' && lookup && <LookupView />}
       </div>
     </div>
   );
