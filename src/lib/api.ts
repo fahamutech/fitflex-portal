@@ -2,7 +2,11 @@
 
 import { TRAINER_PORTAL } from './flags';
 
-const BASE = process.env.NEXT_PUBLIC_API_BASE || 'https://fitflex-faas.bfast.smartstock.co.tz';
+// Set by next.config.mjs, which refuses to build or start without it (config/environment.mjs). Never defaulted to the live
+// backend: if it were ever missing, requests would go nowhere rather than to production.
+const BASE = process.env.NEXT_PUBLIC_API_BASE || '';
+/** production | staging | uat | test | development: every one but production shows the environment banner. */
+export const FITFLEX_ENV = process.env.NEXT_PUBLIC_FITFLEX_ENV || 'development';
 /** The API server address (for feature modules that build their own requests, e.g. src/lib/shop-banners.ts). */
 export const API_BASE = BASE;
 

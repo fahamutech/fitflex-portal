@@ -16,6 +16,7 @@ const jakarta = localFont({
 });
 import { Providers } from './providers';
 import { Shell } from '../src/components/Shell';
+import { EnvironmentBanner } from '../src/components/environment-banner';
 
 export const metadata = {
   title: 'FitFlex Africa Portal',
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body suppressHydrationWarning>
         <Providers>
           <Shell>{children}</Shell>
+          <EnvironmentBanner />
         </Providers>
       </body>
     </html>
