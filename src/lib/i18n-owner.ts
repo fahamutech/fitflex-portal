@@ -71,6 +71,8 @@ const en = {
   'ownerManage.status.pending': 'pending',
   'ownerManage.status.cancelled': 'cancelled',
   'ownerManage.status.paused': 'paused',
+  'ownerManage.status.expiring_soon': 'expiring soon',
+  'ownerManage.status.checked_in': 'checked in today',
 
   // ── Gym invitations ────────────────────────────────────────
   'invites.body': 'They join with their own FitFlex account. You never set a PIN or password for them.',
@@ -251,6 +253,9 @@ const sw: Record<keyof typeof en, string> = {
   'ownerManage.status.pending': 'inasubiri',
   'ownerManage.status.cancelled': 'imeghairiwa',
   'ownerManage.status.paused': 'imesitishwa',
+  // SW: placeholder (English), needs native translation
+  'ownerManage.status.expiring_soon': 'expiring soon',
+  'ownerManage.status.checked_in': 'checked in today',
 
   // ── Gym invitations ────────────────────────────────────────
   'invites.body': 'Atajiunga kwa akaunti yake mwenyewe ya FitFlex. Hutamwekea PIN wala nenosiri.',
