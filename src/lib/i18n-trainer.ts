@@ -638,6 +638,7 @@ const en = {
   'tr.reg.terms.agree': 'I have read and agree to this agreement.',
   'tr.reg.terms.failed': 'The agreement could not be loaded.',
   'tr.reg.terms.version': 'Version {v}',
+  'tr.reg.terms.draftNote': 'This agreement is a draft text under legal review.',
   'tr.reg.gender': 'Gender',
   'tr.reg.gender.choose': 'Choose',
   'tr.reg.gender.male': 'Male',
@@ -684,6 +685,7 @@ const en = {
   'tr.ver.idHint': 'Tanzanians give their NIDA number. Everyone else gives a passport number.',
   'tr.ver.open': 'Open verification',
   'tr.ver.next': 'Next: get verified so that you can join gyms and be paid.',
+  'tr.ver.approvedHint': 'You are verified.',
 } as const;
 
 // SWAHILI PLACEHOLDER (see the note at the top): English, pending native-speaker review.

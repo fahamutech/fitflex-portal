@@ -407,7 +407,7 @@ export function PartnerVerification({ kind }: { kind: Kind }) {
   const ctx: Ctx = { kyc, editable, onSaved, fail };
   const missing = missingHint ?? kyc.checklist.missing ?? [];
   const ready = kyc.checklist.readyToSubmit && missing.length === 0;
-  const hint = status === 'draft' ? 'pv.status.draftHint' : status === 'info_requested' ? 'pv.status.infoHint' : status === 'approved' ? 'pv.status.approvedHint' : status === 'submitted' || status === 'in_review' ? 'pv.status.waitingHint' : null;
+  const hint = status === 'draft' ? 'pv.status.draftHint' : status === 'info_requested' ? 'pv.status.infoHint' : status === 'approved' ? (kind === 'trainer' ? 'tr.ver.approvedHint' : 'pv.status.approvedHint') : status === 'submitted' || status === 'in_review' ? 'pv.status.waitingHint' : null;
 
   async function act(kindOf: 'submit' | 'withdraw') {
     if (!token || busy) return;

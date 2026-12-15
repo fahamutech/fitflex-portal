@@ -2556,6 +2556,7 @@ export const messages = {
     "refunds.dialog.reasonHint": "The member sees this.",
     "money2.approvedBy": "Approved by {who} · {time}",
     "money2.approvedByYou": "Approved by you · {time}",
+    "money2.approvedAutomatically": "Approved automatically · {time}",
     "tiers.err.noneOnSale": "At least one pass must stay on sale.",
     // Journey-audit Phase A design-QA fixes
     "tiers.err.inUse": "{tier} can’t be removed or switched off: {holders} passes or accounts still use it. Nothing was saved.",
@@ -9023,6 +9024,8 @@ export const messages = {
     "refunds.dialog.reasonHint": "Mwanachama ataona hili.",
     "money2.approvedBy": "Imeidhinishwa na {who} · {time}",
     "money2.approvedByYou": "Umeidhinisha · {time}",
+    // Swahili values are placeholders pending native review (Engineering Rule 11).
+    "money2.approvedAutomatically": "Approved automatically · {time}",
     "tiers.err.noneOnSale": "Angalau pasi moja lazima ibaki inauzwa.",
     // Journey-audit Phase A design-QA fixes
     "tiers.err.inUse": "{tier} haiwezi kuondolewa wala kuzimwa: pasi au akaunti {holders} bado zinaitumia. Hakuna kilichohifadhiwa.",
