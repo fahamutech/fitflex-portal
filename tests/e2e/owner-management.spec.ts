@@ -43,6 +43,11 @@ test('owner web portal manages members, gym, staff, trainers and access', async 
   await expect(page.getByText('Existing Member')).toBeVisible();
   // Running memberships, not today's check-ins: the ended and the suspended one are out, even after a visit today.
   await expect(page.getByTestId('manage-active-members')).toHaveText('4');
+  // Statuses are shown as words, never as the raw value the server sends.
+  await expect(page.getByText('expiring soon', { exact: true })).toBeVisible();
+  await expect(page.getByText('checked in today', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('expiring_soon')).toHaveCount(0);
+  await expect(page.getByText('checked_in')).toHaveCount(0);
   await expect(page.getByText('Reception One')).toBeVisible();
   await expect(page.getByText('Verified Trainer')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Review check-ins' })).toHaveAttribute('href', /\/checkins\/?$/);
