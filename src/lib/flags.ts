@@ -86,6 +86,8 @@ export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEX
 export const PARTNER_ADDONS_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_ADDONS === 'true';
 /** P4c Usage Management Centre (Revenue → Usage). Off unless the build sets it; the server switch PARTNER_USAGE must also be on. Test data only. */
 export const PARTNER_USAGE_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_USAGE === 'true';
+/** P5a Cost and Margin (Revenue → Cost and margin). Off unless the build sets it; the server switch PARTNER_USAGE_COSTS must also be on. Test data only. */
+export const PARTNER_COSTS_ADMIN = PARTNER_USAGE_ADMIN && process.env.NEXT_PUBLIC_PARTNER_COSTS === 'true';
 
 /**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with

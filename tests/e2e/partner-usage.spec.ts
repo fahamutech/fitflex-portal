@@ -142,7 +142,13 @@ test.describe('Usage, real backend, TEST records only', () => {
     const chargesBefore = await api<{ rows: unknown[] }>('uat_billing', 'GET', `/admin/partner-billing/charges?billingAccountId=${state.accountId}&limit=200`);
     await open(page, 'uat_billing');
     await section(page, 'preview');
-    await page.getByTestId('usg-preview-account').fill(state.accountId!);
+    // BL-49: the partner is picked, not typed as an account identifier.
+    await expect(page.getByTestId('usg-preview-run')).toBeDisabled();
+    const picker = page.getByTestId('usg-preview-partner');
+    await picker.getByTestId('com-partner-q').fill('Neema');
+    await picker.getByTestId('com-partner-search').click();
+    await picker.getByTestId('com-partner-open-uat_trainer_1').click();
+    await expect(picker.getByTestId('rev-picked-partner')).toContainText('Neema Trainer (test)');
     await page.getByTestId('usg-preview-meter').selectOption(KEY);
     await page.getByTestId('usg-preview-qty').fill('5');
     await page.getByTestId('usg-preview-run').click();
