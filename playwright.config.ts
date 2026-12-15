@@ -97,6 +97,7 @@ export default defineConfig({
     /partner-addons\.spec\.ts$/,
     /partner-usage\.spec\.ts$/,
     /partner-costs\.spec\.ts$/,
+    /partner-intelligence\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
     /gym-directory(-corrections|-mobile)?\.spec\.ts$/,
     /vendor-workspace\.spec\.ts$/,
