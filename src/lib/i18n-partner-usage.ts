@@ -17,6 +17,7 @@ const en = {
   'rev.refused.idempotency_key_conflict': 'That reservation key was already used for a different request.',
   'rev.refused.meter_version_under_review': 'This meter version is awaiting approval and cannot be edited.',
   'rev.refused.addon_version_under_review': 'This add-on version is awaiting approval and cannot be edited.',
+  'rev.refused.meter_never_billable': 'This metric is never billable.',
 
   'rev.unapplied.title': 'Paid, benefit not applied',
   'rev.unapplied.note': 'Payments that were approved but whose plan or add-on could not be switched on. The money is kept and shown as paid; nothing is refunded automatically. Each case is resolved once, by a request a different person approves.',
