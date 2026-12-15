@@ -429,6 +429,9 @@ const en = {
   'com.refused.feature_change_needs_approval': 'What a feature grants is changed by an approved request, not directly. Use “Request change”.',
   'com.refused.feature_in_use': 'A plan version in force names this feature. Retire that version first.',
   'com.refused.own_request': 'You can’t decide your own request.',
+  // P5c entry gate (R-12): a draft under review cannot be changed.
+  'com.refused.plan_version_under_review': 'This plan version is awaiting approval and cannot be edited.',
+  'com.refused.addon_version_under_review': 'This add-on version is awaiting approval and cannot be edited.',
   'com.pick.legend': 'What to grant',
   'com.pick.chosen': '({n} chosen)',
   'com.pick.search': 'Search features',
