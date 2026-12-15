@@ -447,9 +447,12 @@ function PartnerOwnPayouts() {
   const blocked = list && list.payoutReady === false ? (
     <Alert tone="warning">
       <span data-testid="vendor-payout-blocked">{fmt(t('vendor.payouts.blocked'), { reason: t(payoutWhyKey(list.payoutBlockedBy)) })}</span>
-      {PARTNER_VERIFICATION
-        ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/vendor/verification/" data-testid="payout-open-verification">{t('pv.open')}</Link></span>
-        : <span className="mt-1 block font-normal">{t('vendor.payouts.fixInApp')}</span>}
+      {list.payoutBlockedBy === 'payout_account_cooling_off'
+        // A new or changed payout account waits out its safety period: nothing for the vendor to fix.
+        ? <span className="mt-1 block font-normal" data-testid="payout-cooling-off">{t('pv.coolingOffNote')}</span>
+        : PARTNER_VERIFICATION
+          ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/vendor/verification/" data-testid="payout-open-verification">{t('pv.open')}</Link></span>
+          : <span className="mt-1 block font-normal">{t('vendor.payouts.fixInApp')}</span>}
     </Alert>
   ) : null;
 

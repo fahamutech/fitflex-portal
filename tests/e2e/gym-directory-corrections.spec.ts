@@ -178,8 +178,32 @@ test('national areas: every region of Tanzania, districts follow the region, and
   // Saved in the directory's own areas; the targeting area (used by promotions and the shop) is left empty.
   await expect.poll(stored).toEqual({ adminRegionId: 'tzr-kagera', adminDistrictId: 'tzd-kagera-bukoba-city', regionId: null });
   await expect(page.getByTestId('gd-editor')).toBeVisible();
+  // The editor reloads the saved listing after the first save; wait for it, or the reload puts Kagera back.
+  await expect(page.getByTestId('gd-district')).toHaveValue('tzd-kagera-bukoba-city');
   // Changing the region clears the district.
   await region.selectOption({ label: 'Pemba South' });
   await expect(page.getByTestId('gd-district')).toHaveValue('');
   await expect(page.getByTestId('gd-district').locator('option')).toHaveCount(3);
+});
+
+test('Zanzibar: Magharibi A and B are offered; the retired "Zanzibar West" stays on a gym that has it but is never offered', async ({ page }) => {
+  const l = await add('Zanzibar West', { adminDistrictId: 'tzd-mjini-magharibi-magharibi-a' });
+  await sql(`UPDATE "Gym" SET "adminDistrictId" = 'tzd-mjini-magharibi-zanzibar-west' WHERE id = $1`, [l.id]);
+  await signIn(page); await open(page, l.id);
+  const district = page.getByTestId('gd-district');
+  await expect(district).toHaveValue('tzd-mjini-magharibi-zanzibar-west');
+  await expect(district.locator('option:checked')).toHaveText('Zanzibar West (no longer used)');
+  await expect(page.getByTestId('gd-district-retired')).toBeVisible();
+  // Saving something else keeps it; choosing a current district clears the note.
+  await page.getByTestId('gd-description').fill('Edited');
+  await page.getByTestId('gd-save').click();
+  await expect(page.getByTestId('gd-save')).toBeDisabled();
+  expect((await sql(`SELECT "adminDistrictId" FROM "Gym" WHERE id = $1`, [l.id])).rows[0].adminDistrictId).toBe('tzd-mjini-magharibi-zanzibar-west');
+  await district.selectOption({ label: 'Magharibi B' });
+  await expect(page.getByTestId('gd-district-retired')).toHaveCount(0);
+  await expect(district.locator('option', { hasText: 'Zanzibar West' })).toHaveCount(0);
+  // A new listing is offered the three current districts only.
+  await page.goto('/admin/gym-directory?listing=new');
+  await page.getByTestId('gd-region').selectOption({ label: 'Mjini Magharibi' });
+  await expect(page.getByTestId('gd-district').locator('option')).toHaveText(['Not set', 'Magharibi A', 'Magharibi B', 'Zanzibar City']);
 });

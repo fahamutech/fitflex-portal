@@ -104,6 +104,7 @@ test.describe('registration on', () => {
 
     await expect(page.getByTestId('tr-reg-terms-title')).toHaveText('FitFlex Trainer Partner Terms');
     await expect(page.getByTestId('tr-reg-terms')).toContainText('Weekly statements.');
+    await expect(page.getByTestId('tr-reg-terms-draft')).toHaveText('This agreement is a draft text under legal review.');
     await expect(page.getByTestId('tr-reg-pname')).toHaveValue('Neema Abdallah');
     await expect(page.getByTestId('tr-reg-dob')).toHaveCount(0); // the server does not ask for it
     await page.getByTestId('tr-reg-finish').click();

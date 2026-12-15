@@ -13,7 +13,15 @@ import { usageApi, Preview, Registry, UsageEvent } from '@/lib/partner-usage';
 import { Alert, Badge, Button, Field, Input, Select, Stat, Tabs } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { day, dayTime, Loadable, tzs, Tc } from './common';
-import { amountOf, FinanceDialog, muted, partnerCell, State, Table, title, useRev, why } from './sections-revenue';
+import { amountOf, FinanceDialog, muted, PickedPartner, partnerCell, State, Table, title, useRev, why } from './sections-revenue';
+import type { PartnerRow } from '@/lib/partner-commercial';
+import { useApp } from '../../../app/providers';
+
+/** BL-49: pick the partner when you may search partners (plans or commercial permission); otherwise type the account, as before. */
+function useCanSearchPartners() {
+  const { hasPermission } = useApp();
+  return hasPermission('partner_plans') || hasPermission('partner_commercial') || hasPermission('partner_commercial_approve');
+}
 
 const SECTIONS = ['overview', 'meters', 'versions', 'rates', 'allowances', 'ledger', 'packs', 'spending', 'periods', 'preview', 'reconciliation', 'disputes', 'approvals', 'audit'] as const;
 type Section = typeof SECTIONS[number];
@@ -321,7 +329,11 @@ function PacksSection({ registry }: { registry: Registry }) {
 function SpendingSection({ registry, onDone }: { registry: Registry; onDone: (m: string) => void }) {
   const { tc } = useRev();
   const [form, setForm] = useState<null | 'budget' | 'overage'>(null);
+  // BL-49: the partner is picked from the registry, never typed; the server finds (or opens) its billing account.
+  const canSearch = useCanSearchPartners();
+  const [partner, setPartner] = useState<PartnerRow | null>(null);
   const [v, setV] = useState({ billingAccountId: '', meterId: '', amount: '', exposure: '', expiresAt: '', reference: '' });
+  const who = () => (partner ? { subjectType: partner.subjectType, subjectId: partner.subjectId } : { billingAccountId: v.billingAccountId.trim() });
   return (
     <section className="space-y-3">
       <p className={muted}>{tc('usg.spend.note')}</p>
@@ -331,12 +343,14 @@ function SpendingSection({ registry, onDone }: { registry: Registry; onDone: (m:
       </div>
       {form && (
         <FinanceDialog title={tc(form === 'overage' ? 'usg.spend.overage' : 'usg.spend.budget')} kind={form === 'overage' ? 'usage_overage_authorize' : 'usage_budget_set'}
-          valid={Boolean(v.billingAccountId) && amountOf(v.amount) > 0 && (form === 'budget' || (v.reference.trim().length >= 5 && Boolean(v.expiresAt)))}
+          valid={(partner ? true : Boolean(v.billingAccountId.trim())) && amountOf(v.amount) > 0 && (form === 'budget' || (v.reference.trim().length >= 5 && Boolean(v.expiresAt)))}
           payload={() => (form === 'overage'
-            ? { billingAccountId: v.billingAccountId, meterId: v.meterId || null, capTzs: amountOf(v.amount), expiresAt: new Date(`${v.expiresAt}T23:59:59+03:00`).toISOString(), partnerReference: v.reference.trim() }
-            : { billingAccountId: v.billingAccountId, meterId: v.meterId || null, monthlyBudgetTzs: amountOf(v.amount), maxPostpaidExposureTzs: v.exposure ? amountOf(v.exposure) : null })}
+            ? { ...who(), meterId: v.meterId || null, capTzs: amountOf(v.amount), expiresAt: new Date(`${v.expiresAt}T23:59:59+03:00`).toISOString(), partnerReference: v.reference.trim() }
+            : { ...who(), meterId: v.meterId || null, monthlyBudgetTzs: amountOf(v.amount), maxPostpaidExposureTzs: v.exposure ? amountOf(v.exposure) : null })}
           onClose={() => setForm(null)} onSent={() => { setForm(null); onDone(tc('rev.sent')); }} note={tc(form === 'overage' ? 'usg.spend.overageNote' : 'usg.spend.budgetNote')}>
-          <Field label={tc('usg.f.account')} hint={tc('usg.f.accountHint')} required><Input value={v.billingAccountId} onChange={e => setV({ ...v, billingAccountId: e.target.value })} data-testid="usg-spend-account" /></Field>
+          {canSearch
+            ? <Field label={tc('usg.f.partner')} hint={tc('usg.f.partnerHint')} required><div data-testid="usg-spend-partner"><PickedPartner partner={partner} onPick={setPartner} onClear={() => setPartner(null)} tc={tc} /></div></Field>
+            : <Field label={tc('usg.f.account')} hint={tc('usg.f.accountHint')} required><Input value={v.billingAccountId} onChange={e => setV({ ...v, billingAccountId: e.target.value })} data-testid="usg-spend-account" /></Field>}
           <MeterSelect registry={registry} value={v.meterId} onChange={m => setV({ ...v, meterId: m })} all testId="usg-spend-meter" />
           <Field label={tc(form === 'overage' ? 'usg.f.cap' : 'usg.f.budget')} hint={tc('rev.amountHint')} required><Input inputMode="numeric" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value })} data-testid="usg-spend-amount" /></Field>
           {form === 'budget' && <Field label={tc('usg.f.exposure')}><Input inputMode="numeric" value={v.exposure} onChange={e => setV({ ...v, exposure: e.target.value })} /></Field>}
@@ -374,19 +388,24 @@ function PeriodsSection({ onDone, onError, tick }: { onDone: (m: string) => void
 
 function PreviewSection({ registry }: { registry: Registry }) {
   const { token, tc, locale } = useRev();
-  const [v, setV] = useState({ billingAccountId: '', meterKey: registry.meters[0]?.key ?? '', quantity: '1' });
+  const canSearch = useCanSearchPartners();
+  const [partner, setPartner] = useState<PartnerRow | null>(null);
+  const [account, setAccount] = useState('');
+  const [v, setV] = useState({ meterKey: registry.meters[0]?.key ?? '', quantity: '1' });
   const [out, setOut] = useState<Preview | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const run = async () => { try { setErr(null); setOut(await usageApi.preview(token!, v)); } catch (e) { setOut(null); setErr(why(tc, e)); } };
+  const run = async () => { try { setErr(null); setOut(await usageApi.preview(token!, partner ? { ...v, subjectType: partner.subjectType, subjectId: partner.subjectId } : { ...v, billingAccountId: account.trim() })); } catch (e) { setOut(null); setErr(why(tc, e)); } };
   return (
     <section className="space-y-3">
       <p className={muted}>{tc('usg.preview.note')}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label={tc('usg.f.account')} hint={tc('usg.f.accountHint')}><Input value={v.billingAccountId} onChange={e => setV({ ...v, billingAccountId: e.target.value })} data-testid="usg-preview-account" /></Field>
+      {canSearch
+        ? <Field label={tc('usg.f.partner')} hint={tc('usg.f.partnerHint')}><div data-testid="usg-preview-partner"><PickedPartner partner={partner} onPick={setPartner} onClear={() => setPartner(null)} tc={tc} /></div></Field>
+        : <Field label={tc('usg.f.account')} hint={tc('usg.f.accountHint')}><Input value={account} onChange={e => setAccount(e.target.value)} data-testid="usg-preview-account" /></Field>}
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tc('usg.col.meter')}><Select value={v.meterKey} onChange={e => setV({ ...v, meterKey: e.target.value })} data-testid="usg-preview-meter">{registry.meters.map(m => <option key={m.key} value={m.key}>{m.name}</option>)}</Select></Field>
         <Field label={tc('usg.f.quantity')}><Input inputMode="decimal" value={v.quantity} onChange={e => setV({ ...v, quantity: e.target.value })} data-testid="usg-preview-qty" /></Field>
       </div>
-      <Button size="sm" onClick={() => void run()} data-testid="usg-preview-run">{tc('usg.preview.run')}</Button>
+      <Button size="sm" disabled={!partner && !account.trim()} onClick={() => void run()} data-testid="usg-preview-run">{tc('usg.preview.run')}</Button>
       {err && <Alert tone="error"><span data-testid="usg-preview-error">{err}</span></Alert>}
       {out && (
         <div className="space-y-2" data-testid="usg-preview-result">

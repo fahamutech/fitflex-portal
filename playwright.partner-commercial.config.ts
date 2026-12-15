@@ -58,6 +58,12 @@ if (flagOn) {
       // P4c: usage metering on the same engine. Synthetic events are test events for meters with no real source; adapters
       // stay off. Nothing is charged for real, topped up, refunded or blocked.
       PARTNER_USAGE: 'on', PARTNER_USAGE_SYNTHETIC: 'on',
+      // P5a: the cost registry, provider reconciliation and margin. Test fixtures only; no provider is called.
+      PARTNER_USAGE_COSTS: 'on',
+      // P5b: Commercial Intelligence, observation runs on this isolated test database (environment "e2e", never production),
+      // retention (preview and requests only; nothing is deleted) and the finance-only billing-account lookup.
+      PARTNER_USAGE_OBSERVATION: 'on', PARTNER_OBSERVATION_ENVIRONMENT: 'e2e', PARTNER_OBSERVATION_ENVIRONMENTS: 'e2e',
+      PARTNER_USAGE_RETENTION: 'on', PARTNER_BILLING_LOOKUP: 'on',
     },
     port: apiPort, reuseExistingServer, timeout: 180_000,
   }];
@@ -67,7 +73,7 @@ process.env.FITFLEX_API_URL = apiURL;
 export default defineConfig({
   testDir: './tests/e2e',
   // The commercial centre first, then its Revenue section (partner billing).
-  testMatch: flagOn ? /partner-(commercial|billing|addons|usage)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
+  testMatch: flagOn ? /partner-(commercial|billing|addons|usage|costs|intelligence)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
   globalSetup: flagOn ? './tests/e2e/helpers/partner-commercial-setup.ts' : undefined,
   timeout: 120_000,
   expect: { timeout: 20_000 },
@@ -78,7 +84,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_USAGE=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_USAGE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_COSTS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_INTELLIGENCE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING_LOOKUP=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: !process.env.CI, timeout: 120_000,
     },
   ] as never,
@@ -87,5 +93,7 @@ export default defineConfig({
     { name: 'chromium', testMatch: /partner-(commercial|billing)\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     ...(flagOn ? [{ name: 'addons', testMatch: /partner-addons\.spec\.ts$/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }] : []),
     ...(flagOn ? [{ name: 'usage', testMatch: /partner-usage\.spec\.ts$/, dependencies: ['addons'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'costs', testMatch: /partner-costs\.spec\.ts$/, dependencies: ['usage'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'intelligence', testMatch: /partner-intelligence\.spec\.ts$/, dependencies: ['costs'], use: { ...devices['Desktop Chrome'] } }] : []),
   ],
 });

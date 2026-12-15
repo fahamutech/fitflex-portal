@@ -4712,7 +4712,7 @@ export interface AdminEventDetail extends EventDocument {
   /** Events S7 §8: counts only. */
   waitlist?: { waiting?: number; offered?: number } | null;
 }
-export interface EventAuditRow { id?: string; at: string; actor: { id: string; name: string | null }; action: string; target: string | null; reason: string | null; note: string | null }
+export interface EventAuditRow { id?: string; at: string; actor: { id: string; name: string | null }; action: string; target: string | null; reason: string | null; /** Text, or { en, sw } for a cancellation note. */ note: string | Bilingual | null }
 
 /** GET /me/kyc: the partner's own case, details and checklist (functions partner-kyc-service overview()). */
 export interface MyKyc {
