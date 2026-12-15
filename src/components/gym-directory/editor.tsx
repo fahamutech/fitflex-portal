@@ -269,6 +269,12 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       {!listing ? <>{details}<p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.new')}</p></> : <>
         <TabPanel idBase="gd" tabKey="details" active={tab === 'details'} className="space-y-4">
           {!merged && !archived && listing.missing.length > 0 && <Card className="p-5" data-testid="gd-missing"><h2 className="text-lg font-semibold">{tx('gd.missing')}</h2><p className="mt-1 text-sm">{listing.missing.map(k => tx(`gd.missing.${k}`)).join(', ')}</p></Card>}
+          {!merged && !archived && listing.completeness && <Card className="p-5" data-testid="gd-profile-completeness">
+            <h2 className="text-lg font-semibold">{tx('gd.cp.title')}</h2>
+            <p className="mt-1"><span className="text-2xl font-extrabold tabular-nums">{listing.completeness.score}%</span> <span className="text-sm text-[var(--color-fg-tertiary)]">{tx(`gd.cp.class.${listing.completeness.class}`)}</span></p>
+            {listing.completeness.missing.length > 0 && <ul className="mt-2 space-y-0.5 text-sm">{listing.completeness.missing.map(k => <li key={k}>{tx('gd.cp.item', { part: tx(`gd.cp.part.${k}`), weight: listing.completeness.weights[k] })}</li>)}</ul>}
+            <p className="mt-2 text-xs text-[var(--color-fg-tertiary)]">{tx('gd.cp.about')}</p>
+          </Card>}
           <Card className="p-5" data-testid="gd-owner-permission">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><h2 className="text-lg font-semibold">{tx('gd.own')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.own.about')}</p></div>

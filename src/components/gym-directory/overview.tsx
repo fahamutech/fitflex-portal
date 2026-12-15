@@ -6,7 +6,7 @@ import { Coverage, Overview, directoryApi } from '@/lib/gym-directory';
 import { useText } from './parts';
 
 /** The numbers. Listings and partner gyms are counted apart; the one figure over both says so. */
-export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' | 'check' | 'map'; view?: string }) => void }) {
+export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' | 'check' | 'map'; view?: string; completeness?: string }) => void }) {
   const { token, t } = useApp(); const tx = useText();
   const [data, setData] = useState<Overview | null>(null); const [failed, setFailed] = useState(false);
   const load = useCallback(() => { if (!token) return; setFailed(false); directoryApi.overview(token).then(setData).catch(() => setFailed(true)); }, [token]);
@@ -28,8 +28,8 @@ export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' |
   const Areas = ({ title, rows, without, partners, note }: { title: string; rows: Coverage[]; without: number; partners: number; note?: string }) => (
     <Card className="min-w-0 p-5"><h3 className="font-semibold">{title}</h3>
       {note && <p className="mt-1 text-sm text-[var(--color-fg-tertiary)]">{note}</p>}<div className="mt-3 max-h-[28rem] overflow-auto"><Table aria-label={title}>
-        <THead><Tr><Th>{tx('gd.area')}</Th><Th className="text-right">{tx('gd.ov.listings')}</Th><Th className="text-right">{tx('gd.status.published')}</Th><Th className="text-right">{tx('gd.ov.partners')}</Th></Tr></THead>
-        <TBody>{rows.map(r => <Tr key={r.id}><Td>{r.name}</Td><Td className="text-right tabular-nums">{r.listings}</Td><Td className="text-right tabular-nums">{r.published}</Td><Td className="text-right tabular-nums">{r.activePartners}</Td></Tr>)}</TBody>
+        <THead><Tr><Th>{tx('gd.area')}</Th><Th className="text-right">{tx('gd.ov.listings')}</Th><Th className="text-right">{tx('gd.status.published')}</Th><Th className="text-right">{tx('gd.ov.partners')}</Th><Th className="text-right">{tx('gd.cp.avg')}</Th></Tr></THead>
+        <TBody>{rows.map(r => <Tr key={r.id}><Td>{r.name}</Td><Td className="text-right tabular-nums">{r.listings}</Td><Td className="text-right tabular-nums">{r.published}</Td><Td className="text-right tabular-nums">{r.activePartners}</Td><Td className="text-right tabular-nums">{r.averageCompleteness === null || r.averageCompleteness === undefined ? '—' : `${r.averageCompleteness}%`}</Td></Tr>)}</TBody>
       </Table></div>
       {without > 0 && <p className="mt-3 text-sm text-[var(--color-fg-tertiary)]">{tx('gd.ov.without', { n: without })}</p>}{partners > 0 && <p className="mt-1 text-sm text-[var(--color-fg-tertiary)]">{tx('gd.ov.partnersWithout', { n: partners })}</p>}</Card>);
   return (
@@ -51,6 +51,10 @@ export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' |
         <Tile id="duplicates" n={l.duplicatePairs} label={tx('gd.dup.list.title')} to={list('duplicate')} />
         <Tile id="no-permission" n={o.none} label={tx('gd.view.permission_missing')} note={tx('gd.ov.permission.note2', { yes: o.granted, no: o.declined + o.withdrawn, conflict: o.conflict ?? 0 })} to={list('permission_missing')} />
       </Group>
+      {data.completeness && <Group title={tx('gd.cp.title')} about={tx('gd.cp.about')}>
+        <Tile id="completeness-avg" n={Math.round(data.completeness.average ?? 0)} label={tx('gd.cp.avg.tile')} note={tx('gd.cp.avg.note')} to={list('incomplete')} />
+        {(['nearly', 'partial', 'minimal'] as const).map(c => <Tile key={c} id={`completeness-${c}`} n={data.completeness[c]} label={tx(`gd.cp.class.${c}`)} note={tx(`gd.cp.class.${c}.range`)} to={{ section: 'list', view: 'all', completeness: c }} />)}
+      </Group>}
       <section className="space-y-3" data-testid="gd-partners"><div><h2 className="text-lg font-semibold">{tx('gd.ov.partnersTitle')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.ov.partners.about')}</p></div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <MetricCard wrapLabel label={tx('gd.ov.partners')} value={p.active} /><MetricCard wrapLabel label={tx('gd.kind.onboarding')} value={p.onboarding} />
