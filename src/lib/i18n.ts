@@ -2556,6 +2556,7 @@ export const messages = {
     "refunds.dialog.reasonHint": "The member sees this.",
     "money2.approvedBy": "Approved by {who} · {time}",
     "money2.approvedByYou": "Approved by you · {time}",
+    "money2.approvedAutomatically": "Approved automatically · {time}",
     "tiers.err.noneOnSale": "At least one pass must stay on sale.",
     // Journey-audit Phase A design-QA fixes
     "tiers.err.inUse": "{tier} can’t be removed or switched off: {holders} passes or accounts still use it. Nothing was saved.",
@@ -4635,6 +4636,12 @@ export const messages = {
     'corp.events.order.cancel.reason': 'Reason',
     'corp.events.headersEnglish': 'Keep the column names in English exactly as in the example; FitFlex reads only those names.',
     'admin.events.audit.action.order_cancelled': 'Order cancelled',
+    'admin.events.audit.action.refund_batch_created': 'Refunds raised',
+    'admin.events.audit.action.cancellation_notified': 'Participants told of the cancellation',
+    'admin.events.audit.action.claim_invitations_sent': 'Claim links sent',
+    'admin.events.audit.action.claim_invitation_resent': 'Claim link sent again',
+    'admin.events.audit.action.payment_cancelled': 'Payment cancelled',
+    'admin.events.audit.action.order_repaired': 'Order repaired',
     'admin.events.title': 'Events',
     'admin.events.tableLabel': 'Events for review',
     'admin.events.tab.submitted': 'Submitted',
@@ -6319,6 +6326,7 @@ export const messages = {
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
+    ...partnerCostMessages.en,
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.en,
@@ -9016,6 +9024,8 @@ export const messages = {
     "refunds.dialog.reasonHint": "Mwanachama ataona hili.",
     "money2.approvedBy": "Imeidhinishwa na {who} · {time}",
     "money2.approvedByYou": "Umeidhinisha · {time}",
+    // Swahili values are placeholders pending native review (Engineering Rule 11).
+    "money2.approvedAutomatically": "Approved automatically · {time}",
     "tiers.err.noneOnSale": "Angalau pasi moja lazima ibaki inauzwa.",
     // Journey-audit Phase A design-QA fixes
     "tiers.err.inUse": "{tier} haiwezi kuondolewa wala kuzimwa: pasi au akaunti {holders} bado zinaitumia. Hakuna kilichohifadhiwa.",
@@ -11097,6 +11107,13 @@ export const messages = {
     'corp.events.order.cancel.reason': 'Sababu',
     'corp.events.headersEnglish': 'Acha majina ya safu kwa Kiingereza kama kwenye mfano; FitFlex husoma majina hayo tu.',
     'admin.events.audit.action.order_cancelled': 'Oda imeghairiwa',
+    // sw: needs native review: the English text stands in, marked.
+    'admin.events.audit.action.refund_batch_created': '[SW-PENDING] Refunds raised',
+    'admin.events.audit.action.cancellation_notified': '[SW-PENDING] Participants told of the cancellation',
+    'admin.events.audit.action.claim_invitations_sent': '[SW-PENDING] Claim links sent',
+    'admin.events.audit.action.claim_invitation_resent': '[SW-PENDING] Claim link sent again',
+    'admin.events.audit.action.payment_cancelled': '[SW-PENDING] Payment cancelled',
+    'admin.events.audit.action.order_repaired': '[SW-PENDING] Order repaired',
     'admin.events.title': 'Matukio',
     'admin.events.tableLabel': 'Matukio ya kukaguliwa',
     'admin.events.tab.submitted': 'Yaliyowasilishwa',
@@ -12782,6 +12799,7 @@ export const messages = {
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
+    ...partnerCostMessages.sw,
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.sw,
@@ -12930,6 +12948,7 @@ import { kpiTargetMessages } from './i18n-kpi-targets';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';
+import { partnerCostMessages } from './i18n-partner-costs';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
 import { ownerMembersMessages } from './i18n-owner-members';

@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api, type AdminCancelRefundMode, type AdminEventDetail, type AdminEventOrderDetail, type AdminEventRow, type Bilingual, type EventAuditRow, type AdminOrderCancelPreview, type EventOrderRow } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
 import { EVENTS_MODULE } from '@/lib/flags';
-import { AUDIT_ACTIONS, AUDIT_ACTION_PREFIX, ORGANIZER_STATUS, REJECT_REASONS, auditActionLabel, distanceLabel, errorCode, errorKey, eventDateTime, eventStatusOf, closeReasonKey, isFeatureOff, maskContact, orderStatusOf, registrationStatusOf, rejectReasonKey, relativeTime, typeKey } from '@/lib/events';
+import { AUDIT_ACTIONS, AUDIT_ACTION_PREFIX, ORGANIZER_STATUS, REJECT_REASONS, auditActionLabel, auditReasonText, distanceLabel, errorCode, errorKey, eventDateTime, eventStatusOf, closeReasonKey, isFeatureOff, maskContact, orderStatusOf, registrationStatusOf, rejectReasonKey, relativeTime, typeKey } from '@/lib/events';
 import { AdminPayoutCard } from '@/components/admin-payout-schedule';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, Field, PageHeader, Radio, Segmented, Select, SkeletonTable, Textarea, useToast } from '@/components/shared';
 import { DataTable, type ColumnDef } from '@/components/data-table';
@@ -116,7 +116,7 @@ function AuditTable({ eventId }: { eventId?: string }) {
     { key: 'at', header: t('admin.events.audit.when'), sortable: true, cell: r => eventDateTime(r.at, 'Africa/Dar_es_Salaam', locale) },
     { key: 'actor', header: t('admin.events.audit.actor'), cell: r => r.actor?.name ?? r.actor?.id ?? '—' },
     { key: 'action', header: t('admin.events.audit.action'), sortable: true, cell: r => <Badge tone="gray">{auditActionLabel(r.action, t)}</Badge> },
-    { key: 'reason', header: t('admin.events.audit.reason'), cell: r => [r.reason ? t(rejectReasonKey(r.reason)) : null, r.note].filter(Boolean).join(' · ') || '—' },
+    { key: 'reason', header: t('admin.events.audit.reason'), cell: r => auditReasonText(r, t, locale) },
   ];
   return (
     <div data-testid={eventId ? 'admin-event-audit' : 'admin-events-audit'}>

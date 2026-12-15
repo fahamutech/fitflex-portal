@@ -614,6 +614,11 @@ const en = {
   'gd.team.def.lastActivityAt': 'The last time this person did anything in the gym directory, whatever the dates.',
   'gd.team.def.rules.title': 'Dates and records',
   'gd.team.def.rules': 'Dates are Tanzania days (East Africa Time), from the start of the first day to the end of the last. Merged and archived records still count for the work done on them. Partner gyms are not counted.',
+
+  // Zanzibar areas reconciled with the 2022 census (Scope C1)
+  'gd.area.retired': '{name} (no longer used)',
+  'gd.area.retired.hint': 'This district is no longer used: since the 2022 census it is two districts. Choose the one this gym is in.',
+  'gd.err.field.retired_area': 'That area is no longer used. Choose one of the current ones.',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };
