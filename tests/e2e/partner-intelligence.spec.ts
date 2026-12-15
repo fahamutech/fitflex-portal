@@ -6,7 +6,8 @@
 // is only a simulation input → an observation run is created as a draft, sent for approval, approved by a different person,
 // collects one batch, and is stopped with its key destroyed → the retention preview deletes nothing and a policy is a request →
 // capture is stopped at once by one person and resumed only after a second approves → the lookup-only person sees the lookup
-// and nothing else → the section works at phone width.
+// and nothing else → the section works at phone width. P5b.1: a stopped run's data is removed by a two-person request and
+// verified; adoption, upgrade candidates and the simulator's assumptions show.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, Page } from '@playwright/test';
@@ -138,6 +139,52 @@ test.describe('Commercial Intelligence, real backend, TEST records only', () => 
     await expect(page.getByTestId('int-obs-notice')).toContainText('key is destroyed');
     await expect(page.getByTestId(`int-obs-runs-${r.id}`)).toContainText('Stopped');
     await expect(page.getByTestId(`int-obs-runs-${r.id}`)).toContainText('Destroyed (unlinkable)');
+
+    // P5b.1: the stopped run's data can be removed, by request, once a different person approves; the removal is verified.
+    await page.getByTestId(`int-obs-removal-${r.id}`).click();
+    await expect(page.getByTestId('int-rm-preview')).toContainText('This preview removes nothing');
+    await expect(page.getByTestId('int-rm-preview')).toContainText('not an archive');
+    await page.getByTestId('int-rm-request').click();
+    await page.getByTestId('rev-request-reason').fill('E2E removal of the stopped test run');
+    await page.getByTestId('rev-request-send').click();
+    await expect(page.getByTestId('int-obs-notice')).toContainText('Sent for approval');
+    const rm = await pending('uat_checker', 'observation_removal', 'uat_maker');
+    const selfRm = await fetch(`${API}/admin/partner-billing/requests/${rm.id}/decide`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${sessions.uat_maker.token}` }, body: JSON.stringify({ decision: 'approve' }) });
+    expect(selfRm.ok).toBe(false);
+    await api('uat_checker', 'POST', `/admin/partner-billing/requests/${rm.id}/decide`, { decision: 'approve' });
+    await section(page, 'monitoring');
+    await section(page, 'observation');
+    const removals = await api<{ rows: { id: string; runId: string; status: string }[] }>('uat_maker', 'GET', '/admin/partner-intelligence/observation/removals');
+    const done = removals.rows.find(x => x.runId === r.id)!;
+    expect(done.status).toBe('completed');
+    await page.getByTestId(`int-rm-verify-${done.id}`).click();
+    await expect(page.getByTestId(`int-rm-verified-${done.id}`)).toHaveText('Nothing left');
+    await page.getByTestId(`int-obs-removal-${r.id}`).click();
+    await expect(page.getByTestId('int-rm-blocker-already_removed')).toBeVisible();
+    await expect(page.getByTestId('int-rm-request')).toHaveCount(0);
+    await shot(page, 'intelligence-removal');
+  });
+
+  test('P5b.1 adoption keeps eligible and active apart; upgrade candidates are counts only; the simulator states its assumptions', async ({ page }) => {
+    await open(page, 'uat_billing');
+    await section(page, 'adoption');
+    await expect(page.getByTestId('int-view-adoption')).toContainText('No member, health or training detail');
+    await expect(page.getByTestId('int-adoption-gym')).toBeVisible();
+    await expect(page.getByTestId('int-adoption-meters-gym')).toContainText('services.completed');
+    await expect(page.getByTestId('int-adoption-meters-gym')).toContainText('Excluded');
+    await shot(page, 'intelligence-adoption');
+    await section(page, 'candidates');
+    await expect(page.getByTestId('int-candidates-note')).toContainText('Nobody is listed, contacted or moved');
+    await shot(page, 'intelligence-candidates');
+    await section(page, 'allowance');
+    await page.getByTestId('int-f-meter').fill('comms.sms');
+    await page.getByTestId('int-sim-includedAllowance').fill('5');
+    await page.getByTestId('int-sim-deliveryFailureRatePercent').fill('10');
+    await page.getByTestId('int-sim-adoptionPercent').fill('50');
+    await page.getByTestId('int-sim-run').click();
+    await expect(page.getByTestId('int-sim-assumptions')).toContainText('Delivery-failure rate assumed: 10 %');
+    await expect(page.getByTestId('int-sim-assumptions')).toContainText('Adoption assumed: 50 %');
+    await expect(page.getByTestId('int-sim-result')).toContainText('creates no charge');
   });
 
   test('the retention preview deletes nothing; a policy is a request for someone else', async ({ page }) => {

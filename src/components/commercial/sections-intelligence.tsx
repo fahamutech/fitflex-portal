@@ -9,14 +9,14 @@ import { useState } from 'react';
 import { Download, Plus } from 'lucide-react';
 import { useApp } from '../../../app/providers';
 import {
-  intelApi, IntelFilters, OBSERVATION_SOURCES, MetricRow, ObservationRun, DraftPlan, AllowanceResult, PlanFit,
+  intelApi, IntelFilters, OBSERVATION_SOURCES, MetricRow, ObservationRun, DraftPlan, AllowanceResult, AllowanceExtras, PlanFit, AdoptionMeter, CandidateRow, RemovalPreview, ObservationRemoval,
 } from '@/lib/partner-intelligence';
 import { Alert, Badge, Button, Field, Input, Select, Stat, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { dayTime, Loadable, Tc } from './common';
 import { FinanceDialog, muted, Table, title, useRev, why } from './sections-revenue';
 
-const SECTIONS = ['metrics', 'segments', 'allowance', 'plans', 'providers', 'accounting', 'exports', 'observation', 'retention', 'monitoring'] as const;
+const SECTIONS = ['metrics', 'segments', 'adoption', 'candidates', 'allowance', 'plans', 'providers', 'accounting', 'exports', 'observation', 'retention', 'monitoring'] as const;
 type Section = typeof SECTIONS[number];
 const PARTNER_TYPES = ['gym', 'trainer', 'vendor'] as const;
 const TIERS = ['basic', 'growth', 'pro'] as const;
@@ -50,6 +50,8 @@ export function IntelligenceView() {
       <div key={section} data-testid={`int-view-${section}`}>
         {section === 'metrics' && <MetricsSection f={f} />}
         {section === 'segments' && <SegmentsSection f={f} />}
+        {section === 'adoption' && <AdoptionSection f={f} />}
+        {section === 'candidates' && <CandidatesSection f={f} />}
         {section === 'allowance' && <AllowanceSection f={f} />}
         {section === 'plans' && <PlansSection f={f} />}
         {section === 'providers' && <ProvidersSection f={f} />}
@@ -99,6 +101,73 @@ function MetricsSection({ f }: { f: IntelFilters }) {
   );
 }
 
+// ── Adoption and partner activity (P5b.1): account level only ────────────────
+const STATE_BADGE = (state: string, reason: string | undefined, tc: Tc) => (state === 'measured' ? <Badge tone="success">{tc('int.state.measured')}</Badge>
+  : <span title={reason}><Badge tone={state === 'excluded' ? 'warning' : 'gray'}>{tc(`int.state.${state}`)}</Badge></span>);
+function AdoptionSection({ f }: { f: IntelFilters }) {
+  const { token, tc, locale } = useRev();
+  return (
+    <Loadable tc={tc} testId="int-adoption" deps={[token, JSON.stringify(f)]} load={() => intelApi.adoption(token!, f)}>
+      {d => (
+        <section className="space-y-4">
+          <Provenance p={d.provenance} tc={tc} />
+          <p className={muted}>{tc('int.adoption.note')}</p>
+          {d.rows.map(t => (
+            <div key={t.partnerType} className="space-y-2" data-testid={`int-adoption-${t.partnerType}`}>
+              <h4 className={title}>{tc(`com.pt.${t.partnerType}`)}</h4>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat label={tc('int.adoption.eligible')} value={<span data-testid={`int-adoption-eligible-${t.partnerType}`}>{t.eligibleAccounts ?? '—'}</span>} />
+                <Stat label={tc('int.adoption.active')} value={<span data-testid={`int-adoption-active-${t.partnerType}`}>{t.activeAccounts}</span>} sub={pct(t.activeShareOfEligible)} />
+              </div>
+              <Table<AdoptionMeter & { id: string }> tc={tc} testId={`int-adoption-meters-${t.partnerType}`} empty={tc('int.none')} rows={t.meters.map(r => ({ ...r, id: r.meterKey }))} columns={[
+                { key: 'i:int.col.meter', cell: r => <span className="font-mono text-xs">{r.meterKey}</span> },
+                { key: 'i:int.col.state', cell: r => STATE_BADGE(r.state, r.reason, tc) },
+                { key: 'i:int.adoption.adopting', right: true, cell: r => r.adoptingAccounts ?? '—' },
+                { key: 'i:int.adoption.ofEligible', right: true, cell: r => pct(r.shareOfEligible) },
+                { key: 'i:int.adoption.ofActive', right: true, cell: r => pct(r.shareOfActive) },
+                { key: 'i:int.adoption.eligibleMedian', right: true, cell: r => num(r.allEligibleDistribution?.median, locale) },
+                { key: 'i:int.adoption.activeMedian', right: true, cell: r => num(r.activeAccountDistribution?.median, locale) },
+                { key: 'i:int.adoption.activeP90', right: true, cell: r => num(r.activeAccountDistribution?.p90, locale) },
+              ]} />
+            </div>
+          ))}
+          <details className="text-sm"><summary className="cursor-pointer">{tc('int.definitions')}</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{Object.entries(d.definitions).map(([k, v]) => <li key={k}><strong>{k}</strong>: {v}</li>)}</ul>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{d.assumptions.map(a => <li key={a}>{a}</li>)}</ul>
+          </details>
+        </section>
+      )}
+    </Loadable>
+  );
+}
+
+// ── Upgrade candidates (P5b.1): counts only, protected accounts apart ────────
+function CandidatesSection({ f }: { f: IntelFilters }) {
+  const { token, tc } = useRev();
+  return (
+    <Loadable tc={tc} testId="int-candidates" deps={[token, JSON.stringify(f)]} load={() => intelApi.upgradeCandidates(token!, f)}>
+      {d => (
+        <section className="space-y-3">
+          <Provenance p={d.provenance} tc={tc} />
+          <Alert tone="info"><span data-testid="int-candidates-note">{tc('int.candidates.note')}</span></Alert>
+          <Table<CandidateRow & { id: string }> tc={tc} testId="int-candidates" empty={tc('int.none')} rows={d.rows.map(r => ({ ...r, id: r.partnerType }))} columns={[
+            { key: 'i:int.candidates.type', cell: r => tc(`com.pt.${r.partnerType}`) },
+            { key: 'i:int.candidates.seen', right: true, cell: r => (r.state === 'measured' ? r.accountsSeen : tc('int.candidates.noPlans')) },
+            { key: 'i:int.candidates.fit', cell: r => (r.smallestFittingTier ? Object.entries(r.smallestFittingTier).map(([k, n]) => `${tc(`int.tier.${k}`)}: ${n}`).join(' · ') : '—') },
+            { key: 'i:int.candidates.above', right: true, cell: r => r.exceedEveryDraftTier ?? '—' },
+            { key: 'i:int.candidates.count', right: true, cell: r => <span data-testid={`int-candidates-count-${r.partnerType}`}>{r.upgradeCandidates ?? '—'}</span> },
+            { key: 'i:int.candidates.protected', right: true, cell: r => <span data-testid={`int-candidates-protected-${r.partnerType}`}>{r.protectedExcluded ?? '—'}</span> },
+          ]} />
+          <details className="text-sm"><summary className="cursor-pointer">{tc('int.definitions')}</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{Object.entries(d.definitions).map(([k, v]) => <li key={k}><strong>{k}</strong>: {v}</li>)}</ul>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{d.notes.map(a => <li key={a}>{a}</li>)}</ul>
+          </details>
+        </section>
+      )}
+    </Loadable>
+  );
+}
+
 // ── Segments ────────────────────────────────────────────────────────────────
 function SegmentsSection({ f }: { f: IntelFilters }) {
   const { token, tc, locale } = useRev();
@@ -127,15 +196,19 @@ function SegmentsSection({ f }: { f: IntelFilters }) {
 // ── Allowance simulator ─────────────────────────────────────────────────────
 function AllowanceSection({ f }: { f: IntelFilters }) {
   const { token, tc, locale } = useRev();
-  const [v, setV] = useState({ includedAllowance: '', overageRateTzs: '', packQuantity: '', packPriceTzs: '', unitCostTzs: '' });
-  const [out, setOut] = useState<AllowanceResult | null>(null);
+  const [v, setV] = useState({ includedAllowance: '', overageRateTzs: '', packQuantity: '', packPriceTzs: '', unitCostTzs: '',
+    discountPercent: '', complimentaryUnits: '', deliveryFailureRatePercent: '', testTaxRateBps: '', adoptionPercent: '' });
+  const [exempt, setExempt] = useState(false);
+  const [out, setOut] = useState<(AllowanceResult & { result: AllowanceExtras; assumptions?: string[] }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const numOrUndef = (s: string) => (s.trim() === '' ? undefined : Number(s));
   const run = async () => {
     setBusy(true); setError(null);
     try {
-      setOut(await intelApi.simulateAllowance(token!, { ...f, includedAllowance: numOrUndef(v.includedAllowance), overageRateTzs: numOrUndef(v.overageRateTzs), packQuantity: numOrUndef(v.packQuantity), packPriceTzs: numOrUndef(v.packPriceTzs), unitCostTzs: numOrUndef(v.unitCostTzs) }));
+      const body: Record<string, unknown> = { ...f, overageExempt: exempt };
+      for (const k of Object.keys(v) as (keyof typeof v)[]) body[k] = numOrUndef(v[k]);
+      setOut(await intelApi.simulateAllowance(token!, body));
     } catch (e) { setError(why(tc, e)); } finally { setBusy(false); }
   };
   const field = (k: keyof typeof v) => <Field key={k} label={tc(`int.sim.${k}`)}><Input inputMode="decimal" value={v[k]} onChange={e => setV(x => ({ ...x, [k]: e.target.value }))} data-testid={`int-sim-${k}`} /></Field>;
@@ -144,6 +217,7 @@ function AllowanceSection({ f }: { f: IntelFilters }) {
       <p className={muted}>{tc('int.sim.note')}</p>
       {!f.meterKey && <Alert tone="info">{tc('int.segments.needMeter')}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{(Object.keys(v) as (keyof typeof v)[]).map(field)}</div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={exempt} onChange={e => setExempt(e.target.checked)} data-testid="int-sim-exempt" /> {tc('int.sim.exempt')}</label>
       <Button size="sm" loading={busy} disabled={!f.meterKey || v.includedAllowance === ''} onClick={() => void run()} data-testid="int-sim-run">{tc('int.sim.run')}</Button>
       {error && <Alert tone="error"><span data-testid="int-sim-error">{error}</span></Alert>}
       {out && (
@@ -154,6 +228,13 @@ function AllowanceSection({ f }: { f: IntelFilters }) {
             <Stat label={tc('int.sim.excess')} value={num(out.result.simulatedExcessUnits, locale)} sub={tzsOf(out.result.simulatedExcessAmountTzs, locale)} />
             <Stat label={tc('int.sim.cost')} value={tzsOf(out.result.estimatedDeliveryCostTzs, locale)} sub={out.result.packsToCoverExcess != null ? tc('int.sim.packs', { count: out.result.packsToCoverExcess }) : undefined} />
           </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label={tc('int.sim.complimentaryCost')} value={tzsOf(out.result.complimentaryCostTzs, locale)} />
+            <Stat label={tc('int.sim.failedCost')} value={<span data-testid="int-sim-failed">{tzsOf(out.result.failedDeliveryCostTzs, locale)}</span>} />
+            <Stat label={tc('int.sim.testTax')} value={tzsOf(out.result.testTaxTzs, locale)} sub={tc('int.sim.testTaxNote')} />
+            {out.result.atAdoption && <Stat label={tc('int.sim.atAdoption', { pct: out.result.atAdoption.adoptionPercent })} value={<span data-testid="int-sim-adoption">{tzsOf(out.result.atAdoption.simulatedExcessAmountTzs, locale)}</span>} sub={tc('int.sim.of', { count: out.result.atAdoption.accounts })} />}
+          </div>
+          {!!out.assumptions?.length && <ul className={`${muted} list-disc pl-5`} data-testid="int-sim-assumptions">{out.assumptions.map(a => <li key={a}>{a}</li>)}</ul>}
           <p className={muted}>{tc('int.sim.noObligation')}</p>
         </div>
       )}
@@ -311,7 +392,7 @@ function ExportsSection({ f }: { f: IntelFilters }) {
       <p className={muted}>{tc('int.exports.note')}</p>
       {error && <Alert tone="error"><span data-testid="int-export-error">{error}</span></Alert>}
       <div className="flex flex-wrap gap-2">
-        {['metrics', 'segments', 'accounting', 'provider_validation'].map(r => (
+        {['metrics', 'segments', 'adoption', 'accounting', 'provider_validation'].map(r => (
           <Button key={r} size="sm" variant="secondary" onClick={() => void download(r)} data-testid={`int-export-${r}`}><Download className="h-4 w-4" />{tc(`int.export.${r}`)}</Button>
         ))}
       </div>
@@ -329,7 +410,8 @@ function ObservationSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<null | { name: string; sources: string[]; partnerTypes: string[]; accountIds: string; startsAt: string; endsAt: string; samplingBps: string }>(null);
-  const [dialog, setDialog] = useState<null | { approve: string } | { resume: string } | { kill: string }>(null);
+  const [dialog, setDialog] = useState<null | { approve: string } | { resume: string } | { kill: string } | { remove: string }>(null);
+  const [preview, setPreview] = useState<RemovalPreview | null>(null);
   const [killReason, setKillReason] = useState('');
   const [detail, setDetail] = useState<null | { id: string; text: string }>(null);
   const done = (m: string) => { setNotice(m); setError(null); setTick(n => n + 1); };
@@ -346,10 +428,11 @@ function ObservationSection() {
     try {
       if (kind === 'reconciliation') {
         const r = await intelApi.reconciliation(token!, id);
+        setPreview(null);
         setDetail({ id, text: r.rows.map(x => `${x.meterKey}: ${tc('int.obs.recon', { source: x.sourceRowsReadWindow, observed: x.observedRecords })}`).join('\n') || tc('int.none') });
       } else {
-        const r = await intelApi.removalPreview(token!, id);
-        setDetail({ id, text: tc('int.obs.removal', { records: r.records, aggregates: r.aggregates, key: r.keyHeld ? tc('int.obs.keyHeld') : tc('int.obs.keyDestroyed') }) });
+        setDetail(null);
+        setPreview(await intelApi.removalPreview(token!, id));
       }
     } catch (e) { setError(why(tc, e)); }
   };
@@ -377,10 +460,25 @@ function ObservationSection() {
                 {['approved', 'paused'].includes(r.status) && stopper && <Button size="sm" variant="secondary" onClick={() => void act(intelApi.completeRun(token!, r.id), tc('int.obs.completed'))}>{tc('int.obs.complete')}</Button>}
                 {['draft', 'approved', 'paused'].includes(r.status) && stopper && <Button size="sm" variant="destructive" onClick={() => { setKillReason(''); setDialog({ kill: r.id }); }} data-testid={`int-obs-kill-${r.id}`}>{tc('int.obs.kill')}</Button>}
                 <Button size="sm" variant="ghost" onClick={() => void show(r.id, 'reconciliation')}>{tc('int.obs.reconcile')}</Button>
-                <Button size="sm" variant="ghost" onClick={() => void show(r.id, 'removal')}>{tc('int.obs.removalPreview')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => void show(r.id, 'removal')} data-testid={`int-obs-removal-${r.id}`}>{tc('int.obs.removalPreview')}</Button>
               </div>) },
           ]} />
           {detail && <Alert tone="info"><pre className="whitespace-pre-wrap text-xs" data-testid="int-obs-detail">{detail.text}</pre></Alert>}
+          {preview && (
+            <div className="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700" data-testid="int-rm-preview">
+              <p className="text-sm" data-testid="int-rm-counts">{tc('int.obs.removal', { records: preview.records, aggregates: preview.aggregates, key: preview.keyHeld ? tc('int.obs.keyHeld') : tc('int.obs.keyDestroyed') })}</p>
+              {preview.blockers.length > 0 && (
+                <ul className="list-disc pl-5 text-sm" data-testid="int-rm-blockers">{preview.blockers.map(b => <li key={b} data-testid={`int-rm-blocker-${b}`}>{tc(`int.rm.blocker.${b}`)}</li>)}</ul>
+              )}
+              {preview.legalHolds.length > 0 && <p className="text-sm">{tc('int.rm.holds', { count: preview.legalHolds.length })}</p>}
+              {preview.pendingRequestId && <p className="text-sm" data-testid="int-rm-pending">{tc('int.rm.pending')}</p>}
+              <p className={muted}>{tc('int.rm.keeps')}</p>
+              <p className={muted}>{tc('int.rm.manifest')}</p>
+              {preview.eligible && can.configure && <Button size="sm" variant="destructive" onClick={() => setDialog({ remove: preview.runId })} data-testid="int-rm-request">{tc('int.rm.request')}</Button>}
+            </div>
+          )}
+          <RemovalsList tick={tick} />
+          {dialog && 'remove' in dialog && <FinanceDialog title={tc('rev.kind.observation_removal')} kind="observation_removal" payload={() => ({ runId: dialog.remove })} note={tc('int.rm.requestNote')} onClose={() => setDialog(null)} onSent={() => { setDialog(null); setPreview(null); done(tc('rev.sent')); }} />}
           {dialog && 'approve' in dialog && <FinanceDialog title={tc('rev.kind.observation_run_approve')} kind="observation_run_approve" payload={() => ({ runId: dialog.approve })} note={tc('int.obs.approveNote')} onClose={() => setDialog(null)} onSent={() => { setDialog(null); done(tc('rev.sent')); }} />}
           {dialog && 'resume' in dialog && <FinanceDialog title={tc('rev.kind.observation_run_resume')} kind="observation_run_resume" payload={() => ({ runId: dialog.resume })} onClose={() => setDialog(null)} onSent={() => { setDialog(null); done(tc('rev.sent')); }} />}
           {dialog && 'kill' in dialog && (
@@ -419,6 +517,40 @@ function ObservationSection() {
               </div>
             </Dialog>
           )}
+        </section>
+      )}
+    </Loadable>
+  );
+}
+
+// ── Completed observation removals (P5b.1): evidence and re-verification ─────
+function RemovalsList({ tick }: { tick: number }) {
+  const { token, tc, locale } = useRev();
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const verify = async (id: string) => {
+    setError(null);
+    try { const r = await intelApi.verifyRemoval(token!, id); setChecked(x => ({ ...x, [id]: r.verified })); } catch (e) { setError(why(tc, e)); }
+  };
+  return (
+    <Loadable tc={tc} testId="int-rm" deps={[token, tick]} load={() => intelApi.removals(token!)}>
+      {d => (
+        <section className="space-y-2">
+          <h4 className={title}>{tc('int.rm.title')}</h4>
+          <p className={muted} data-testid="int-rm-switch">{d.removalOn ? tc('int.rm.on') : tc('int.rm.off')}</p>
+          {error && <Alert tone="error"><span data-testid="int-rm-error">{error}</span></Alert>}
+          <Table<ObservationRemoval> tc={tc} testId="int-rm-list" empty={tc('int.none')} rows={d.rows} columns={[
+            { key: 'i:int.rm.run', cell: r => <span className="font-mono text-xs">{r.runId}</span> },
+            { key: 'i:int.col.state', cell: r => <Badge tone={r.status === 'completed' ? 'success' : 'warning'}>{tc(`int.rm.status.${r.status}`)}</Badge> },
+            { key: 'i:int.rm.removed', right: true, cell: r => `${r.removedRecords ?? '—'} / ${r.removedAggregates ?? '—'}` },
+            { key: 'i:int.rm.checksum', cell: r => <span className="font-mono text-xs" title={tc('int.rm.manifest')}>{r.manifestSha256 ? `${r.manifestSha256.slice(0, 12)}…` : '—'}</span> },
+            { key: 'i:int.rm.when', cell: r => (r.completedAt ? dayTime(r.completedAt, locale) : '—') },
+            { key: '_act', cell: r => (
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={() => void verify(r.id)} data-testid={`int-rm-verify-${r.id}`}>{tc('int.rm.verify')}</Button>
+                {checked[r.id] !== undefined && <Badge tone={checked[r.id] ? 'success' : 'danger'}><span data-testid={`int-rm-verified-${r.id}`}>{checked[r.id] ? tc('int.rm.verified') : tc('int.rm.notVerified')}</span></Badge>}
+              </div>) },
+          ]} />
         </section>
       )}
     </Loadable>
