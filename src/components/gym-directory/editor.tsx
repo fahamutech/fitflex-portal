@@ -7,15 +7,16 @@ import { Area, DAYS, Day, HistoryItem, Hours, Listing, Match, SOCIALS, Social, a
 import { ArchiveDialog, Checked, CheckedDialog, FoundDialog, ListingBadges, MergeDialog, Operates, OperatingDialog, PermissionDialog, PublishDialog, SeparateDialog, UnpublishDialog, asPairGym, joinedDate, reasonsText, useText } from './parts';
 import { Photos } from './photos';
 import { PreviewDialog } from './preview';
+import { AreaFields, Place } from './area-fields';
 
 const LocationPicker = dynamic(() => import('@/components/location-picker').then(m => ({ default: m.LocationPicker })), { ssr: false, loading: () => <SkeletonCard /> });
 
 type Draft = {
-  name: string; regionId: string; cityId: string; districtId: string; neighbourhood: string; location: string; description: string; amenities: string; lat: string; lng: string;
+  name: string; place: Place; neighbourhood: string; location: string; description: string; amenities: string; lat: string; lng: string;
   publicPhone: string; publicEmail: string; publicWebsite: string; infoSource: string; internalNotes: string; social: Partial<Record<Social, string>>; hours: Hours; checkedToday: boolean;
 };
 const draftOf = (l: Listing | null): Draft => ({
-  name: l?.name ?? '', regionId: l?.regionId ?? '', cityId: l?.cityId ?? '', districtId: l?.districtId ?? '', neighbourhood: l?.neighbourhood ?? '', location: l?.location ?? '', description: l?.description ?? '',
+  name: l?.name ?? '', place: { adminRegionId: l?.adminRegionId ?? '', adminDistrictId: l?.adminDistrictId ?? '', adminWardId: l?.adminWardId ?? '' }, neighbourhood: l?.neighbourhood ?? '', location: l?.location ?? '', description: l?.description ?? '',
   amenities: (l?.amenities ?? []).join(', '), lat: l?.coordinates ? String(l.coordinates.lat) : '', lng: l?.coordinates ? String(l.coordinates.lng) : '',
   publicPhone: l?.publicPhone ?? '', publicEmail: l?.publicEmail ?? '', publicWebsite: l?.publicWebsite ?? '', infoSource: l?.infoSource ?? '', internalNotes: l?.internalNotes ?? '', social: l?.socialLinks ?? {}, hours: l?.operatingHours ?? {}, checkedToday: false,
 });
@@ -25,14 +26,15 @@ function bodyOf(d: Draft): Record<string, unknown> {
   const [lat, lng] = [num(d.lat), num(d.lng)];
   const social = Object.fromEntries(SOCIALS.map(k => [k, (d.social[k] ?? '').trim()]).filter(([, v]) => v));
   return {
-    // With a city, the server knows the region; the region is sent only on its own.
-    name: d.name.trim(), ...(d.cityId ? {} : { regionId: d.regionId || null }), cityId: d.cityId || null, districtId: d.districtId || null, neighbourhood: d.neighbourhood.trim() || null, location: d.location.trim() || null, description: d.description.trim() || null,
+    name: d.name.trim(), adminRegionId: d.place.adminRegionId || null, adminDistrictId: d.place.adminDistrictId || null, adminWardId: d.place.adminWardId || null, neighbourhood: d.neighbourhood.trim() || null, location: d.location.trim() || null, description: d.description.trim() || null,
     amenities: d.amenities.split(',').map(a => a.trim()).filter(Boolean), coordinates: lat === null && lng === null ? null : { lat, lng },
     publicPhone: d.publicPhone.trim() || null, publicEmail: d.publicEmail.trim() || null, publicWebsite: d.publicWebsite.trim() || null, infoSource: d.infoSource.trim(), internalNotes: d.internalNotes.trim() || null, socialLinks: Object.keys(social).length ? social : null, operatingHours: Object.keys(d.hours).length ? d.hours : null,
   };
 }
 const changesOf = (now: Draft, was: Draft) => { const a = bodyOf(now); const b = bodyOf(was); return Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))); };
-const LABEL: Record<string, string> = { name: 'gd.f.name', regionId: 'gd.f.region', internalNotes: 'gd.notes', socialLinks: 'gd.social', archived: 'gd.status.archived', decision: 'gd.own.said', saidBy: 'gd.own.who', method: 'gd.own.how', decidedOn: 'gd.own.when', cityId: 'gd.f.city', districtId: 'gd.f.district', neighbourhood: 'gd.f.neighbourhood', location: 'gd.f.location', description: 'gd.f.description', amenities: 'gd.f.amenities',
+/** Older history entries name the targeting areas (regionId, cityId, districtId); newer ones the directory areas. */
+const AREA_FIELDS = ['regionId', 'cityId', 'districtId', 'adminRegionId', 'adminDistrictId', 'adminWardId'];
+const LABEL: Record<string, string> = { name: 'gd.f.name', regionId: 'gd.f.region', internalNotes: 'gd.notes', socialLinks: 'gd.social', archived: 'gd.status.archived', decision: 'gd.own.said', saidBy: 'gd.own.who', method: 'gd.own.how', decidedOn: 'gd.own.when', cityId: 'gd.f.city', districtId: 'gd.f.district', adminRegionId: 'gd.f.region', adminDistrictId: 'gd.f.district', adminWardId: 'gd.f.ward', neighbourhood: 'gd.f.neighbourhood', location: 'gd.f.location', description: 'gd.f.description', amenities: 'gd.f.amenities',
   coordinates: 'gd.pin', publicPhone: 'gd.f.phone', publicEmail: 'gd.f.email', publicWebsite: 'gd.f.website', infoSource: 'gd.f.source', operatingHours: 'gd.hours', infoVerifiedAt: 'gd.col.checked', listingVisibility: 'gd.col.listing', operatingStatus: 'gd.business',
   publicationBasis: 'gd.h.basis', publicationBasisNote: 'gd.pub.note', permission: 'gd.photo.who', permissionNote: 'gd.photo.note' };
 
@@ -78,7 +80,7 @@ function History({ id, token, version, areas }: { id: string; token: string; ver
   const show = (field: string, v: unknown): string => {
     if (v === null || v === '' || (Array.isArray(v) && !v.length) || v === 'none') return tx('gd.h.empty');
     if (VALUE[field]) return tx(`${VALUE[field]}${v}`);
-    if (['cityId', 'districtId', 'regionId'].includes(field)) return areas.find(a => a.id === v)?.name ?? String(v);
+    if (AREA_FIELDS.includes(field)) return areas.find(a => a.id === v)?.name ?? String(v);
     if (field === 'coordinates') { const c = v as { lat: number; lng: number }; return `${c.lat}, ${c.lng}`; }
     if (field === 'socialLinks') return Object.values(v as Record<string, string>).join(', ');
     if (typeof v === 'boolean') return tx(v ? 'gd.yes' : 'gd.no');
@@ -186,7 +188,6 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
   const merged = !!listing?.mergedIntoGymId; const archived = !!listing?.archivedAt; const manage = !!listing?.can.manage;
   // Not a draft any more, and the person is not a supervisor: they may read it, mark it checked and record the owner's answer.
   const locked = !!listing && !listing.can.edit;
-  const regions = areas.filter(a => a.level === 'region'); const cities = areas.filter(a => a.level === 'city' && (!draft.regionId || a.parentId === draft.regionId)); const districts = areas.filter(a => a.level === 'district' && a.parentId === draft.cityId);
   const published = listing?.listingVisibility === 'published';
   // Publishable now, or the policy accepts another reason and nothing but the missing permission stands in the way.
   const publishable = !!listing && (listing.publication.eligible || (listing.publication.acceptedBases.length > 1 && listing.publication.problems.every(x => x === 'owner_permission_missing')));
@@ -199,9 +200,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       <Section title={tx('gd.about')} hint={tx('gd.about.hint')}>
         <div className="grid gap-4 sm:grid-cols-2">
           {field('name', { max: 160, required: true })}
-          <Field label={tx('gd.f.region')} error={errors.regionId}><Select value={draft.regionId} disabled={locked} onChange={e => set({ regionId: e.target.value, cityId: '', districtId: '' })} data-testid="gd-region"><option value="">{tx('gd.f.notSet')}</option>{regions.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
-          <Field label={tx('gd.f.city')} error={errors.cityId}><Select value={draft.cityId} disabled={locked} onChange={e => set({ cityId: e.target.value, districtId: '', ...(e.target.value ? { regionId: areas.find(a => a.id === e.target.value)?.parentId ?? draft.regionId } : {}) })} data-testid="gd-city"><option value="">{tx('gd.f.notSet')}</option>{cities.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
-          {districts.length > 0 && <Field label={tx('gd.f.district')} error={errors.districtId}><Select value={draft.districtId} disabled={locked} onChange={e => set({ districtId: e.target.value })}><option value="">{tx('gd.f.notSet')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
+          <AreaFields areas={areas} value={draft.place} disabled={locked} errors={errors} onChange={place => set({ place })} />
           {field('neighbourhood', { max: 120 })}{field('location', { max: 240 })}
           <div className="sm:col-span-2"><Field label={tx('gd.f.description')} error={errors.description}><Textarea rows={3} maxLength={2000} value={draft.description} disabled={locked} onChange={e => set({ description: e.target.value })} data-testid="gd-description" /></Field></div>
           <div className="sm:col-span-2">{field('amenities', { hint: tx('gd.f.amenities.hint') })}</div>
@@ -260,7 +259,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       {error && <Alert tone="error">{error}</Alert>}
       {stale && <Alert tone="warning"><div className="font-semibold">{tx('gd.changed.title')}</div><div className="font-normal">{tx('gd.changed.body')}</div>
         <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => { setKept(dirty ? changes : null); load(); }} data-testid="gd-load-latest">{tx('gd.changed.load')}</Button></Alert>}
-      {kept && <Alert tone="info"><div className="font-semibold">{tx('gd.changed.kept')}</div><ul className="font-normal" data-testid="gd-kept">{Object.entries(kept).map(([k, v]) => <li key={k} className="[overflow-wrap:anywhere]">{tx(LABEL[k] ?? 'gd.h.other')}: {['regionId', 'cityId', 'districtId'].includes(k) ? (areas.find(a => a.id === v)?.name ?? tx('gd.h.empty')) : typeof v === 'string' ? v : JSON.stringify(v)}</li>)}</ul></Alert>}
+      {kept && <Alert tone="info"><div className="font-semibold">{tx('gd.changed.kept')}</div><ul className="font-normal" data-testid="gd-kept">{Object.entries(kept).map(([k, v]) => <li key={k} className="[overflow-wrap:anywhere]">{tx(LABEL[k] ?? 'gd.h.other')}: {AREA_FIELDS.includes(k) ? (areas.find(a => a.id === v)?.name ?? tx('gd.h.empty')) : typeof v === 'string' ? v : JSON.stringify(v)}</li>)}</ul></Alert>}
       <div aria-live="polite">{listing && !merged && !archived && listing.duplicates.length > 0 && (
         <Alert tone="warning"><div className="font-semibold">{tx('gd.dup.title')}</div>
           <ul className="mt-1 space-y-2 font-normal">{listing.duplicates.map(m => (

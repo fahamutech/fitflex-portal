@@ -25,9 +25,9 @@ export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' |
   const Group = ({ title, about, children }: { title: string; about?: string; children: ReactNode }) => (
     <section className="space-y-3"><div><h2 className="text-lg font-semibold">{title}</h2>{about && <p className="text-sm text-[var(--color-fg-tertiary)]">{about}</p>}</div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{children}</div></section>);
   const list = (view: string) => ({ section: 'list' as const, view });
-  const Areas = ({ title, rows, without, partners }: { title: string; rows: Coverage[]; without: number; partners: number }) => (
+  const Areas = ({ title, rows, without, partners, note }: { title: string; rows: Coverage[]; without: number; partners: number; note?: string }) => (
     <Card className="min-w-0 p-5"><h3 className="font-semibold">{title}</h3>
-      <div className="mt-3 overflow-x-auto"><Table aria-label={title}>
+      {note && <p className="mt-1 text-sm text-[var(--color-fg-tertiary)]">{note}</p>}<div className="mt-3 max-h-[28rem] overflow-auto"><Table aria-label={title}>
         <THead><Tr><Th>{tx('gd.area')}</Th><Th className="text-right">{tx('gd.ov.listings')}</Th><Th className="text-right">{tx('gd.status.published')}</Th><Th className="text-right">{tx('gd.ov.partners')}</Th></Tr></THead>
         <TBody>{rows.map(r => <Tr key={r.id}><Td>{r.name}</Td><Td className="text-right tabular-nums">{r.listings}</Td><Td className="text-right tabular-nums">{r.published}</Td><Td className="text-right tabular-nums">{r.activePartners}</Td></Tr>)}</TBody>
       </Table></div>
@@ -57,7 +57,7 @@ export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' |
           <MetricCard wrapLabel label={tx('gd.kind.suspended_partner')} value={p.suspended} /><MetricCard wrapLabel label={tx('gd.ov.partnersNoPin')} value={p.missingPin} />
         </div></section>
       <section className="space-y-3"><h2 className="text-lg font-semibold">{tx('gd.ov.coverage')}</h2>
-        <div className="grid gap-4 lg:grid-cols-2"><Areas title={tx('gd.ov.regions')} rows={c.regions} without={c.listingsWithoutRegion} partners={c.activePartnersWithoutRegion} /><Areas title={tx('gd.ov.districts')} rows={c.districts} without={c.listingsWithoutDistrict} partners={c.activePartnersWithoutDistrict} /></div></section>
+        <div className="grid gap-4 lg:grid-cols-2"><Areas title={tx('gd.ov.regions')} rows={c.regions} without={c.listingsWithoutRegion} partners={c.activePartnersWithoutRegion} /><Areas title={tx('gd.ov.districts')} note={tx('gd.ov.districts.only')} rows={c.districts.filter(d => d.listings + d.activePartners > 0)} without={c.listingsWithoutDistrict} partners={c.activePartnersWithoutDistrict} /></div></section>
     </div>
   );
 }

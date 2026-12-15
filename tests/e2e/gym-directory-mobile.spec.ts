@@ -11,7 +11,7 @@ const mine = (s: string) => `${s} ${test.info().project.name}`;
 const name = (s: string) => plain(mine(s)); const named = (s: string) => namedPlain(mine(s));
 const start = async (page: Page) => { await page.goto('/admin/gym-directory?listing=quick'); await expect(page.getByTestId('gd-q-name')).toBeVisible(); };
 async function basics(page: Page, s: string, area = 'Mlandege') {
-  await page.getByTestId('gd-q-name').fill(name(s)); await page.getByTestId('gd-q-region').selectOption('tz-znz');
+  await page.getByTestId('gd-q-name').fill(name(s)); await page.getByTestId('gd-q-region').selectOption('tzr-mjini-magharibi');
   await page.getByTestId('gd-q-area').fill(area); await page.getByTestId('gd-q-source').selectOption('visit');
 }
 const save = (page: Page) => page.getByTestId('gd-q-save').click();
@@ -117,7 +117,7 @@ test('the answer to "save" is lost, or the button is tapped twice: still one gym
 });
 
 test('a gym that is already on record is shown before anything is saved', async ({ page }) => {
-  await add(mine('Known'), { regionId: 'tz-znz', neighbourhood: 'Mlandege', publicPhone: phone({ small: 6, android: 7, iphone: 8 }[test.info().project.name] ?? 9) });
+  await add(mine('Known'), { adminRegionId: 'tzr-mjini-magharibi', neighbourhood: 'Mlandege', publicPhone: phone({ small: 6, android: 7, iphone: 8 }[test.info().project.name] ?? 9) });
   await start(page); await basics(page, 'known'); await save(page);
   await expect(page.getByTestId('gd-found')).toContainText(name('Known'));
   await shot(page, `23-duplicate-${test.info().project.name}`);
@@ -137,5 +137,7 @@ test('saved now, completed later from "My drafts"; no screen scrolls sideways', 
   await page.getByTestId('gd-description').fill('Weights and a boxing ring');
   await page.getByTestId('gd-save').click(); await expect(page.getByTestId('gd-save')).toBeDisabled();
   await noSidewaysScroll(page);
-  expect((await get((await named('Later'))[0].id)).description).toBe('Weights and a boxing ring');
+  // The button is also disabled while the save is under way: wait for the saved value, not the button.
+  const later = (await named('Later'))[0].id;
+  await expect.poll(async () => (await get(later)).description).toBe('Weights and a boxing ring');
 });
