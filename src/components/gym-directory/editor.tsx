@@ -2,34 +2,37 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useApp } from '../../../app/providers';
-import { Alert, Badge, Button, Card, Checkbox, ErrorState, Field, Input, PageHeader, Select, SkeletonCard, TabPanel, Tabs, Textarea, useToast } from '@/components/shared';
-import { Area, DAYS, Day, HistoryItem, Hours, Listing, Match, areaText, directoryApi, errorBody, errorCode, errorKey } from '@/lib/gym-directory';
-import { Checked, FoundDialog, ListingBadges, MergeDialog, Operates, OperatingDialog, PublishDialog, SeparateDialog, UnpublishDialog, asPairGym, reasonsText, useText } from './parts';
+import { Alert, Badge, Button, Card, Checkbox, ErrorState, FilterChip, Field, Input, PageHeader, Select, SkeletonCard, TabPanel, Tabs, Textarea, useToast } from '@/components/shared';
+import { Area, DAYS, Day, HistoryItem, Hours, Listing, Match, SOCIALS, Social, areaText, directoryApi, errorBody, errorCode, errorKey } from '@/lib/gym-directory';
+import { ArchiveDialog, Checked, CheckedDialog, FoundDialog, ListingBadges, MergeDialog, Operates, OperatingDialog, PermissionDialog, PublishDialog, SeparateDialog, UnpublishDialog, asPairGym, joinedDate, reasonsText, useText } from './parts';
 import { Photos } from './photos';
+import { PreviewDialog } from './preview';
 
 const LocationPicker = dynamic(() => import('@/components/location-picker').then(m => ({ default: m.LocationPicker })), { ssr: false, loading: () => <SkeletonCard /> });
 
 type Draft = {
-  name: string; cityId: string; districtId: string; neighbourhood: string; location: string; description: string; amenities: string; lat: string; lng: string;
-  publicPhone: string; publicEmail: string; publicWebsite: string; infoSource: string; hours: Hours; checkedToday: boolean;
+  name: string; regionId: string; cityId: string; districtId: string; neighbourhood: string; location: string; description: string; amenities: string; lat: string; lng: string;
+  publicPhone: string; publicEmail: string; publicWebsite: string; infoSource: string; internalNotes: string; social: Partial<Record<Social, string>>; hours: Hours; checkedToday: boolean;
 };
 const draftOf = (l: Listing | null): Draft => ({
-  name: l?.name ?? '', cityId: l?.cityId ?? '', districtId: l?.districtId ?? '', neighbourhood: l?.neighbourhood ?? '', location: l?.location ?? '', description: l?.description ?? '',
+  name: l?.name ?? '', regionId: l?.regionId ?? '', cityId: l?.cityId ?? '', districtId: l?.districtId ?? '', neighbourhood: l?.neighbourhood ?? '', location: l?.location ?? '', description: l?.description ?? '',
   amenities: (l?.amenities ?? []).join(', '), lat: l?.coordinates ? String(l.coordinates.lat) : '', lng: l?.coordinates ? String(l.coordinates.lng) : '',
-  publicPhone: l?.publicPhone ?? '', publicEmail: l?.publicEmail ?? '', publicWebsite: l?.publicWebsite ?? '', infoSource: l?.infoSource ?? '', hours: l?.operatingHours ?? {}, checkedToday: false,
+  publicPhone: l?.publicPhone ?? '', publicEmail: l?.publicEmail ?? '', publicWebsite: l?.publicWebsite ?? '', infoSource: l?.infoSource ?? '', internalNotes: l?.internalNotes ?? '', social: l?.socialLinks ?? {}, hours: l?.operatingHours ?? {}, checkedToday: false,
 });
 /** The server's field name → its value from the form. */
 function bodyOf(d: Draft): Record<string, unknown> {
   const num = (s: string) => (s.trim() === '' ? null : Number(s));
   const [lat, lng] = [num(d.lat), num(d.lng)];
+  const social = Object.fromEntries(SOCIALS.map(k => [k, (d.social[k] ?? '').trim()]).filter(([, v]) => v));
   return {
-    name: d.name.trim(), cityId: d.cityId || null, districtId: d.districtId || null, neighbourhood: d.neighbourhood.trim() || null, location: d.location.trim() || null, description: d.description.trim() || null,
+    // With a city, the server knows the region; the region is sent only on its own.
+    name: d.name.trim(), ...(d.cityId ? {} : { regionId: d.regionId || null }), cityId: d.cityId || null, districtId: d.districtId || null, neighbourhood: d.neighbourhood.trim() || null, location: d.location.trim() || null, description: d.description.trim() || null,
     amenities: d.amenities.split(',').map(a => a.trim()).filter(Boolean), coordinates: lat === null && lng === null ? null : { lat, lng },
-    publicPhone: d.publicPhone.trim() || null, publicEmail: d.publicEmail.trim() || null, publicWebsite: d.publicWebsite.trim() || null, infoSource: d.infoSource.trim(), operatingHours: Object.keys(d.hours).length ? d.hours : null,
+    publicPhone: d.publicPhone.trim() || null, publicEmail: d.publicEmail.trim() || null, publicWebsite: d.publicWebsite.trim() || null, infoSource: d.infoSource.trim(), internalNotes: d.internalNotes.trim() || null, socialLinks: Object.keys(social).length ? social : null, operatingHours: Object.keys(d.hours).length ? d.hours : null,
   };
 }
 const changesOf = (now: Draft, was: Draft) => { const a = bodyOf(now); const b = bodyOf(was); return Object.fromEntries(Object.entries(a).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(b[k]))); };
-const LABEL: Record<string, string> = { name: 'gd.f.name', cityId: 'gd.f.city', districtId: 'gd.f.district', neighbourhood: 'gd.f.neighbourhood', location: 'gd.f.location', description: 'gd.f.description', amenities: 'gd.f.amenities',
+const LABEL: Record<string, string> = { name: 'gd.f.name', regionId: 'gd.f.region', internalNotes: 'gd.notes', socialLinks: 'gd.social', archived: 'gd.status.archived', decision: 'gd.own.said', saidBy: 'gd.own.who', method: 'gd.own.how', decidedOn: 'gd.own.when', cityId: 'gd.f.city', districtId: 'gd.f.district', neighbourhood: 'gd.f.neighbourhood', location: 'gd.f.location', description: 'gd.f.description', amenities: 'gd.f.amenities',
   coordinates: 'gd.pin', publicPhone: 'gd.f.phone', publicEmail: 'gd.f.email', publicWebsite: 'gd.f.website', infoSource: 'gd.f.source', operatingHours: 'gd.hours', infoVerifiedAt: 'gd.col.checked', listingVisibility: 'gd.col.listing', operatingStatus: 'gd.business',
   publicationBasis: 'gd.h.basis', publicationBasisNote: 'gd.pub.note', permission: 'gd.photo.who', permissionNote: 'gd.photo.note' };
 
@@ -64,19 +67,21 @@ function HoursFields({ value, onChange, error }: { value: Hours; onChange: (h: H
 const DATED = /^\d{4}-\d{2}-\d{2}T/;
 function History({ id, token, version, areas }: { id: string; token: string; version: string; areas: Area[] }) {
   const tx = useText(); const { t } = useApp();
-  const [items, setItems] = useState<HistoryItem[] | null>(null); const [more, setMore] = useState(false); const [page, setPage] = useState(1); const [failed, setFailed] = useState(false); const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<HistoryItem[] | null>(null); const [more, setMore] = useState(false); const [page, setPage] = useState(1); const [failed, setFailed] = useState(false); const [busy, setBusy] = useState(false); const [checks, setChecks] = useState(false);
   const load = useCallback(async (n: number) => {
     setBusy(true); setFailed(false);
-    try { const r = await directoryApi.history(token, id, n); setItems(old => (n === 1 ? r.items : [...(old ?? []), ...r.items])); setMore(r.more); setPage(n); } catch { setFailed(true); } finally { setBusy(false); }
-  }, [token, id]);
+    try { const r = await directoryApi.history(token, id, n, checks ? 'checked' : undefined); setItems(old => (n === 1 ? r.items : [...(old ?? []), ...r.items])); setMore(r.more); setPage(n); } catch { setFailed(true); } finally { setBusy(false); }
+  }, [token, id, checks]);
   useEffect(() => { load(1); }, [load, version]);
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Dar_es_Salaam' });
-  const VALUE: Record<string, string> = { listingVisibility: 'gd.status.', operatingStatus: 'gd.op.', publicationBasis: 'gd.basis.', permission: 'gd.perm.' };
+  const VALUE: Record<string, string> = { listingVisibility: 'gd.status.', operatingStatus: 'gd.op.', publicationBasis: 'gd.basis.', permission: 'gd.perm.', decision: 'gd.own.', method: 'gd.own.how.' };
   const show = (field: string, v: unknown): string => {
     if (v === null || v === '' || (Array.isArray(v) && !v.length) || v === 'none') return tx('gd.h.empty');
     if (VALUE[field]) return tx(`${VALUE[field]}${v}`);
     if (['cityId', 'districtId', 'regionId'].includes(field)) return areas.find(a => a.id === v)?.name ?? String(v);
     if (field === 'coordinates') { const c = v as { lat: number; lng: number }; return `${c.lat}, ${c.lng}`; }
+    if (field === 'socialLinks') return Object.values(v as Record<string, string>).join(', ');
+    if (typeof v === 'boolean') return tx(v ? 'gd.yes' : 'gd.no');
     if (field === 'operatingHours') return Object.entries(v as Hours).map(([d, w]) => `${tx(`gd.day.${d}`)} ${w!.open}–${w!.close}`).join(', ');
     if (typeof v === 'string' && DATED.test(v)) return when(v);
     return Array.isArray(v) ? v.join(', ') : String(v);
@@ -85,15 +90,16 @@ function History({ id, token, version, areas }: { id: string; token: string; ver
   const worth = (i: HistoryItem) => i.changes.filter(c => LABEL[c.field] && show(c.field, c.from) !== show(c.field, c.to));
   if (failed && !items) return <ErrorState title={t('common.somethingWrong')} onRetry={() => load(1)} retryLabel={t('common.tryAgain')} />;
   if (!items) return <SkeletonCard lines={5} />;
-  if (!items.length) return <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.h.none')}</p>;
   return (
     <Card className="p-5">
+      <div role="group" aria-label={tx('gd.views')} className="mb-3 flex flex-wrap gap-2"><FilterChip selected={!checks} onClick={() => setChecks(false)}>{tx('gd.h.all')}</FilterChip><FilterChip selected={checks} onClick={() => setChecks(true)} data-testid="gd-history-checked">{tx('gd.h.checks')}</FilterChip></div>
+      {!items.length && <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.h.none')}</p>}
       <ol className="divide-y divide-[var(--color-border-secondary)]" data-testid="gd-history">
         {items.map(i => (
           <li key={i.id} className="py-3">
             <div className="font-semibold">{(() => { const k = `gd.h.${i.action}`; const s = tx(k); return s && s !== 'undefined' && s !== k ? s : tx('gd.h.other'); })()}</div>
             <div className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.h.by', { who: i.by ?? tx('gd.h.someone'), when: when(i.at) })}</div>
-            {i.reason && <p className="mt-1 text-sm [overflow-wrap:anywhere]">{tx('gd.reason')}: {i.reason}</p>}
+            {i.reason && <p className="mt-1 text-sm [overflow-wrap:anywhere]">{tx(i.action === 'gym_directory_checked' ? 'gd.checked.note' : 'gd.reason')}: {['owner_declined', 'owner_withdrew'].includes(i.reason) ? tx(`gd.problem.${i.reason}`) : i.reason}</p>}
             {worth(i).length > 0 && <ul className="mt-1 text-sm">{worth(i).map(c => <li key={c.field} className="[overflow-wrap:anywhere]"><span className="text-[var(--color-fg-tertiary)]">{tx(LABEL[c.field])}:</span> {show(c.field, c.from)} → {show(c.field, c.to)}</li>)}</ul>}
           </li>))}
       </ol>
@@ -108,7 +114,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
   const [listing, setListing] = useState<Listing | null>(null); const [saved, setSaved] = useState<Draft>(draftOf(null)); const [draft, setDraft] = useState<Draft>(draftOf(null));
   const [failed, setFailed] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [errors, setErrors] = useState<Record<string, string>>({}); const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'details' | 'history'>('details'); const [map, setMap] = useState(false);
-  const [dialog, setDialog] = useState<'publish' | 'unpublish' | 'operating' | 'separate' | null>(null); const [compare, setCompare] = useState<Match | null>(null); const [found, setFound] = useState<Match[] | null>(null);
+  const [dialog, setDialog] = useState<'publish' | 'unpublish' | 'operating' | 'separate' | 'permission' | 'archive' | 'checked' | 'preview' | null>(null); const [compare, setCompare] = useState<Match | null>(null); const [found, setFound] = useState<Match[] | null>(null);
   const [stale, setStale] = useState(false); const [kept, setKept] = useState<Record<string, unknown> | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const changes = useMemo(() => changesOf(draft, saved), [draft, saved]);
@@ -152,7 +158,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       setFound(null);
       if (code === 'listing_changed') setStale(true);
       else if (code === 'invalid_field' && body.field) {
-        const known = ['required', 'too_long'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'publicEmail', 'publicWebsite', 'coordinates', 'operatingHours'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field';
+        const known = ['required', 'too_long'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'publicEmail', 'publicWebsite', 'coordinates', 'operatingHours', 'socialLinks'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field';
         setErrors({ [body.field]: tx(known) }); setError(tx('gd.err.form'));
         setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       } else setError(tx(errorKey(e)));
@@ -168,11 +174,6 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
     }
     save();
   }
-  async function checked() {
-    if (!token || !listing) return;
-    setBusy(true); setError(null);
-    try { acted(await directoryApi.act(token, listing.id, 'verified', { version: listing.version })); toast.success(tx('gd.checkedDone')); } catch (e) { if (errorCode(e) === 'listing_changed') setStale(true); else setError(tx(errorKey(e))); } finally { setBusy(false); }
-  }
   async function notDuplicate(m: Match) {
     if (!token || !listing) return;
     try { acted(await directoryApi.act(token, listing.id, 'not-duplicate', { gymId: m.id })); toast.success(tx('gd.dup.remembered')); } catch (e) { setError(tx(errorKey(e))); }
@@ -182,31 +183,36 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
   if (failed) return <div className="space-y-4">{back}<ErrorState title={failed} onRetry={load} retryLabel={t('common.tryAgain')} pageHeading /></div>;
   if (id && !listing) return <div className="space-y-4" aria-busy="true">{back}<SkeletonCard lines={6} /></div>;
 
-  const merged = !!listing?.mergedIntoGymId;
-  const cities = areas.filter(a => a.level === 'city'); const districts = areas.filter(a => a.level === 'district' && a.parentId === draft.cityId);
+  const merged = !!listing?.mergedIntoGymId; const archived = !!listing?.archivedAt; const manage = !!listing?.can.manage;
+  // Not a draft any more, and the person is not a supervisor: they may read it, mark it checked and record the owner's answer.
+  const locked = !!listing && !listing.can.edit;
+  const regions = areas.filter(a => a.level === 'region'); const cities = areas.filter(a => a.level === 'city' && (!draft.regionId || a.parentId === draft.regionId)); const districts = areas.filter(a => a.level === 'district' && a.parentId === draft.cityId);
   const published = listing?.listingVisibility === 'published';
+  // Publishable now, or the policy accepts another reason and nothing but the missing permission stands in the way.
+  const publishable = !!listing && (listing.publication.eligible || (listing.publication.acceptedBases.length > 1 && listing.publication.problems.every(x => x === 'owner_permission_missing')));
   const lat = Number(draft.lat); const lng = Number(draft.lng); const pinned = draft.lat.trim() !== '' && draft.lng.trim() !== '' && Number.isFinite(lat) && Number.isFinite(lng);
-  const field = (k: 'name' | 'neighbourhood' | 'location' | 'publicPhone' | 'publicEmail' | 'publicWebsite' | 'infoSource' | 'amenities', props: { type?: string; max?: number; hint?: string; required?: boolean } = {}) => (
-    <Field label={tx(LABEL[k])} error={errors[k]} hint={props.hint} required={props.required}><Input type={props.type ?? 'text'} maxLength={props.max} value={draft[k]} disabled={merged} onChange={e => set({ [k]: e.target.value })} data-testid={`gd-${k}`} /></Field>
+  const field = (k: 'name' | 'neighbourhood' | 'location' | 'publicPhone' | 'publicEmail' | 'publicWebsite' | 'infoSource' | 'amenities' | 'internalNotes', props: { type?: string; max?: number; hint?: string; required?: boolean } = {}) => (
+    <Field label={tx(LABEL[k])} error={errors[k]} hint={props.hint} required={props.required}><Input type={props.type ?? 'text'} maxLength={props.max} value={draft[k]} disabled={locked} onChange={e => set({ [k]: e.target.value })} data-testid={`gd-${k}`} /></Field>
   );
   const details = (
     <form ref={formRef} id="gd-form" onSubmit={submit} noValidate className="space-y-4">
       <Section title={tx('gd.about')} hint={tx('gd.about.hint')}>
         <div className="grid gap-4 sm:grid-cols-2">
           {field('name', { max: 160, required: true })}
-          <Field label={tx('gd.f.city')} error={errors.cityId}><Select value={draft.cityId} disabled={merged} onChange={e => set({ cityId: e.target.value, districtId: '' })} data-testid="gd-city"><option value="">{tx('gd.f.notSet')}</option>{cities.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
-          {districts.length > 0 && <Field label={tx('gd.f.district')} error={errors.districtId}><Select value={draft.districtId} disabled={merged} onChange={e => set({ districtId: e.target.value })}><option value="">{tx('gd.f.notSet')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
+          <Field label={tx('gd.f.region')} error={errors.regionId}><Select value={draft.regionId} disabled={locked} onChange={e => set({ regionId: e.target.value, cityId: '', districtId: '' })} data-testid="gd-region"><option value="">{tx('gd.f.notSet')}</option>{regions.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+          <Field label={tx('gd.f.city')} error={errors.cityId}><Select value={draft.cityId} disabled={locked} onChange={e => set({ cityId: e.target.value, districtId: '', ...(e.target.value ? { regionId: areas.find(a => a.id === e.target.value)?.parentId ?? draft.regionId } : {}) })} data-testid="gd-city"><option value="">{tx('gd.f.notSet')}</option>{cities.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+          {districts.length > 0 && <Field label={tx('gd.f.district')} error={errors.districtId}><Select value={draft.districtId} disabled={locked} onChange={e => set({ districtId: e.target.value })}><option value="">{tx('gd.f.notSet')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
           {field('neighbourhood', { max: 120 })}{field('location', { max: 240 })}
-          <div className="sm:col-span-2"><Field label={tx('gd.f.description')} error={errors.description}><Textarea rows={3} maxLength={2000} value={draft.description} disabled={merged} onChange={e => set({ description: e.target.value })} data-testid="gd-description" /></Field></div>
+          <div className="sm:col-span-2"><Field label={tx('gd.f.description')} error={errors.description}><Textarea rows={3} maxLength={2000} value={draft.description} disabled={locked} onChange={e => set({ description: e.target.value })} data-testid="gd-description" /></Field></div>
           <div className="sm:col-span-2">{field('amenities', { hint: tx('gd.f.amenities.hint') })}</div>
         </div>
       </Section>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title={tx('gd.pin')} hint={tx('gd.pin.hint')}>
           <div className="grid grid-cols-2 gap-4">
-            {(['lat', 'lng'] as const).map(k => <Field key={k} label={tx(`gd.f.${k}`)} error={k === 'lat' ? errors.coordinates : undefined}><Input inputMode="decimal" value={draft[k]} disabled={merged} aria-invalid={!!errors.coordinates} onChange={e => set({ [k]: e.target.value })} data-testid={`gd-${k}`} /></Field>)}
+            {(['lat', 'lng'] as const).map(k => <Field key={k} label={tx(`gd.f.${k}`)} error={k === 'lat' ? errors.coordinates : undefined}><Input inputMode="decimal" value={draft[k]} disabled={locked} aria-invalid={!!errors.coordinates} onChange={e => set({ [k]: e.target.value })} data-testid={`gd-${k}`} /></Field>)}
           </div>
-          {!merged && <div className="mt-3 flex flex-wrap gap-2">
+          {!locked && <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="secondary" aria-expanded={map} onClick={() => setMap(m => !m)}>{tx(map ? 'gd.pin.hide' : 'gd.pin.place')}</Button>
             {(draft.lat || draft.lng) && <Button type="button" size="sm" variant="secondary" onClick={() => { set({ lat: '', lng: '' }); setMap(false); }}>{tx('gd.pin.clear')}</Button>}
           </div>}
@@ -214,15 +220,20 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
         </Section>
         <Section title={tx('gd.contact')} hint={tx('gd.contact.hint')}><div className="space-y-4">{field('publicPhone', { type: 'tel' })}{field('publicEmail', { type: 'email', max: 160 })}{field('publicWebsite', { type: 'url', max: 300 })}</div></Section>
       </div>
-      <Section title={tx('gd.hours')} hint={tx('gd.hours.hint')}><fieldset disabled={merged}><legend className="sr-only">{tx('gd.hours')}</legend><HoursFields value={draft.hours} onChange={hours => set({ hours })} error={errors.operatingHours} /></fieldset></Section>
+      <Section title={tx('gd.social')} hint={tx('gd.social.hint')}>
+        <div className="grid gap-4 sm:grid-cols-2">{SOCIALS.map(k => <Field key={k} label={tx(`gd.social.${k}`)}><Input value={draft.social[k] ?? ''} maxLength={300} disabled={locked} aria-invalid={!!errors.socialLinks && !!draft.social[k]} onChange={e => set({ social: { ...draft.social, [k]: e.target.value } })} data-testid={`gd-social-${k}`} /></Field>)}</div>
+        {errors.socialLinks && <p role="alert" className="mt-2 text-sm text-[var(--color-error-700)]">{errors.socialLinks}</p>}
+      </Section>
+      <Section title={tx('gd.hours')} hint={tx('gd.hours.hint')}><fieldset disabled={locked}><legend className="sr-only">{tx('gd.hours')}</legend><HoursFields value={draft.hours} onChange={hours => set({ hours })} error={errors.operatingHours} /></fieldset></Section>
       <Section title={tx('gd.source')}>
         <div className="grid gap-4 sm:grid-cols-2">
           {field('infoSource', { max: 300, required: true, hint: tx('gd.f.source.hint') })}
-          {listing ? <div><div className="mb-1.5 text-sm font-medium">{tx('gd.col.checked')}</div><div className="py-2 text-sm"><Checked row={listing} /></div></div>
+          {listing ? <div><div className="mb-1.5 text-sm font-medium">{tx('gd.col.checked')}</div><div className="py-2 text-sm"><Checked row={listing} />{listing.verification.nextDueAt && <div className="mt-1">{tx('gd.check.next', { date: joinedDate(listing.verification.nextDueAt) ?? '' })}</div>}{listing.checkedBy && <div>{tx('gd.check.by', { who: listing.checkedBy })}</div>}</div></div>
             : <Checkbox label={tx('gd.new.checked')} checked={draft.checkedToday} onChange={e => set({ checkedToday: e.target.checked })} data-testid="gd-new-checked" />}
         </div>
       </Section>
-      {!merged && <div className="flex justify-end"><Button type="submit" loading={busy} disabled={!!listing && !dirty} data-testid="gd-save-end">{tx('gd.save')}</Button></div>}
+      <Section title={tx('gd.notes')} hint={tx('gd.notes.hint')}><Field label={tx('gd.notes')} error={errors.internalNotes}><Textarea rows={3} maxLength={2000} value={draft.internalNotes} disabled={locked} onChange={e => set({ internalNotes: e.target.value })} data-testid="gd-internalNotes" /></Field></Section>
+      {!locked && <div className="flex justify-end"><Button type="submit" loading={busy} disabled={!!listing && !dirty} data-testid="gd-save-end">{tx('gd.save')}</Button></div>}
     </form>
   );
   // An action answers with the whole listing, so it waits for unsaved words to be saved first.
@@ -232,29 +243,43 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
     <div className="relative space-y-4" data-testid="gd-editor">
       {back}
       <PageHeader title={listing?.name ?? tx('gd.new.title')}
-        description={listing ? <span className="inline-flex flex-wrap items-center gap-2"><ListingBadges row={listing} />{merged ? tx('gd.state.merged', { name: listing.mergedInto?.name ?? '' }) : tx(`gd.state.${listing.listingVisibility}`)} {listing.ownershipStatus === 'unclaimed' ? `${tx('gd.unclaimed')}.` : `${tx('gd.owned')}.`}</span> : tx('gd.new.subtitle')}
+        description={listing ? <span className="inline-flex flex-wrap items-center gap-2"><ListingBadges row={listing} />{merged ? tx('gd.state.merged', { name: listing.mergedInto?.name ?? '' }) : archived ? tx('gd.state.archived', { reason: listing.archiveReason ?? '' }) : tx(`gd.state.${listing.listingVisibility}`)} {listing.ownershipStatus === 'unclaimed' ? `${tx('gd.unclaimed')}.` : `${tx('gd.owned')}.`} <span className="text-[var(--color-fg-tertiary)]">{tx('gd.id')}: <span className="select-all [overflow-wrap:anywhere]">{listing.id}</span></span></span> : tx('gd.new.subtitle')}
         actions={<div className="flex flex-wrap gap-2">
-          {listing && merged && <>{listing.mergedInto?.kind === 'listing' && <Button type="button" variant="secondary" onClick={() => onOpen(listing.mergedInto!.id)}>{tx('gd.state.mergedOpen', { name: listing.mergedInto.name })}</Button>}<Button type="button" variant="secondary" onClick={() => setDialog('separate')}>{tx('gd.separate')}</Button></>}
-          {listing && !merged && <>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => guarded(checked)}>{tx('gd.checkedToday')}</Button>
-            <Button type="button" variant="secondary" disabled={busy || (!published && listing.operatingStatus === 'permanently_closed')} onClick={() => guarded(() => setDialog(published ? 'unpublish' : 'publish'))} data-testid="gd-visibility">{tx(published ? 'gd.unpublish' : 'gd.publish')}</Button>
+          {listing && merged && <>{listing.mergedInto?.kind === 'listing' && <Button type="button" variant="secondary" onClick={() => onOpen(listing.mergedInto!.id)}>{tx('gd.state.mergedOpen', { name: listing.mergedInto.name })}</Button>}{manage && <Button type="button" variant="secondary" onClick={() => setDialog('separate')}>{tx('gd.separate')}</Button>}</>}
+          {listing && archived && manage && <Button type="button" variant="secondary" onClick={() => setDialog('archive')} data-testid="gd-restore-open">{tx('gd.restore')}</Button>}
+          {listing && <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('preview'))} data-testid="gd-preview-open">{tx('gd.preview')}</Button>}
+          {listing && !merged && !archived && <>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => guarded(() => setDialog('checked'))} data-testid="gd-checked-open">{tx('gd.checkedToday')}</Button>
+            {manage && <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('archive'))} data-testid="gd-archive-open">{tx('gd.archive')}</Button>}
+            {manage && <Button type="button" variant="secondary" disabled={busy || (!published && !publishable)} aria-describedby={!published && !publishable ? 'gd-why-not' : undefined} onClick={() => guarded(() => setDialog(published ? 'unpublish' : 'publish'))} data-testid="gd-visibility">{tx(published ? 'gd.unpublish' : 'gd.publish')}</Button>}
           </>}
-          {!merged && tab === 'details' && <Button type="submit" form="gd-form" loading={busy} disabled={!!listing && !dirty} data-testid="gd-save">{tx('gd.save')}</Button>}
+          {!locked && tab === 'details' && <Button type="submit" form="gd-form" loading={busy} disabled={!!listing && !dirty} data-testid="gd-save">{tx('gd.save')}</Button>}
         </div>} />
       {listing && <Tabs idBase="gd" label={tx('gd.tabs')} value={tab} onChange={setTab} items={[{ key: 'details', label: tx('gd.tab.details') }, { key: 'history', label: tx('gd.tab.history') }]} />}
+      {listing && locked && !merged && !archived && <Alert tone="info">{tx('gd.locked')}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       {stale && <Alert tone="warning"><div className="font-semibold">{tx('gd.changed.title')}</div><div className="font-normal">{tx('gd.changed.body')}</div>
         <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => { setKept(dirty ? changes : null); load(); }} data-testid="gd-load-latest">{tx('gd.changed.load')}</Button></Alert>}
-      {kept && <Alert tone="info"><div className="font-semibold">{tx('gd.changed.kept')}</div><ul className="font-normal" data-testid="gd-kept">{Object.entries(kept).map(([k, v]) => <li key={k} className="[overflow-wrap:anywhere]">{tx(LABEL[k] ?? 'gd.h.other')}: {k === 'cityId' || k === 'districtId' ? (areas.find(a => a.id === v)?.name ?? tx('gd.h.empty')) : typeof v === 'string' ? v : JSON.stringify(v)}</li>)}</ul></Alert>}
-      <div aria-live="polite">{listing && !merged && listing.duplicates.length > 0 && (
+      {kept && <Alert tone="info"><div className="font-semibold">{tx('gd.changed.kept')}</div><ul className="font-normal" data-testid="gd-kept">{Object.entries(kept).map(([k, v]) => <li key={k} className="[overflow-wrap:anywhere]">{tx(LABEL[k] ?? 'gd.h.other')}: {['regionId', 'cityId', 'districtId'].includes(k) ? (areas.find(a => a.id === v)?.name ?? tx('gd.h.empty')) : typeof v === 'string' ? v : JSON.stringify(v)}</li>)}</ul></Alert>}
+      <div aria-live="polite">{listing && !merged && !archived && listing.duplicates.length > 0 && (
         <Alert tone="warning"><div className="font-semibold">{tx('gd.dup.title')}</div>
           <ul className="mt-1 space-y-2 font-normal">{listing.duplicates.map(m => (
             <li key={m.id} className="flex flex-wrap items-center gap-2"><span className="[overflow-wrap:anywhere]">{m.name} ({[tx(`gd.kind.${m.kind}`), areaText(m.area), reasonsText(tx, m)].filter(Boolean).join(', ')})</span>
-              <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.dup.compareNamed', { name: m.name })} onClick={() => guarded(() => setCompare(m))}>{tx('gd.dup.compare')}</Button>
+              {manage && <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.dup.compareNamed', { name: m.name })} onClick={() => guarded(() => setCompare(m))}>{tx('gd.dup.compare')}</Button>}
               <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.dup.notNamed', { name: m.name })} onClick={() => guarded(() => notDuplicate(m))}>{tx('gd.dup.not')}</Button></li>))}</ul></Alert>)}</div>
       {!listing ? <>{details}<p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.new')}</p></> : <>
         <TabPanel idBase="gd" tabKey="details" active={tab === 'details'} className="space-y-4">
-          {!merged && <Card className="flex flex-wrap items-center justify-between gap-3 p-5"><div><h2 className="text-lg font-semibold">{tx('gd.opStatus')}</h2><div className="mt-1 text-sm"><Operates status={listing.operatingStatus} /></div></div>
+          {!merged && !archived && listing.missing.length > 0 && <Card className="p-5" data-testid="gd-missing"><h2 className="text-lg font-semibold">{tx('gd.missing')}</h2><p className="mt-1 text-sm">{listing.missing.map(k => tx(`gd.missing.${k}`)).join(', ')}</p></Card>}
+          <Card className="p-5" data-testid="gd-owner-permission">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0"><h2 className="text-lg font-semibold">{tx('gd.own')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.own.about')}</p></div>
+              {!merged && !archived && <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('permission'))} data-testid="gd-permission-open">{tx('gd.own.record')}</Button>}
+            </div>
+            <div className="mt-3"><Badge tone={({ granted: 'success', declined: 'danger', withdrawn: 'danger', none: 'gray' } as const)[listing.permission.status]}>{tx(`gd.own.status.${listing.permission.status}`)}</Badge></div>
+            {listing.permission.history.length > 0 && <ul className="mt-3 space-y-2 text-sm" data-testid="gd-permission-history">{listing.permission.history.map(h => <li key={h.recordedAt} className="[overflow-wrap:anywhere]"><span className="font-semibold">{tx(`gd.own.${h.decision}`)}</span>: {h.saidBy}, {tx(`gd.own.how.${h.method}`).toLowerCase()}, {joinedDate(h.decidedOn)}{h.note ? `. ${h.note}` : ''} <span className="text-[var(--color-fg-tertiary)]">({tx('gd.own.recordedBy', { who: h.recordedBy ?? tx('gd.h.someone') })})</span></li>)}</ul>}
+            {!published && !merged && !archived && <p id="gd-why-not" className="mt-3 text-sm" data-testid="gd-why-not">{!publishable ? `${tx('gd.notYet')} ${listing.publication.problems.map(x => tx(`gd.problem.${x}`)).join(' ')}` : tx(manage ? 'gd.canPublish' : 'gd.canPublish.supervisor')}</p>}
+          </Card>
+          {!locked && <Card className="flex flex-wrap items-center justify-between gap-3 p-5"><div><h2 className="text-lg font-semibold">{tx('gd.opStatus')}</h2><div className="mt-1 text-sm"><Operates status={listing.operatingStatus} /></div></div>
             <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('operating'))} data-testid="gd-operating-open">{tx('gd.opStatus.change')}</Button></Card>}
           {details}
           <Photos listing={listing} token={token!} onChange={acted} />
@@ -265,6 +290,10 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       {listing && dialog === 'unpublish' && <UnpublishDialog listing={listing} token={token!} onDone={acted} onClose={() => setDialog(null)} />}
       {listing && dialog === 'operating' && <OperatingDialog listing={listing} token={token!} onDone={acted} onClose={() => setDialog(null)} />}
       {listing && dialog === 'separate' && <SeparateDialog listing={listing} token={token!} onDone={l => { take(l, true); onChanged(); }} onClose={() => setDialog(null)} />}
+      {listing && dialog === 'permission' && <PermissionDialog listing={listing} token={token!} onDone={acted} onClose={() => setDialog(null)} />}
+      {listing && dialog === 'archive' && <ArchiveDialog listing={listing} token={token!} onDone={l => { take(l, true); onChanged(); }} onClose={() => setDialog(null)} />}
+      {listing && dialog === 'checked' && <CheckedDialog listing={listing} token={token!} onDone={acted} onClose={() => setDialog(null)} />}
+      {listing && dialog === 'preview' && <PreviewDialog listing={listing} onClose={() => setDialog(null)} />}
       {listing && compare && <MergeDialog gyms={[{ ...compare }, asPairGym(listing)]} why={compare} token={token!} onClose={() => setCompare(null)} onDifferent={acted}
         onMerged={(from, kept2) => { onChanged(); if (from.id === listing.id) take(from, true); else if (kept2 === listing.id) load(); }} />}
       {found && <FoundDialog matches={found} busy={busy} onClose={() => setFound(null)} onSave={() => save(found.map(m => m.id))} onOpen={m => leave(() => { setFound(null); onOpen(m.id); })} />}

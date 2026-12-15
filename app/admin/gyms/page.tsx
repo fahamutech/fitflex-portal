@@ -80,6 +80,7 @@ export default function GymsPage() {
   const [needsPayoutOnly, setNeedsPayoutOnly] = useState(false);
   const [payoutRequiredIds, setPayoutRequiredIds] = useState<string[]>([]);
   const linkedPayoutGymHandled = useRef(false);
+  const linkedGymHandled = useRef(false);
 
   // Phase 2B S6: the list failed to load. Shown with a retry, never as an empty list.
   const [loadFailed, setLoadFailed] = useState(false);
@@ -113,6 +114,18 @@ export default function GymsPage() {
     const gym = gyms.find(g => g.id === id);
     if (gym) setPayoutGym(gym);
     history.replaceState(null, '', window.location.pathname);
+  }, [gyms]);
+
+  // /admin/gyms?gym=<gymId> (linked from the gym directory's map) opens that gym's details once.
+  useEffect(() => {
+    if (linkedGymHandled.current || !gyms.length) return;
+    const id = new URLSearchParams(window.location.search).get('gym');
+    if (!id) return;
+    linkedGymHandled.current = true;
+    const gym = gyms.find(g => g.id === id);
+    if (gym) openDetail(gym);
+    history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gyms]);
 
   /** A payout owner was named or cleared: show the new answer everywhere. */

@@ -1,0 +1,162 @@
+// Gym directory Phase 2 corrections, on a computer: who may do what, the owner's permission, the dashboard, the map, the
+// checking queue, archive, preview and search by ID. A REAL local backend on an isolated test database.
+import { expect, test } from '@playwright/test';
+import { REP, ROOT, STAFF, act, add, agreed, api, flagOn, get, name, offline, open, run, shot, signIn, sql } from './gym-directory.helpers';
+
+test.skip(!flagOn, 'needs the real backend');
+test.beforeEach(({ context }) => offline(context));
+const show = async (id: string) => { expect((await agreed(id)).status).toBe(200); expect((await act(id, 'visibility', { listingVisibility: 'published', reason: 'ready' })).status).toBe(200); };
+
+test('a field representative: drafts can be edited and the owner\'s answer recorded; nothing offers publishing, merging or archiving', async ({ page }) => {
+  const draft = await add('Rep draft'); const live = await add('Rep live'); await show(live.id);
+  await signIn(page, REP); await open(page, draft.id);
+  await page.getByTestId('gd-description').fill('Added by the representative');
+  await page.getByTestId('gd-save').click();
+  await expect(page.getByTestId('gd-save')).toBeDisabled();
+  for (const id of ['gd-visibility', 'gd-archive-open']) await expect(page.getByTestId(id)).toHaveCount(0);
+  await page.getByTestId('gd-permission-open').click();
+  await page.getByLabel('The owner agreed').check(); await page.getByTestId('gd-said-by').fill('Juma, owner'); await page.getByTestId('gd-said-how').selectOption('visit');
+  await page.getByTestId('gd-permission-confirm').click();
+  await expect(page.getByTestId('gd-why-not')).toHaveText('It is ready for a directory supervisor to publish.');
+  // A published listing is for a supervisor: it can be read, checked and have the owner's answer recorded.
+  await open(page, live.id);
+  await expect(page.getByText('only a directory supervisor can change it')).toBeVisible();
+  await expect(page.getByTestId('gd-name')).toBeDisabled();
+  await expect(page.getByTestId('gd-save')).toHaveCount(0);
+  await expect(page.getByTestId('gd-checked-open')).toBeVisible();
+  await page.goto('/admin/gym-directory?section=list');
+  await expect(page.getByTestId('gd-row').first()).toBeVisible();
+  await expect(page.getByTestId('gd-pairs-open')).toHaveCount(0);
+  // The server says the same, whichever page or tool asks.
+  for (const [p, body] of [[`records/${draft.id}/visibility`, { listingVisibility: 'published', reason: 'r' }], [`records/${draft.id}/archive`, { reason: 'r' }], [`records/${draft.id}/merge`, { intoGymId: live.id, reason: 'r' }]] as const) expect((await api('POST', `/admin/gym-directory/${p}`, body, REP)).status).toBe(403);
+  expect((await api('POST', `/admin/gyms/${draft.id}/state`, { listingVisibility: 'published', reason: 'r' }, { ...REP, aclPermissions: ['gyms'] })).status).toBe(403);
+});
+
+test('when the owner changes their mind the listing is unpublished at once, and cannot be published again', async ({ page }) => {
+  const l = await add('Withdrawn'); await show(l.id);
+  await signIn(page); await open(page, l.id);
+  await expect(page.getByTestId('gd-visibility')).toHaveText('Unpublish');
+  await page.getByTestId('gd-permission-open').click();
+  await page.getByLabel('The owner changed their mind').check();
+  await expect(page.getByTestId('gd-permission')).toContainText('Saving this unpublishes it at once.');
+  await page.getByTestId('gd-said-by').fill('Asha Mushi, owner'); await page.getByTestId('gd-said-how').selectOption('message');
+  await page.getByTestId('gd-permission-confirm').click();
+  await expect(page.getByTestId('gd-visibility')).toHaveText('Publish');
+  await expect(page.getByTestId('gd-visibility')).toBeDisabled();
+  await expect(page.getByTestId('gd-why-not')).toContainText('The owner changed their mind.');
+  expect((await get(l.id)).listingVisibility).toBe('unlisted');
+  await shot(page, '11-withdrawn');
+});
+
+test('overview: listings and partner gyms are counted apart, and a count opens its records', async ({ page }) => {
+  await add('Counted', { regionId: 'tz-dodoma' });
+  const made = await api('POST', '/admin/gyms', { name: name('Partner'), tier: 'standard', location: 'Arusha', perVisitRate: 5000, commissionRate: 12, coordinates: { lat: -3.3731, lng: 36.6858 } }, ROOT);
+  expect(made.status, JSON.stringify(made.body)).toBe(200);
+  const o = (await api('GET', '/admin/gym-directory/overview')).body;
+  await signIn(page); await page.goto('/admin/gym-directory');
+  const count = (id: string) => page.getByTestId(`gd-count-${id}`).locator('span').first();
+  await expect(count('total')).toHaveText(String(o.listings.total));
+  await expect(count('draft')).toHaveText(String(o.listings.draft));
+  await expect(count('due')).toHaveText(String(o.verification.never + o.verification.overdue));
+  await expect(page.getByTestId('gd-partners')).toContainText('Counted apart from the listings above');
+  await expect(page.getByRole('region', { name: 'By region' }).getByRole('row', { name: /Dodoma/ })).toBeVisible();
+  await expect(page.getByText(`Active partners with no area filled in, not counted here: ${o.coverage.activePartnersWithoutRegion}`).first()).toBeVisible();
+  await shot(page, '12-overview');
+  await page.getByTestId('gd-count-draft').click();
+  await expect(page).toHaveURL(/section=list/);
+  await expect(page.getByTestId('gd-view-draft')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('map: kinds are told apart, filters narrow it, a marker opens the record, and gyms without a pin are listed', async ({ page }) => {
+  const at = (lat: number, lng: number) => ({ coordinates: { lat, lng } });
+  const pinned = await add('Map Stone Town', { cityId: 'tz-znz-city', ...at(-6.1622, 39.1921) }); await add('Map nowhere', { regionId: 'tz-znz' });
+  const closed = await add('Map closed', { cityId: 'tz-arusha-city', ...at(-3.3869, 36.683) }); await act(closed.id, 'operating', { operatingStatus: 'temporarily_closed', reason: 'Repairs' });
+  await signIn(page); await page.goto('/admin/gym-directory?section=map');
+  await page.getByTestId('gd-map-region').selectOption('tz-znz');
+  await expect(page.getByTestId('gd-map-list')).toContainText(name('Map Stone Town'));
+  await expect(page.getByTestId('gd-map-list')).not.toContainText(name('Map closed'));
+  await expect(page.getByTestId('gd-map-missing')).toContainText(name('Map nowhere'));
+  await page.getByTestId('gd-map-region').selectOption('');
+  await page.getByTestId('gd-map-operating').selectOption('temporarily_closed');
+  await expect(page.getByTestId('gd-map-list')).toContainText(name('Map closed'));
+  await expect(page.getByTestId('gd-map-list')).not.toContainText(name('Map Stone Town'));
+  await page.getByTestId('gd-map-operating').selectOption('');
+  await page.getByTestId('gd-map-commercial').selectOption('active');
+  await expect(page.getByTestId('gd-map-list').or(page.getByText('No gym matches.'))).not.toContainText(name('Map'));
+  await page.getByTestId('gd-map-commercial').selectOption('');
+  await shot(page, '13-map');
+  // One gym left in view: its own marker, by keyboard.
+  await page.getByTestId('gd-map-region').selectOption('tz-znz'); await page.getByTestId('gd-map-kind').selectOption('draft');
+  const marker = page.getByTestId('gd-map').getByRole('button', { name: `${name('Map Stone Town')}, Draft listing` });
+  for (let i = 0; i < 8 && !(await marker.count()); i++) { await page.getByTestId('gd-map').getByRole('button', { name: /gyms here/ }).first().click(); await page.waitForTimeout(500); }
+  await marker.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: name('Map Stone Town') })).toBeVisible();
+  expect(page.url()).toContain(pinned.id);
+});
+
+test('checking queue: never checked and overdue, with dates and who; marking one clears it and is kept in the history', async ({ page }) => {
+  const old = await add('Checked long ago', { checkedToday: true });
+  await sql('UPDATE "Gym" SET "infoVerifiedAt" = $1 WHERE id = $2', ['2026-01-10T09:00:00.000Z', old.id]);
+  await signIn(page); await page.goto('/admin/gym-directory?section=check');
+  await expect(page.getByText('Nothing is unpublished or deleted when a check is late.')).toBeVisible();
+  await page.getByTestId('gd-queue-overdue').click();
+  const row = page.getByTestId('gd-queue-row').filter({ hasText: name('Checked long ago') });
+  await expect(row).toContainText('Overdue'); await expect(row).toContainText('10 Jan 2026'); await expect(row).toContainText('10 Jul 2026'); await expect(row).not.toContainText('Nobody yet');
+  await page.getByTestId('gd-queue-due').click(); await expect(page.getByTestId('gd-queue-row').first()).toBeVisible(); await shot(page, '14-queue');
+  await page.getByTestId('gd-queue-overdue').click();
+  await row.getByRole('button', { name: /checked today/ }).click();
+  await page.getByTestId('gd-checked-note').fill('Called the front desk');
+  await page.getByTestId('gd-checked-confirm').click();
+  await expect(row).toHaveCount(0);
+  await open(page, old.id);
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByTestId('gd-history')).toContainText('Called the front desk');
+  await page.getByTestId('gd-history-checked').click();
+  await expect(page.getByTestId('gd-history').locator(':scope > li')).toHaveCount(2); // when it was added, and now
+  expect((await get(old.id)).verification.status).toBe('ok');
+});
+
+test('archive takes a listing away and restore brings it back unpublished', async ({ page }) => {
+  const l = await add('Archive me'); await show(l.id);
+  await signIn(page); await open(page, l.id);
+  await page.getByTestId('gd-archive-open').click();
+  await page.getByTestId('gd-reason').fill('Added by mistake');
+  await page.getByTestId('gd-archive-confirm').click();
+  await expect(page.getByText('Archived: Added by mistake')).toBeVisible();
+  await expect(page.getByTestId('gd-name')).toBeDisabled();
+  await page.goto('/admin/gym-directory?section=list');
+  await page.getByTestId('gd-search').fill(name('Archive me')); await expect(page.getByTestId('gd-row')).toHaveCount(0);
+  await page.getByTestId('gd-view-archived').click(); await expect(page.getByTestId('gd-row')).toHaveCount(1);
+  await open(page, l.id);
+  await page.getByTestId('gd-restore-open').click(); await page.getByTestId('gd-reason').fill('It is a real gym'); await page.getByTestId('gd-restore-confirm').click();
+  await expect(page.getByTestId('gd-name')).toBeEnabled();
+  expect((await get(l.id)).listingVisibility).not.toBe('published');
+});
+
+test('social links, internal notes, search by ID, and a preview without anything internal', async ({ page }) => {
+  const l = await add('Preview', { cityId: 'tz-znz-city', neighbourhood: 'Mlandege' });
+  await signIn(page); await page.goto('/admin/gym-directory?section=list');
+  await page.getByTestId('gd-search').fill(l.id); await expect(page.getByTestId('gd-row')).toHaveCount(1);
+  await page.getByTestId('gd-row').getByRole('button').first().click();
+  await page.getByTestId('gd-social-instagram').fill('https://example.com/gym');
+  await page.getByTestId('gd-save').click();
+  await expect(page.getByText("Use a link to the gym's own page on that site, or @name.")).toBeVisible();
+  await page.getByTestId('gd-social-instagram').fill(`@e2e_${run}`);
+  await page.getByTestId('gd-internalNotes').fill('Ask for the new manager');
+  await page.getByTestId('gd-save').click();
+  await expect(page.getByTestId('gd-social-instagram')).toHaveValue(new RegExp(`instagram\\.com/e2e_${run}`));
+  await page.getByTestId('gd-preview-open').click();
+  const preview = page.getByTestId('gd-preview');
+  await expect(preview).toContainText('Mlandege'); await expect(preview).toContainText('Instagram'); await expect(preview).toContainText('Information only');
+  await expect(preview).not.toContainText(/Ask for the new manager|Visited by staff/);
+  await shot(page, '15-preview');
+});
+
+test('the scopes on the users page: adding drafts and supervising are separate', async ({ page }) => {
+  await signIn(page, ROOT); await page.goto('/admin/users');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: /add|new|create/i }).first().click();
+  await expect(page.getByText('Gym directory: add and edit drafts').first()).toBeVisible();
+  await expect(page.getByText('Gym directory: publish, merge and archive').first()).toBeVisible();
+  expect(STAFF.aclPermissions).toEqual(['directory_manage']);
+});
