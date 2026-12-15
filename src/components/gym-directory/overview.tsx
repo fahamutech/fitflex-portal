@@ -49,7 +49,7 @@ export function DirectoryOverview({ onShow }: { onShow: (to: { section: 'list' |
         <Tile id="due" n={v.never + v.overdue} label={tx('gd.view.due')} note={tx('gd.ov.due.note', { never: v.never, overdue: v.overdue, soon: v.due_soon })} to={{ section: 'check' }} />
         <Tile id="no-pin" n={l.missingPin} label={tx('gd.view.no_pin')} to={list('no_pin')} />
         <Tile id="duplicates" n={l.duplicatePairs} label={tx('gd.dup.list.title')} to={list('duplicate')} />
-        <Tile id="no-permission" n={o.none} label={tx('gd.view.permission_missing')} note={tx('gd.ov.permission.note', { yes: o.granted, no: o.declined + o.withdrawn })} to={list('permission_missing')} />
+        <Tile id="no-permission" n={o.none} label={tx('gd.view.permission_missing')} note={tx('gd.ov.permission.note2', { yes: o.granted, no: o.declined + o.withdrawn, conflict: o.conflict ?? 0 })} to={list('permission_missing')} />
       </Group>
       <section className="space-y-3" data-testid="gd-partners"><div><h2 className="text-lg font-semibold">{tx('gd.ov.partnersTitle')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.ov.partners.about')}</p></div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

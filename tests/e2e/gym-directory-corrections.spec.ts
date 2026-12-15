@@ -178,6 +178,8 @@ test('national areas: every region of Tanzania, districts follow the region, and
   // Saved in the directory's own areas; the targeting area (used by promotions and the shop) is left empty.
   await expect.poll(stored).toEqual({ adminRegionId: 'tzr-kagera', adminDistrictId: 'tzd-kagera-bukoba-city', regionId: null });
   await expect(page.getByTestId('gd-editor')).toBeVisible();
+  // The editor reloads the saved listing after the first save; wait for it, or the reload puts Kagera back.
+  await expect(page.getByTestId('gd-district')).toHaveValue('tzd-kagera-bukoba-city');
   // Changing the region clears the district.
   await region.selectOption({ label: 'Pemba South' });
   await expect(page.getByTestId('gd-district')).toHaveValue('');
