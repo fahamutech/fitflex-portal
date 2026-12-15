@@ -6319,6 +6319,7 @@ export const messages = {
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
+    ...partnerCostMessages.en,
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.en,
@@ -12782,6 +12783,7 @@ export const messages = {
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
+    ...partnerCostMessages.sw,
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.sw,
@@ -12930,6 +12932,7 @@ import { kpiTargetMessages } from './i18n-kpi-targets';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';
+import { partnerCostMessages } from './i18n-partner-costs';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
 import { ownerMembersMessages } from './i18n-owner-members';
