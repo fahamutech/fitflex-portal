@@ -93,6 +93,24 @@ test.describe('event form', () => {
     await expect(page.getByTestId('step-heading')).toContainText('Categories');
   });
 
+  test('a server refusal names its limits instead of "{min}" (live test 2026-12-16)', async ({ page }) => {
+    const mock = await wizard(page, 'venue');
+    mock.on('PATCH', PATCH, () => ({ status: 422, json: { error: 'event_invalid', fields: [{ path: 'venue.name', code: 'length', min: 1, max: 20000 }] } }));
+    await page.getByTestId('ev-venueName').fill('Coco Beach again');
+    await page.getByTestId('wizard-save-draft').click();
+    await expect(page.getByText('Use between 1 and 20,000 characters.')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('{min}');
+  });
+
+  test('a distance refused in metres shows its limits in kilometres (live test 2026-12-16)', async ({ page }) => {
+    const mock = await wizard(page, 'categories');
+    mock.on('PATCH', PATCH, () => ({ status: 422, json: { error: 'event_invalid', fields: [{ path: 'categories[0].distanceM', code: 'range', min: 500, max: 250000 }] } }));
+    await page.getByTestId('ev-categories-0-name').fill('Half marathon');
+    await page.getByTestId('wizard-save-draft').click();
+    await expect(page.getByText('Enter a number from 0.5 to 250.')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('{max}');
+  });
+
   test('the map has no pin until one is placed; a saved pin shows', async ({ page }) => {
     await wizard(page, 'venue', { venue: { name: 'Coco Beach', address: 'Toure Drive', city: 'Dar es Salaam', region: 'dar', lat: null, lng: null } });
     const map = page.getByTestId('ev-pin').locator('.leaflet-container');
