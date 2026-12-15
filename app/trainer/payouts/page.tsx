@@ -52,9 +52,12 @@ export default function TrainerPayoutsPage() {
   const blocked = list && list.payoutReady === false ? (
     <Alert tone="warning">
       <span data-testid="tr-payout-blocked">{fmt(t('vendor.payouts.blocked'), { reason: t(payoutWhyKey(list.payoutBlockedBy)) })}</span>
-      {PARTNER_VERIFICATION
-        ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/trainer/verification/" data-testid="tr-payout-open-verification">{t('pv.open')}</Link></span>
-        : <span className="mt-1 block font-normal">{t('tr.pay.fixInApp')}</span>}
+      {list.payoutBlockedBy === 'payout_account_cooling_off'
+        // A new or changed payout account waits out its safety period: nothing for the trainer to fix.
+        ? <span className="mt-1 block font-normal" data-testid="tr-payout-cooling-off">{t('pv.coolingOffNote')}</span>
+        : PARTNER_VERIFICATION
+          ? <span className="mt-1 block font-normal">{t('pv.fixHere')} <Link className="underline" href="/trainer/verification/" data-testid="tr-payout-open-verification">{t('pv.open')}</Link></span>
+          : <span className="mt-1 block font-normal">{t('tr.pay.fixInApp')}</span>}
     </Alert>
   ) : null;
 

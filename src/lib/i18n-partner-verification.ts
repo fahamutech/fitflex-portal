@@ -13,6 +13,7 @@ const en = {
   'pv.off.title': 'Verification is not available here yet',
   'pv.off.body': 'This page has not been switched on for the portal.',
   'pv.fixHere': 'Fix this under Verification.',
+  'pv.coolingOffNote': 'There is nothing to fix: payouts start once the waiting period is over.',
   'pv.finishHere': 'Finish your business details under Verification.',
   'pv.open': 'Open Verification',
   'pv.ownerOnly': 'Only the business owner can see and change the verification details.',
