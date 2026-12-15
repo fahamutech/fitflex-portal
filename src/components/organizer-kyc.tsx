@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { ComponentProps, FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Clock, XCircle } from 'lucide-react';
 import { api, type EventsOptions, type KycChecklistItem, type KycItemStatus, type MyKyc, type MyKycAgreement } from '@/lib/api';
 import type { MessageKey } from '@/lib/i18n';
@@ -11,6 +11,7 @@ import { Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, Field, I
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useOrganizer } from '@/components/organizer-context';
 import { COUNTRIES, DocumentEditor } from '@/components/partner-verification';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useApp } from '../../app/providers';
 
 const has = (key: string): key is MessageKey => key in messages.en;
@@ -126,11 +127,22 @@ export function OrganizerIntro() {
 }
 
 // ── States B and C: checklist over /me/kyc/* (§4.3) ──
-type SectionProps = { kyc: MyKyc; items: KycChecklistItem[]; editable: (item: KycChecklistItem) => boolean; onSaved: (next: MyKyc) => void };
+type SectionProps = { kyc: MyKyc; items: KycChecklistItem[]; editable: (item: KycChecklistItem) => boolean; onSaved: (next: MyKyc) => void; /** Each form and document tells the page whether it holds typed work that is not saved. */ onUnsaved: (part: string, dirty: boolean) => void };
+
+/** Tells the page about unsaved typing, and stops when the form goes away. */
+function useReportUnsaved(part: string, dirty: boolean, onUnsaved: SectionProps['onUnsaved']) {
+  useEffect(() => { onUnsaved(part, dirty); return () => onUnsaved(part, false); }, [part, dirty, onUnsaved]);
+}
+function UnsavedBadge({ show }: { show: boolean }) {
+  const { t } = useApp();
+  return <span role="status" aria-live="polite">{show && <Badge tone="warning">{t('events.wizard.notSaved')}</Badge>}</span>;
+}
 
 function SectionCard({ titleKey, items, defaultOpen, children, testId }: { titleKey: MessageKey; items: KycChecklistItem[]; defaultOpen: boolean; children: ReactNode; testId: string }) {
   const { t } = useApp();
   const [open, setOpen] = useState(defaultOpen);
+  // Once opened the fields stay mounted: closing a section must not throw away what was typed in it.
+  const [opened, setOpened] = useState(defaultOpen);
   const worst: KycItemStatus = items.every(i => i.status === 'complete' || i.optional) ? 'complete'
     : items.some(i => ['rejected', 'expired', 'failed'].includes(i.status)) ? 'rejected'
     : items.some(i => i.status === 'submitted') ? 'submitted'
@@ -138,7 +150,7 @@ function SectionCard({ titleKey, items, defaultOpen, children, testId }: { title
   return (
     <Card data-testid={testId}>
       <CardHeader className="p-0">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="flex min-h-11 w-full items-center justify-between gap-3 px-6 py-4 text-left">
+        <button type="button" aria-expanded={open} onClick={() => { setOpen(o => !o); setOpened(true); }} className="flex min-h-11 w-full items-center justify-between gap-3 px-6 py-4 text-left">
           <span className="flex items-center gap-2 text-base font-semibold text-[var(--color-fg-primary)]">
             {open ? <ChevronDown aria-hidden="true" className="h-4 w-4" /> : <ChevronRight aria-hidden="true" className="h-4 w-4" />}
             {t(titleKey)}
@@ -146,7 +158,7 @@ function SectionCard({ titleKey, items, defaultOpen, children, testId }: { title
           <Badge tone={ITEM_STATUS[worst].tone}>{t(statusKey(worst))}</Badge>
         </button>
       </CardHeader>
-      {open && <CardContent className="space-y-4">{children}</CardContent>}
+      {(open || opened) && <div hidden={!open}><CardContent className="space-y-4">{children}</CardContent></div>}
     </Card>
   );
 }
@@ -173,7 +185,7 @@ function ItemRow({ item, children }: { item: KycChecklistItem; children?: ReactN
   );
 }
 
-function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
+function BusinessSection({ kyc, items, editable, onSaved, onUnsaved }: SectionProps) {
   const { t, token } = useApp();
   const toast = useToast();
   const c = kyc.case;
@@ -183,6 +195,9 @@ function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
   });
   const [busy, setBusy] = useState(false);
   const canEdit = items.some(editable);
+  const [savedForm, setSavedForm] = useState(form);
+  const dirty = canEdit && JSON.stringify(form) !== JSON.stringify(savedForm);
+  useReportUnsaved('business.form', dirty, onUnsaved);
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value })), disabled: !canEdit || busy });
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -193,7 +208,7 @@ function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
         legalName: form.legalName || null, tradingName: form.tradingName || null, registrationNumber: form.registrationNumber || null, tin: form.tin || null,
         registeredAddress: form.line1 || form.city ? { line1: form.line1, city: form.city, region: form.region, country: form.country } : null,
       });
-      onSaved(next); toast.success(t('organizer.kyc.saved'));
+      onSaved(next); setSavedForm(form); toast.success(t('organizer.kyc.saved'));
     } catch (err) { toast.error(t(errorKey(err))); } finally { setBusy(false); }
   }
   return (
@@ -210,20 +225,23 @@ function BusinessSection({ kyc, items, editable, onSaved }: SectionProps) {
         <Field label={t('organizer.kyc.addr.region')}><Input {...field('region')} /></Field>
         <Field label={t('organizer.kyc.addr.country')}><Input {...field('country')} /></Field>
       </div>
-      {canEdit && <Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-business">{t('organizer.kyc.save')}</Button>}
+      {canEdit && <div className="flex flex-wrap items-center gap-3"><Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-business">{t('organizer.kyc.save')}</Button><UnsavedBadge show={dirty} /></div>}
     </form>
-    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} />
+    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} onUnsaved={onUnsaved} />
     </div>
   );
 }
 
-function RepresentativeSection({ kyc, items, editable, onSaved }: SectionProps) {
+function RepresentativeSection({ kyc, items, editable, onSaved, onUnsaved }: SectionProps) {
   const { t, token } = useApp();
   const toast = useToast();
   const person = kyc.people.find(p => /representative/.test(p.role)) ?? null;
   const [form, setForm] = useState({ fullName: person?.fullName ?? '', idType: person?.idType ?? 'nida', idNumber: person?.idNumber ?? '', nationality: person?.nationality ?? 'TZ', phone: person?.phone ?? '', email: person?.email ?? '', position: person?.position ?? '' });
   const [busy, setBusy] = useState(false);
   const canEdit = items.some(editable);
+  const [savedForm, setSavedForm] = useState(form);
+  const dirty = canEdit && JSON.stringify(form) !== JSON.stringify(savedForm);
+  useReportUnsaved('representative.form', dirty, onUnsaved);
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value })), disabled: !canEdit || busy });
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -233,7 +251,7 @@ function RepresentativeSection({ kyc, items, editable, onSaved }: SectionProps) 
       const body: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(form)) body[k] = v || null;
       const next = await api.myKycPerson(token, 'authorised_representative', body);
-      onSaved(next); toast.success(t('organizer.kyc.saved'));
+      onSaved(next); setSavedForm(form); toast.success(t('organizer.kyc.saved'));
     } catch (err) { toast.error(t(errorKey(err))); } finally { setBusy(false); }
   }
   return (
@@ -249,15 +267,21 @@ function RepresentativeSection({ kyc, items, editable, onSaved }: SectionProps) 
         <Field label={t('organizer.kyc.item.phone')} required><Input type="tel" {...field('phone')} data-testid="kyc-phone" /></Field>
         <Field label={t('organizer.kyc.item.email')}><Input type="email" {...field('email')} /></Field>
       </div>
-      {canEdit && <Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-representative">{t('organizer.kyc.save')}</Button>}
+      {canEdit && <div className="flex flex-wrap items-center gap-3"><Button type="submit" variant="secondary" loading={busy} data-testid="kyc-save-representative">{t('organizer.kyc.save')}</Button><UnsavedBadge show={dirty} /></div>}
     </form>
-    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} />
+    <DocumentItems kyc={kyc} items={items} editable={editable} onSaved={onSaved} onUnsaved={onUnsaved} />
     </div>
   );
 }
 
+function OrganizerDocument({ part, onUnsaved, ...props }: { part: string; onUnsaved: SectionProps['onUnsaved'] } & Omit<ComponentProps<typeof DocumentEditor>, 'onUnsaved'>) {
+  const [dirty, setDirty] = useState(false);
+  const report = useCallback((d: boolean) => { setDirty(d); onUnsaved(part, d); }, [part, onUnsaved]);
+  return <><DocumentEditor {...props} onUnsaved={report} /><UnsavedBadge show={dirty} /></>;
+}
+
 /** The documents of a section: the server lists them with the business and the representative, each naming its requirement. */
-function DocumentItems({ kyc, items, editable, onSaved }: SectionProps) {
+function DocumentItems({ kyc, items, editable, onSaved, onUnsaved }: SectionProps) {
   const { t } = useApp();
   const toast = useToast();
   const docs = items.filter(i => i.requirementKey);
@@ -268,7 +292,7 @@ function DocumentItems({ kyc, items, editable, onSaved }: SectionProps) {
         <div key={i.key} className="space-y-2">
           <ItemRow item={i} />
           {/* Named by its requirement, which has a translated label. */}
-          <DocumentEditor kyc={kyc} item={{ ...i, key: `document.${i.requirementKey}` }} editable={editable} onSaved={(next, notice) => { onSaved(next); if (notice) toast.success(notice); }} fail={err => t(errorKey(err))} />
+          <OrganizerDocument part={`document.${i.requirementKey}`} onUnsaved={onUnsaved} kyc={kyc} item={{ ...i, key: `document.${i.requirementKey}` }} editable={editable} onSaved={(next, notice) => { onSaved(next); if (notice) toast.success(notice); }} fail={err => t(errorKey(err))} />
         </div>
       ))}
     </div>
@@ -276,13 +300,15 @@ function DocumentItems({ kyc, items, editable, onSaved }: SectionProps) {
 }
 
 const PROVIDER_LABEL: Record<string, string> = { mpesa: 'M-Pesa', airtel_money: 'Airtel Money', mixx: 'Mixx by Yas', halopesa: 'HaloPesa' };
-function PayoutSection({ kyc, items, editable, onSaved }: SectionProps) {
+function PayoutSection({ kyc, items, editable, onSaved, onUnsaved }: SectionProps) {
   const { t, token } = useApp();
   const toast = useToast();
   const [form, setForm] = useState({ method: 'mobile_money' as 'bank' | 'mobile_money', provider: 'mpesa', accountName: '', accountNumber: '', branch: '' });
   const [busy, setBusy] = useState(false);
   const canEdit = items.some(editable);
   const accounts = kyc.settlementAccounts.filter(a => a.status !== 'disabled');
+  const dirty = canEdit && accounts.length === 0 && [form.accountName, form.accountNumber, form.branch].some(v => v.trim() !== '');
+  useReportUnsaved('settlement.form', dirty, onUnsaved);
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -318,7 +344,7 @@ function PayoutSection({ kyc, items, editable, onSaved }: SectionProps) {
           <Field label={t('organizer.kyc.payout.accountName')} required><Input value={form.accountName} onChange={e => setForm(f => ({ ...f, accountName: e.target.value }))} data-testid="kyc-payout-name" /></Field>
           <Field label={t('organizer.kyc.payout.accountNumber')} required><Input value={form.accountNumber} onChange={e => setForm(f => ({ ...f, accountNumber: e.target.value }))} inputMode="numeric" data-testid="kyc-payout-number" /></Field>
           {form.method === 'bank' && <Field label={t('organizer.kyc.payout.branch')}><Input value={form.branch} onChange={e => setForm(f => ({ ...f, branch: e.target.value }))} /></Field>}
-          <div className="sm:col-span-2"><Button type="submit" variant="secondary" loading={busy} disabled={!form.accountName || !form.accountNumber || !form.provider} data-testid="kyc-save-payout">{t('organizer.kyc.payout.add')}</Button></div>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Button type="submit" variant="secondary" loading={busy} disabled={!form.accountName || !form.accountNumber || !form.provider} data-testid="kyc-save-payout">{t('organizer.kyc.payout.add')}</Button><UnsavedBadge show={dirty} /></div>
         </form>
       )}
     </div>
@@ -382,6 +408,14 @@ export function OrganizerChecklist() {
   const [confirm, setConfirm] = useState<'submit' | 'withdraw' | null>(null);
   const [busy, setBusy] = useState(false);
   const [missingHint, setMissingHint] = useState<string[] | null>(null);
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
+  const onUnsaved = useCallback((part: string, dirty: boolean) => setUnsaved(s => {
+    if (s.has(part) === dirty) return s;
+    const next = new Set(s);
+    if (dirty) next.add(part); else next.delete(part);
+    return next;
+  }), []);
+  useUnsavedGuard(() => unsaved.size > 0);
 
   const organizer = org.organizer!;
   const isOwner = org.role === 'owner';
@@ -425,6 +459,9 @@ export function OrganizerChecklist() {
   const missing = missingHint ?? kyc.checklist.missing ?? [];
   const ready = kyc.checklist.readyToSubmit && missing.length === 0;
   const reason = reasonLabel(t, kyc.case?.reasonCode, kyc.case?.reasonNote ?? organizer.statusReason);
+  const unsavedSections = kyc.checklist.sections
+    .filter(sec => SECTION_TITLE[sec.key] && [...unsaved].some(p => p === `${sec.key}.form` || sec.items.some(i => p === `document.${i.requirementKey}`)))
+    .map(sec => t(SECTION_TITLE[sec.key]));
 
   const statusCard = organizer.status === 'pending_review' && caseStatus !== 'info_requested' ? (
     <StatusCard icon={<Clock />} title={t('organizer.status.pendingTitle')} body={t('organizer.status.pendingBody')} testId="organizer-status-pending">
@@ -459,7 +496,7 @@ export function OrganizerChecklist() {
       {kyc.checklist.sections.map(section => {
         const titleKey = SECTION_TITLE[section.key];
         if (!titleKey) return null;
-        const props: SectionProps = { kyc, items: section.items, editable, onSaved: setKyc };
+        const props: SectionProps = { kyc, items: section.items, editable, onSaved: setKyc, onUnsaved };
         return (
           <SectionCard key={section.key} titleKey={titleKey} items={section.items} defaultOpen={showChecklistFirst} testId={`kyc-section-${section.key}`}>
             {section.key === 'business' ? <BusinessSection {...props} />
@@ -471,10 +508,14 @@ export function OrganizerChecklist() {
       })}
       {isOwner && (editableAll || infoRequested) && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+          {unsavedSections.length > 0 && <p role="status" className="text-sm font-medium text-[var(--color-warning-800)]" data-testid="kyc-unsaved">{t('events.wizard.notSaved')}: {unsavedSections.join(', ')}</p>}
           <p className="text-sm text-[var(--color-fg-quaternary)]" data-testid="kyc-missing-hint">
             {!ready && missing.length > 0 ? fmt(t('organizer.kyc.missingHint'), { items: missing.map(label).join(', ') }) : null}
           </p>
-          <Button disabled={!ready} onClick={() => setConfirm('submit')} data-testid="kyc-submit">{t('organizer.kyc.submit')}</Button>
+          </div>
+          {/* Submitting sends what is saved, so typed work has to be saved first. */}
+          <Button disabled={!ready || unsaved.size > 0} onClick={() => setConfirm('submit')} data-testid="kyc-submit">{t('organizer.kyc.submit')}</Button>
         </div>
       )}
       <ConfirmDialog open={confirm === 'submit'} onClose={() => setConfirm(null)} onConfirm={() => void doSubmit()} tone="primary" busy={busy}

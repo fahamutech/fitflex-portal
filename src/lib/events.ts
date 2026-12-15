@@ -547,6 +547,36 @@ export function stepPayload(form: EventForm, step: WizardStep): Omit<EventPatch,
       return {};
   }
 }
+/** A row just added and not touched yet. It holds nothing the person could lose. */
+const blankTicket = (tt: TicketForm) => !tt.id && ![tt.name, tt.priceText, tt.capacity, tt.saleOpensAt, tt.saleClosesAt].some(v => v.trim());
+const blankCategory = (c: CategoryForm) => !c.id && ![c.name, c.distanceKm, c.startsAt, c.capacity, c.eligibilityEn, c.eligibilitySw, c.minAge].some(v => v.trim()) && c.ticketTypes.every(blankTicket);
+const blankPoint = (p: PointForm) => !p.id && ![p.name, p.address, p.instructionsEn, p.instructionsSw].some(v => v.trim()) && p.lat == null && p.windows.every(w => !w.opensAt && !w.closesAt);
+/** Only rows at the end are left out, so the row numbers in the server's answer still match the form. */
+const dropBlankEnd = <T,>(rows: T[], blank: (row: T) => boolean): T[] => { let n = rows.length; while (n && blank(rows[n - 1])) n -= 1; return rows.slice(0, n); };
+/**
+ * One step as a DRAFT saves it. The server refuses a category, ticket type or collection point without a name (and a
+ * category without a distance), and an empty price would be stored as free. So a new row nobody has filled in is left
+ * out, and while a row is half typed its whole list is held back: the server replaces the list with what it is sent, so
+ * sending only the finished rows would delete the others. `unfinished` is the number of rows that hold the list back.
+ */
+export function draftStepPayload(form: EventForm, step: WizardStep): { payload: Omit<EventPatch, 'version'>; unfinished: number } {
+  if (step === 'categories' || step === 'tickets') {
+    const categories = dropBlankEnd(form.categories, blankCategory).map(c => ({ ...c, ticketTypes: dropBlankEnd(c.ticketTypes, blankTicket) }));
+    const unfinished = categories.reduce((n, c) => n + (!c.name.trim() || !(Number(c.distanceKm) > 0) ? 1 : 0)
+      + c.ticketTypes.filter(tt => { const price = parseShillings(tt.priceText); return !tt.name.trim() || price == null || Number.isNaN(price); }).length, 0);
+    const payload = stepPayload({ ...form, categories }, step);
+    if (unfinished) delete payload.categories;
+    return { payload, unfinished };
+  }
+  if (step === 'kit' && form.hasKit) {
+    const collectionPoints = dropBlankEnd(form.collectionPoints, blankPoint);
+    const unfinished = collectionPoints.filter(p => !p.name.trim()).length;
+    const payload = stepPayload({ ...form, collectionPoints }, step);
+    if (unfinished) delete payload.collectionPoints;
+    return { payload, unfinished };
+  }
+  return { payload: stepPayload(form, step), unfinished: 0 };
+}
 function categoryPayload(c: CategoryForm): EventCategory {
   const km = Number(c.distanceKm);
   return {

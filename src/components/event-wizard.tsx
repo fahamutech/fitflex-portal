@@ -4,7 +4,7 @@ import { api, ApiError, type Bilingual, type EventDocument, type EventPatch, typ
 import {
   WIZARD_STEPS, canManageEvents, clockTime, docFromForm, emptyForm, errorBody, errorCode, errorKey, errorsByStep, eventDateTime, eventStatusOf, fieldId, fmt,
   formFromDoc, fullPayload, isEditableStatus, isFeatureOff, isForbidden, isPublishedLike, materialDiff, rejectReasonKey, serverErrors, stepKey, stepOfPath,
-  stepPayload, trackEventsAnalytics, validateEvent, type Diff, type Errors, type EventForm, type WizardStep,
+  draftStepPayload, trackEventsAnalytics, validateEvent, type Diff, type Errors, type EventForm, type WizardStep,
 } from '@/lib/events';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, PageHeader, Textarea, useToast } from '@/components/shared';
 import { Stepper } from '@/components/stepper';
@@ -22,6 +22,7 @@ import { KitStep } from '@/components/event-wizard-steps/kit';
 import { TermsStep } from '@/components/event-wizard-steps/terms';
 import { ReviewStep } from '@/components/event-wizard-steps/review';
 import { useFocusAfterRender } from '@/lib/use-focus-after-render';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { useApp } from '../../app/providers';
 
 const AUTOSAVE_MS = 1500;
@@ -66,6 +67,10 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
   const dirtyRef = useRef<Set<WizardStep>>(new Set());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const creatingRef = useRef(false);
+  const savingRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Rows too unfinished for the server to take: their lists are not saved yet (draftStepPayload). */
+  const [unfinished, setUnfinished] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   formRef.current = form; docRef.current = doc; stepRef.current = step;
@@ -85,7 +90,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       const next = await api.organizerEvent(token, which);
       versionRef.current = next.version;
       dirtyRef.current.clear();
-      setDoc(next); setForm(formFromDoc(next)); setServerErrs({}); setSaveState('idle');
+      setDoc(next); setForm(formFromDoc(next)); setServerErrs({}); setUnfinished(0); setSaveState('idle');
       setLoadState('ready');
     } catch (err) {
       if (isForbidden(err)) setLoadState('forbidden');
@@ -130,7 +135,12 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
   const goTo = useCallback((index: number, focusPath?: string) => {
     const next = Math.max(0, Math.min(WIZARD_STEPS.length - 1, index));
     setStep(next); replaceUrl(idRef.current, next);
-    focusAfterRender(() => (focusPath ? document.getElementById(fieldId(focusPath)) : null) ?? headingRef.current);
+    focusAfterRender(() => {
+      const field = focusPath ? document.getElementById(fieldId(focusPath)) : null;
+      // A new step opens from the top: focusing its heading alone scrolls only far enough to show the heading.
+      if (!field) rootRef.current?.scrollIntoView({ block: 'start' });
+      return field ?? headingRef.current;
+    });
   }, [replaceUrl, focusAfterRender]);
 
   // ── Saving ──
@@ -141,10 +151,16 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
     const steps = [...dirtyRef.current];
     if (!steps.length) return true;
     dirtyRef.current.clear();
-    const payload = Object.assign({}, ...steps.map(s => stepPayload(formRef.current, s))) as Omit<EventPatch, 'version'>;
+    const parts = steps.map(s => ({ step: s, ...draftStepPayload(formRef.current, s) }));
+    const payload = Object.assign({}, ...parts.map(p => p.payload)) as Omit<EventPatch, 'version'>;
+    // Steps with a half-typed row stay unsaved until the row is finished. Categories and tickets share one list: count it once.
+    const held = parts.filter(p => p.unfinished);
+    held.forEach(p => dirtyRef.current.add(p.step));
+    setUnfinished(held.filter(p => p.step !== 'tickets' || !held.some(h => h.step === 'categories')).reduce((n, p) => n + p.unfinished, 0));
     // S5 §3.1: the payout schedule travels only while the event is a draft (published and later answer 409 payout_schedule_locked).
     if (docRef.current && docRef.current.status !== 'draft') delete payload.payoutSchedule;
-    setSaveState('saving');
+    if (!Object.keys(payload).length) { setSaveState(s => (s === 'error' ? 'idle' : s)); return true; }
+    setSaveState('saving'); savingRef.current = true;
     try {
       const res = await api.patchOrganizerEvent(token, idRef.current, { version: versionRef.current, ...payload });
       versionRef.current = res.version;
@@ -165,7 +181,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
         setSaveState('error');
       }
       return false;
-    }
+    } finally { savingRef.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
   const schedule = useCallback(() => {
@@ -176,9 +192,26 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
     setForm(f => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }));
     const s = WIZARD_STEPS[stepRef.current];
     dirtyRef.current.add(s === 'review' ? 'basics' : s);
+    // The server's answer was about what this step held before: it must not block Next while the new text is being saved.
+    setServerErrs(e => (Object.keys(e).some(p => stepOfPath(p) === s) ? Object.fromEntries(Object.entries(e).filter(([p]) => stepOfPath(p) !== s)) : e));
     if (autosaveOn && idRef.current) schedule();
   }, [autosaveOn, schedule]);
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  const leave = useUnsavedGuard(() => !readOnly && (dirtyRef.current.size > 0 || savingRef.current || creatingRef.current));
+  async function backToList() {
+    // A save on its way counts: wait for it (at most 10 s) rather than ask about work that is being saved.
+    for (let i = 0; i < 100 && (savingRef.current || creatingRef.current); i += 1) await new Promise(r => setTimeout(r, 100));
+    if (autosaveOn && dirtyRef.current.size) await flush();
+    leave(onBack);
+  }
+  async function saveDraft() {
+    const steps = [...dirtyRef.current];
+    await flush();
+    // Asked to save by hand: show what still has to be filled in.
+    const held = steps.filter(s => dirtyRef.current.has(s));
+    if (held.length) setAttempted(a => new Set([...a, ...held]));
+  }
 
   async function createDraft(): Promise<boolean> {
     if (!token || idRef.current || creatingRef.current) return false;
@@ -298,17 +331,18 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
   const indicator = saveState === 'saving' ? t('events.wizard.saving')
     : saveState === 'saved' && savedAt ? fmt(t('events.wizard.savedAt'), { time: clockTime(savedAt, locale) })
     : saveState === 'error' ? t('events.wizard.notSaved') : '';
+  const toFix = unfinished > 0 && saveState !== 'saving' ? fmt(t('events.wizard.errorsBadge'), { n: unfinished }) : '';
   const stepProps = { form, update, errors: shownErrors, savedPolicy: doc?.refundPolicy ?? null, readOnly, payoutLocked: !!doc && status !== 'draft', token: token ?? '', options, onTitleBlur: () => { if (!idRef.current && autosaveOn) void createDraft(); } };
 
   return (
-    <div className="space-y-4" data-testid="event-wizard" data-event-id={id ?? 'new'}>
+    <div ref={rootRef} className="scroll-mt-24 space-y-4" data-testid="event-wizard" data-event-id={id ?? 'new'}>
       <PageHeader
         title={pageTitle}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone={st.tone}>{t(st.key)}</Badge>
             <span role="status" aria-live="polite" className="text-sm text-[var(--color-fg-quaternary)]" data-testid="save-indicator">
-              {indicator}{saveState === 'error' && <> — <button type="button" className="underline" onClick={() => void flush()} data-testid="save-retry">{t('events.wizard.retry')}</button></>}
+              {[indicator, toFix].filter(Boolean).join(' · ')}{saveState === 'error' && <> — <button type="button" className="underline" onClick={() => void flush()} data-testid="save-retry">{t('events.wizard.retry')}</button></>}
             </span>
           </span>
         }
@@ -318,7 +352,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
               <Button variant="ghost" size="sm" onClick={() => onView(doc.id, 'changes')} data-testid="open-change-log">{t('events.changes.link')}</Button>
             )}
             <LifecycleButtons actions={actions} onPick={setLifecycle} />
-            <Button variant="ghost" size="sm" onClick={onBack}>{t('events.wizard.back')}</Button>
+            <Button variant="ghost" size="sm" onClick={() => void backToList()} data-testid="wizard-back">{t('events.wizard.back')}</Button>
           </>
         }
       />
@@ -364,7 +398,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-[var(--color-border-canvas)] bg-[var(--color-bg-canvas)] px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0" data-testid="wizard-footer">
         <Button variant="ghost" className="flex-1 sm:flex-none" disabled={step === 0} onClick={() => goTo(step - 1)} data-testid="wizard-prev">{t('events.wizard.prev')}</Button>
         <div className="flex-1 sm:flex-none" />
-        {!readOnly && status === 'draft' && <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void flush()} loading={saveState === 'saving'} data-testid="wizard-save-draft">{t('events.wizard.saveDraft')}</Button>}
+        {!readOnly && status === 'draft' && <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void saveDraft()} loading={saveState === 'saving'} data-testid="wizard-save-draft">{t('events.wizard.saveDraft')}</Button>}
         {!readOnly && status === 'published' && <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void saveChanges()} loading={savingExplicit} data-testid="wizard-save-changes">{t('events.wizard.saveChanges')}</Button>}
         {current !== 'review'
           ? <Button className="flex-1 sm:flex-none" onClick={next} data-testid="wizard-next">{t('events.wizard.next')}</Button>

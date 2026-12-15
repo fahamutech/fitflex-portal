@@ -4319,6 +4319,8 @@ export const messages = {
     'events.review.submitTitle': 'Submit this event?',
     'events.review.submitBody': 'FitFlex reviews it before members can see it. You can withdraw it while it waits.',
     'events.review.from': 'from {amount}',
+    'events.review.regOpensOnPublish': 'When the event is published',
+    'common.unsavedLeave': 'You have changes that are not saved. Leave without saving?',
     'events.review.noValue': 'Not set',
     'events.review.virtualVenue': 'Virtual event',
     'events.submitted.toast': 'Submitted. FitFlex will review it.',
@@ -10783,6 +10785,9 @@ export const messages = {
     'events.review.submitTitle': 'Uwasilishe tukio hili?',
     'events.review.submitBody': 'FitFlex huikagua kabla wanachama hawajaliona. Unaweza kuliondoa likiwa linasubiri.',
     'events.review.from': 'kuanzia {amount}',
+    // sw: needs native review: the English text stands in, marked.
+    'events.review.regOpensOnPublish': '[SW-PENDING] When the event is published',
+    'common.unsavedLeave': '[SW-PENDING] You have changes that are not saved. Leave without saving?',
     'events.review.noValue': 'Haijawekwa',
     'events.review.virtualVenue': 'Tukio la mtandaoni',
     'events.submitted.toast': 'Limewasilishwa. FitFlex italikagua.',
