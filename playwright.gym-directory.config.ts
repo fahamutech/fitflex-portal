@@ -44,7 +44,7 @@ process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /gym-directory(-corrections|-mobile)?\.spec\.ts$/,
+  testMatch: /gym-directory(-corrections|-consent|-reports|-mobile)?\.spec\.ts$/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,

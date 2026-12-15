@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useApp } from '../../../app/providers';
-import { Alert, Badge, Button, Card, Checkbox, Field, Input, Radio, Skeleton } from '@/components/shared';
-import { Listing, ListingPhoto, PhotoPermission, directoryApi, errorKey } from '@/lib/gym-directory';
+import { Alert, Badge, Button, Card, Checkbox, Field, Input, Radio, Select, Skeleton } from '@/components/shared';
+import { Listing, ListingPhoto, PERMISSION_METHODS, PermissionMethod, PhotoPermission, directoryApi, errorKey, shownPhotos } from '@/lib/gym-directory';
+import { joinedDate } from '@/components/person-profile-panel';
 import { preparePhoto } from '@/lib/photo-prepare';
 import { ActionDialog, ReasonInput, useText } from './parts';
 
@@ -13,14 +14,17 @@ const PERMISSIONS: PhotoPermission[] = ['taken_with_permission', 'supplied_by_gy
 export function PhotoImage({ listingId, photo }: { listingId: string; photo: ListingPhoto }) {
   const { token } = useApp(); const tx = useText();
   const [src, setSrc] = useState<string | null>(null); const [failed, setFailed] = useState(false);
+  const withdrawn = !!photo.withdrawn;
   useEffect(() => {
-    if (!token) return undefined;
+    // A withdrawn photo is never fetched: the server would refuse it anyway.
+    if (!token || withdrawn) return undefined;
     let url: string | null = null; let gone = false;
     setSrc(null); setFailed(false);
     directoryApi.photoFile(token, listingId, photo.id, 'small').then(b => { if (gone) return; url = URL.createObjectURL(b); setSrc(url); }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; if (url) URL.revokeObjectURL(url); };
-  }, [token, listingId, photo.id]);
+  }, [token, listingId, photo.id, withdrawn]);
   const frame = 'aspect-[3/2] w-full rounded-[var(--radius-lg)]';
+  if (withdrawn) return <div className={`${frame} grid place-items-center bg-[var(--color-bg-tertiary)] p-3 text-center text-sm text-[var(--color-fg-tertiary)]`} data-testid="gd-photo-withdrawn">{tx('gd.photo.withdrawn')}</div>;
   if (failed) return <div className={`${frame} grid place-items-center bg-[var(--color-bg-tertiary)] p-3 text-center text-sm text-[var(--color-fg-tertiary)]`}>{tx('gd.photo.failed')}</div>;
   // eslint-disable-next-line @next/next/no-img-element
   return src ? <img src={src} alt={photo.description} className={`${frame} object-cover`} /> : <Skeleton className={frame} />;
@@ -111,11 +115,44 @@ function RemoveDialog({ listing, photo, token, onDone, onClose }: { listing: Lis
   );
 }
 
+/** The gym (or whoever allowed it) no longer allows this photo. Kept with its history; never shown again unless put back. */
+function WithdrawDialog({ listing, photo, token, onDone, onClose }: { listing: Listing; photo: ListingPhoto; token: string; onDone: (l: Listing) => void; onClose: () => void }) {
+  const tx = useText(); const [reason, setReason] = useState(''); const [saidBy, setSaidBy] = useState(''); const [method, setMethod] = useState<PermissionMethod | ''>('');
+  return (
+    <ActionDialog testId="gd-photo-withdraw" tone="destructive" title={tx('gd.photo.withdraw.title')} body={tx('gd.photo.withdraw.body')} confirm={tx('gd.photo.withdraw')} done={tx('gd.h.gym_directory_photo_withdrawn')} onClose={onClose}
+      ready={!!reason.trim() && !!saidBy.trim() && !!method}
+      run={async () => onDone(await directoryApi.withdrawPhoto(token, listing.id, photo.id, { reason, saidBy, method: method as PermissionMethod }))}>
+      {tried => <>
+        <Field label={tx('gd.own.who')} hint={tx('gd.own.who.hint')} required error={tried && !saidBy.trim() ? tx('gd.required') : undefined}><Input value={saidBy} maxLength={160} onChange={e => setSaidBy(e.target.value)} data-testid="gd-photo-withdraw-who" /></Field>
+        <Field label={tx('gd.own.how')} required error={tried && !method ? tx('gd.required') : undefined}><Select value={method} onChange={e => setMethod(e.target.value as PermissionMethod)} data-testid="gd-photo-withdraw-how"><option value="">{tx('gd.choose')}</option>{PERMISSION_METHODS.map(m => <option key={m} value={m}>{tx(`gd.own.how.${m}`)}</option>)}</Select></Field>
+        <ReasonInput value={reason} onChange={setReason} tried={tried} />
+      </>}
+    </ActionDialog>
+  );
+}
+/** A supervisor puts a withdrawn photo back, on a permission that is said again. */
+function ReinstateDialog({ listing, photo, token, onDone, onClose }: { listing: Listing; photo: ListingPhoto; token: string; onDone: (l: Listing) => void; onClose: () => void }) {
+  const tx = useText(); const [reason, setReason] = useState('');
+  const [words, setWords] = useState<PhotoWords>({ description: photo.description, permission: '', note: '', people: true });
+  return (
+    <ActionDialog testId="gd-photo-reinstate" title={tx('gd.photo.reinstate.title')} body={tx('gd.photo.reinstate.body')} confirm={tx('gd.photo.reinstate')} done={tx('gd.h.gym_directory_photo_reinstated')} onClose={onClose}
+      ready={!!reason.trim() && !!words.permission && !!words.note.trim()}
+      run={async () => onDone(await directoryApi.reinstatePhoto(token, listing.id, photo.id, { reason, permission: words.permission as PhotoPermission, permissionNote: words.note }))}>
+      {tried => <>
+        <fieldset className="flex flex-col"><legend className="mb-1 text-sm font-medium">{tx('gd.photo.who')}</legend>
+          {PERMISSIONS.map(p => <Radio key={p} name="gd-reinstate-permission" value={p} label={tx(`gd.perm.${p}`)} checked={words.permission === p} invalid={tried && !words.permission} onChange={() => setWords({ ...words, permission: p })} />)}</fieldset>
+        <Field label={tx('gd.photo.note')} required error={tried && !words.note.trim() ? tx('gd.required') : undefined}><Input value={words.note} maxLength={500} onChange={e => setWords({ ...words, note: e.target.value })} data-testid="gd-photo-reinstate-note" /></Field>
+        <ReasonInput value={reason} onChange={setReason} tried={tried} />
+      </>}
+    </ActionDialog>
+  );
+}
+
 export function Photos({ listing, token, onChange }: { listing: Listing; token: string; onChange: (l: Listing) => void }) {
   const tx = useText();
-  const [open, setOpen] = useState<{ kind: 'add' } | { kind: 'edit' | 'remove'; photo: ListingPhoto } | null>(null);
+  const [open, setOpen] = useState<{ kind: 'add' } | { kind: 'edit' | 'remove' | 'withdraw' | 'reinstate'; photo: ListingPhoto } | null>(null);
   const [moving, setMoving] = useState(false); const [error, setError] = useState<string | null>(null);
-  const { photos, photoLimit } = listing; const locked = !listing.can.edit;
+  const { photos, photoLimit } = listing; const locked = !listing.can.edit; const shown = shownPhotos(photos).length;
   async function move(p: ListingPhoto, position: number) {
     setMoving(true); setError(null);
     try { onChange(await directoryApi.editPhoto(token, listing.id, p.id, { position })); } catch (e) { setError(tx(errorKey(e))); } finally { setMoving(false); }
@@ -125,8 +162,8 @@ export function Photos({ listing, token, onChange }: { listing: Listing; token: 
     <Card className="p-5" data-testid="gd-photos">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-semibold">{tx('gd.photos')}</h2>
-          <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.count', { n: photos.length, max: photoLimit })}</p></div>
-        {!locked && <Button type="button" variant="secondary" disabled={photos.length >= photoLimit} onClick={() => setOpen({ kind: 'add' })} data-testid="gd-photo-add">{tx('gd.photo.add')}</Button>}
+          <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.count', { n: shown, max: photoLimit })}</p></div>
+        {!locked && <Button type="button" variant="secondary" disabled={shown >= photoLimit} onClick={() => setOpen({ kind: 'add' })} data-testid="gd-photo-add">{tx('gd.photo.add')}</Button>}
       </div>
       {error && <Alert tone="error" className="mt-3">{error}</Alert>}
       {!photos.length ? <p className="mt-4 text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.none')}</p> : (
@@ -134,10 +171,13 @@ export function Photos({ listing, token, onChange }: { listing: Listing; token: 
           {photos.map((p, i) => (
             <li key={p.id} data-testid="gd-photo-item">
               <PhotoImage listingId={listing.id} photo={p} />
-              <div className="mt-2 flex flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">{p.description}{i === 0 && <Badge tone="success">{tx('gd.photo.main')}</Badge>}</div>
-              <p className="text-sm text-[var(--color-fg-tertiary)] [overflow-wrap:anywhere]">{tx(`gd.perm.${p.permission}`)}. {p.permissionNote}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">{p.description}{i === 0 && !p.withdrawn && <Badge tone="success">{tx('gd.photo.main')}</Badge>}{p.withdrawn && <Badge tone="danger">{tx('gd.photo.withdrawn.badge')}</Badge>}</div>
+              {p.withdrawn ? <p className="text-sm text-[var(--color-fg-tertiary)] [overflow-wrap:anywhere]">{tx('gd.photo.withdrawn.line', { who: p.withdrawn.saidBy ?? '', when: joinedDate(p.withdrawn.at) ?? '', reason: p.withdrawn.reason })}</p>
+                : <p className="text-sm text-[var(--color-fg-tertiary)] [overflow-wrap:anywhere]">{tx(`gd.perm.${p.permission}`)}. {p.permissionNote}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
-                {!locked && <>
+                {p.withdrawn ? listing.can.manage && !listing.mergedIntoGymId && !listing.archivedAt && <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.photo.reinstateNamed', { name: p.description })} onClick={() => setOpen({ kind: 'reinstate', photo: p })}>{tx('gd.photo.reinstate')}</Button>
+                  : <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.photo.withdrawNamed', { name: p.description })} onClick={() => setOpen({ kind: 'withdraw', photo: p })} data-testid="gd-photo-withdraw-open">{tx('gd.photo.withdraw')}</Button>}
+                {!locked && !p.withdrawn && <>
                   <Button type="button" size="sm" variant="secondary" disabled={i === 0 || moving} aria-label={tx('gd.photo.earlier', { name: p.description })} onClick={() => move(p, i - 1)}><ArrowLeft className="h-4 w-4" /></Button>
                   <Button type="button" size="sm" variant="secondary" disabled={i === photos.length - 1 || moving} aria-label={tx('gd.photo.later', { name: p.description })} onClick={() => move(p, i + 1)}><ArrowRight className="h-4 w-4" /></Button>
                   <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.photo.editNamed', { name: p.description })} onClick={() => setOpen({ kind: 'edit', photo: p })}>{tx('gd.photo.edit')}</Button>
@@ -148,6 +188,8 @@ export function Photos({ listing, token, onChange }: { listing: Listing; token: 
         </ul>)}
       {open?.kind === 'add' && <PhotoDialog listing={listing} token={token} onDone={onChange} onClose={close} />}
       {open?.kind === 'edit' && <PhotoDialog listing={listing} photo={open.photo} token={token} onDone={onChange} onClose={close} />}
+      {open?.kind === 'withdraw' && <WithdrawDialog listing={listing} photo={open.photo} token={token} onDone={onChange} onClose={close} />}
+      {open?.kind === 'reinstate' && <ReinstateDialog listing={listing} photo={open.photo} token={token} onDone={onChange} onClose={close} />}
       {open?.kind === 'remove' && <RemoveDialog listing={listing} photo={open.photo} token={token} onDone={onChange} onClose={close} />}
     </Card>
   );

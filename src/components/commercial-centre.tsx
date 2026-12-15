@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api';
 import { commercialApi, Overview } from '@/lib/partner-commercial';
 import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/shared';
 import { useApp } from '../../app/providers';
-import { PARTNER_BILLING_ADMIN } from '@/lib/flags';
+import { PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN } from '@/lib/flags';
 import { useCom } from './commercial/common';
 import { FeaturesSection, OverviewSection, PlansSection } from './commercial/sections-config';
 import { InsightsSection, RulesSection } from './commercial/sections-insights';
@@ -25,7 +25,7 @@ const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 export function CommercialCentre() {
   const { token, tc } = useCom();
   const { hasPermission } = useApp();
-  const revenue = PARTNER_BILLING_ADMIN && REVENUE_SCOPES.some(s => hasPermission(s));
+  const revenue = PARTNER_BILLING_ADMIN && (REVENUE_SCOPES.some(s => hasPermission(s)) || (PARTNER_BILLING_LOOKUP_ADMIN && hasPermission('partner_billing_lookup')));
   // Someone with Revenue permissions only cannot read the commercial overview: they get the Revenue section alone.
   const [financeOnly, setFinanceOnly] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');

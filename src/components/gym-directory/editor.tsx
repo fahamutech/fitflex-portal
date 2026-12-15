@@ -101,7 +101,7 @@ function History({ id, token, version, areas }: { id: string; token: string; ver
           <li key={i.id} className="py-3">
             <div className="font-semibold">{(() => { const k = `gd.h.${i.action}`; const s = tx(k); return s && s !== 'undefined' && s !== k ? s : tx('gd.h.other'); })()}</div>
             <div className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.h.by', { who: i.by ?? tx('gd.h.someone'), when: when(i.at) })}</div>
-            {i.reason && <p className="mt-1 text-sm [overflow-wrap:anywhere]">{tx(i.action === 'gym_directory_checked' ? 'gd.checked.note' : 'gd.reason')}: {['owner_declined', 'owner_withdrew'].includes(i.reason) ? tx(`gd.problem.${i.reason}`) : i.reason}</p>}
+            {i.reason && <p className="mt-1 text-sm [overflow-wrap:anywhere]">{tx(i.action === 'gym_directory_checked' ? 'gd.checked.note' : 'gd.reason')}: {['owner_declined', 'owner_withdrew', 'consent_conflict', 'owner_permission_missing'].includes(i.reason) ? tx(i.reason === 'owner_permission_missing' ? 'gd.problem.owner_permission_missing.merge' : `gd.problem.${i.reason}`) : i.reason}</p>}
             {worth(i).length > 0 && <ul className="mt-1 text-sm">{worth(i).map(c => <li key={c.field} className="[overflow-wrap:anywhere]"><span className="text-[var(--color-fg-tertiary)]">{tx(LABEL[c.field])}:</span> {show(c.field, c.from)} → {show(c.field, c.to)}</li>)}</ul>}
           </li>))}
       </ol>
@@ -269,15 +269,33 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       {!listing ? <>{details}<p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.photos.new')}</p></> : <>
         <TabPanel idBase="gd" tabKey="details" active={tab === 'details'} className="space-y-4">
           {!merged && !archived && listing.missing.length > 0 && <Card className="p-5" data-testid="gd-missing"><h2 className="text-lg font-semibold">{tx('gd.missing')}</h2><p className="mt-1 text-sm">{listing.missing.map(k => tx(`gd.missing.${k}`)).join(', ')}</p></Card>}
+          {!merged && !archived && listing.completeness && <Card className="p-5" data-testid="gd-profile-completeness">
+            <h2 className="text-lg font-semibold">{tx('gd.cp.title')}</h2>
+            <p className="mt-1"><span className="text-2xl font-extrabold tabular-nums">{listing.completeness.score}%</span> <span className="text-sm text-[var(--color-fg-tertiary)]">{tx(`gd.cp.class.${listing.completeness.class}`)}</span></p>
+            {listing.completeness.missing.length > 0 && <ul className="mt-2 space-y-0.5 text-sm">{listing.completeness.missing.map(k => <li key={k}>{tx('gd.cp.item', { part: tx(`gd.cp.part.${k}`), weight: listing.completeness.weights[k] })}</li>)}</ul>}
+            <p className="mt-2 text-xs text-[var(--color-fg-tertiary)]">{tx('gd.cp.about')}</p>
+          </Card>}
           <Card className="p-5" data-testid="gd-owner-permission">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><h2 className="text-lg font-semibold">{tx('gd.own')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.own.about')}</p></div>
-              {!merged && !archived && <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('permission'))} data-testid="gd-permission-open">{tx('gd.own.record')}</Button>}
+              {/* On a merged or archived record only a no can be recorded: a gym that objects never waits. */}
+              <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('permission'))} data-testid="gd-permission-open">{tx(merged || archived ? 'gd.own.recordNo' : 'gd.own.record')}</Button>
             </div>
-            <div className="mt-3"><Badge tone={({ granted: 'success', declined: 'danger', withdrawn: 'danger', none: 'gray' } as const)[listing.permission.status]}>{tx(`gd.own.status.${listing.permission.status}`)}</Badge></div>
-            {listing.permission.history.length > 0 && <ul className="mt-3 space-y-2 text-sm" data-testid="gd-permission-history">{listing.permission.history.map(h => <li key={h.recordedAt} className="[overflow-wrap:anywhere]"><span className="font-semibold">{tx(`gd.own.${h.decision}`)}</span>: {h.saidBy}, {tx(`gd.own.how.${h.method}`).toLowerCase()}, {joinedDate(h.decidedOn)}{h.note ? `. ${h.note}` : ''} <span className="text-[var(--color-fg-tertiary)]">({tx('gd.own.recordedBy', { who: h.recordedBy ?? tx('gd.h.someone') })})</span></li>)}</ul>}
+            <div className="mt-3" data-testid="gd-permission-status"><Badge tone={({ granted: 'success', declined: 'danger', withdrawn: 'danger', conflict: 'warning', none: 'gray' } as const)[listing.permission.status]}>{tx(`gd.own.status.${listing.permission.status}`)}</Badge></div>
+            {listing.permission.conflict && <div className="mt-3" data-testid="gd-permission-conflict"><Alert tone="warning"><div className="font-semibold">{tx('gd.own.conflict.title')}</div>
+              <p className="font-normal">{tx('gd.own.conflict.body')}</p>
+              <ul className="mt-1 font-normal">{listing.permission.conflict.map(c => <li key={c.id} className="[overflow-wrap:anywhere]">{c.gym.id === listing.id ? tx('gd.own.thisRecord') : c.gym.name}: <span className="font-semibold">{tx(`gd.own.${c.decision}`)}</span>, {c.saidBy}, {joinedDate(c.decidedOn)}</li>)}</ul></Alert></div>}
+            {listing.permission.history.length > 0 && <ul className="mt-3 space-y-2 text-sm" data-testid="gd-permission-history">{listing.permission.history.map(h => <li key={h.id} className="[overflow-wrap:anywhere]"><span className="font-semibold">{tx(`gd.own.${h.decision}`)}</span>: {h.saidBy}, {tx(`gd.own.how.${h.method}`).toLowerCase()}, {joinedDate(h.decidedOn)}{h.note ? `. ${h.note}` : ''} <span className="text-[var(--color-fg-tertiary)]">({tx('gd.own.recordedBy', { who: h.recordedBy ?? tx('gd.h.someone') })})</span>
+              {h.from && <span className="ml-2"><Badge tone="gray">{tx('gd.own.fromMerged', { name: h.from.name })}</Badge></span>}
+              {h.correctsId && <span className="ml-2"><Badge tone="info">{tx('gd.own.correction')}</Badge></span>}</li>)}</ul>}
             {!published && !merged && !archived && <p id="gd-why-not" className="mt-3 text-sm" data-testid="gd-why-not">{!publishable ? `${tx('gd.notYet')} ${listing.publication.problems.map(x => tx(`gd.problem.${x}`)).join(' ')}` : tx(manage ? 'gd.canPublish' : 'gd.canPublish.supervisor')}</p>}
           </Card>
+          {listing.mergedRecords.length > 0 && <Card className="p-5" data-testid="gd-merged-records"><h2 className="text-lg font-semibold">{tx('gd.mergedRecords')}</h2>
+            <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('gd.mergedRecords.about')}</p>
+            <ul className="mt-3 space-y-2 text-sm">{listing.mergedRecords.map(m => <li key={m.id} className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+              <span className="font-semibold">{m.name}</span>
+              <span>{tx('gd.mergedRecords.line', { when: joinedDate(m.mergedAt) ?? '', answer: tx(`gd.own.status.${m.permission}`), checked: m.checkedAt ? (joinedDate(m.checkedAt) ?? '') : tx('gd.check.never') })}</span>
+              <Button type="button" size="sm" variant="secondary" aria-label={tx('gd.mergedRecords.openNamed', { name: m.name })} onClick={() => leave(() => onOpen(m.id))}>{tx('gd.open')}</Button></li>)}</ul></Card>}
           {!locked && <Card className="flex flex-wrap items-center justify-between gap-3 p-5"><div><h2 className="text-lg font-semibold">{tx('gd.opStatus')}</h2><div className="mt-1 text-sm"><Operates status={listing.operatingStatus} /></div></div>
             <Button type="button" variant="secondary" onClick={() => guarded(() => setDialog('operating'))} data-testid="gd-operating-open">{tx('gd.opStatus.change')}</Button></Card>}
           {details}
