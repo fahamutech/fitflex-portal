@@ -290,10 +290,15 @@ export default function PaymentsPage() {
   const changeLine = (p: PaymentRequest) => (isMe(p.changeRequestedBy)
     ? fill(t('money2.changeRequestedByYou'), { status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) })
     : fill(t('money2.changeRequestedBy'), { who: otherAdminLead(p.changeRequestedByName), status: statusText(p.changeRequestedStatus), time: whenText(p.changeRequestedAt, locale) }));
-  /** Who approved it (decidedBy is the approver; decidedByName from functions#206), styled like "Verified by". */
-  const approvedLine = (p: PaymentRequest) => (isMe(p.decidedBy)
-    ? fill(t('money2.approvedByYou'), { time: whenText(p.decidedAt, locale) })
-    : fill(t('money2.approvedBy'), { who: otherAdmin(p.decidedByName), time: whenText(p.decidedAt, locale) }));
+  /** Who approved it (decidedBy is the approver, 'azampay' when the provider confirmed it and no person did; decidedByName from functions#206), styled like "Verified by". */
+  const approvedLine = (p: PaymentRequest) => {
+    const time = whenText(p.decidedAt, locale);
+    if (isMe(p.decidedBy)) return fill(t('money2.approvedByYou'), { time });
+    if (p.decidedBy === 'azampay') return fill(t('money2.approvedBy'), { who: 'AzamPay', time });
+    // No staff name and a system actor ('system…', 'policy'): approved by the platform itself, not another admin.
+    if (!p.decidedByName?.trim() && /^(system|policy)\b/.test(String(p.decidedBy ?? ''))) return fill(t('money2.approvedAutomatically'), { time });
+    return fill(t('money2.approvedBy'), { who: otherAdmin(p.decidedByName), time });
+  };
   const showApprovedBy = (p: PaymentRequest) => p.status === 'approved' && !p.changeRequestedBy && (!!p.decidedBy || !!p.decidedByName?.trim());
   // Shop-order and event-order payments both need the amount actually received when a change to approved is confirmed.
   const needsAmount = (p: PaymentRequest | null) => (!!p?.orderId || isEventPayment(p)) && p?.changeRequestedStatus === 'approved';
