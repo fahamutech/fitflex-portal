@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../providers';
 import { API_BASE, FITFLEX_ENV } from '@/lib/api';
 import { Alert, Spinner } from '@/components/shared';
-import { landingFor, staffFromToken, tokenFromHash, uatSignInAllowed } from '@/lib/uat-sign-in';
+import { codeFromHash, landingFor, staffFromRedeem, uatSignInAllowed } from '@/lib/uat-sign-in';
 
 type State = 'checking' | 'not_available' | 'missing' | 'refused' | 'error';
 
@@ -12,7 +12,7 @@ type State = 'checking' | 'not_available' | 'missing' | 'refused' | 'error';
 // Kept outside the component so that second mount knows the link worked and waits for the page change.
 let signedInHere = false;
 
-/** Opens a test sign-in link from scripts/uat-staff.mjs (src/lib/uat-sign-in.ts). UAT, test and development builds only. */
+/** Opens a one-time test sign-in link from scripts/uat-staff.mjs (src/lib/uat-sign-in.ts). UAT, test and development builds only. */
 export default function UatSignInPage() {
   const { t, signIn } = useApp();
   const [state, setState] = useState<State>('checking');
@@ -21,20 +21,26 @@ export default function UatSignInPage() {
   useEffect(() => {
     if (started.current || signedInHere) return;
     started.current = true;
-    const token = tokenFromHash(window.location.hash);
-    // The link is a session: never leave it in the address bar or the history.
+    const code = codeFromHash(window.location.hash);
+    // The link is a password until it is used: never leave it in the address bar or the history.
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!uatSignInAllowed(FITFLEX_ENV)) { setState('not_available'); return; }
-    const staff = token ? staffFromToken(token) : null;
-    if (!token || !staff) { setState('missing'); return; }
-    fetch(`${API_BASE}/me`, { headers: { authorization: `Bearer ${token}` } })
+    if (!code) { setState('missing'); return; }
+    // The code goes once, in a POST body (never in an address), with no referrer and no caching.
+    fetch(`${API_BASE}/auth/uat/redeem`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+      cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit',
+    })
       .then(async r => {
-        if (r.status === 401 || r.status === 403) { setState('refused'); return; }
+        if (r.status === 400 || r.status === 401 || r.status === 403) { setState('refused'); return; }
+        if (r.status === 404) { setState('not_available'); return; }
         if (!r.ok) { setState('error'); return; }
-        const me = await r.json().catch(() => ({}));
-        const displayName = typeof me?.user?.displayName === 'string' ? me.user.displayName : typeof me?.displayName === 'string' ? me.displayName : undefined;
+        const body = await r.json().catch(() => null);
+        const staff = staffFromRedeem(body);
+        const token = typeof body?.token === 'string' ? body.token : null;
+        if (!staff || !token) { setState('error'); return; }
         signedInHere = true;
-        signIn(token, { ...staff, displayName });
+        signIn(token, staff);
         // A full page change: the portal starts afresh with the new session.
         window.location.replace(landingFor(staff));
       })
