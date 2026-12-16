@@ -91,3 +91,22 @@ test('signing out a UAT test person also ends the session on the server', async 
   expect(seen.signOut[0].auth).toBe(`Bearer ${token}`);
   expect((await stored(page)).token).toBeNull();
 });
+
+test('signing out with no network still clears this device; the server session then ends by revoke or 8-hour expiry', async ({ page }) => {
+  const token = sign(staffClaims);
+  await uatRoutes(page, () => ({ status: 200, body: { token, user: { id: PERSON.id, userType: 'admin', email: PERSON.email, displayName: PERSON.displayName, portalUser: true, aclPermissions: ['directory'] } } }));
+  await page.goto(`/uat-sign-in/#c=${CODE}`);
+  await expect(page).toHaveURL(/\/admin\/gym-directory\/?$/);
+  // The network drops just as the tester signs out: the server call fails.
+  await page.unroute('**/auth/uat/sign-out');
+  let attempted = 0;
+  await page.route('**/auth/uat/sign-out', (route) => { attempted += 1; return route.abort('internetdisconnected'); });
+  await page.getByRole('button', { name: /sign out/i }).first().click();
+  await expect.poll(() => attempted).toBe(1);
+  // This device is signed out regardless (no error shown, nothing kept) ...
+  await expect.poll(async () => (await stored(page)).token).toBeNull();
+  expect((await stored(page)).user).toBeNull();
+  // ... and the portal does not retry: the operator's revoke (or the 8-hour expiry) ends the server session.
+  await page.waitForTimeout(500);
+  expect(attempted).toBe(1);
+});
