@@ -118,6 +118,7 @@ test('audit: a purchaser\'s own cancel reason and an order closed by FitFlex sho
   const rows = [
     { id: 'b1', at: '2026-12-15T21:41:00Z', actor: { id: 'm1', name: 'Chollo FitFlex' }, action: 'events.registration_cancelled_paid', target: 'ord_1', reason: 'changed_mind', note: null },
     { id: 'b2', at: '2026-12-15T21:42:00Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.order_cancelled', target: 'ord_2', reason: 'admin', note: 'Duplicate order' },
+    { id: 'b3', at: '2026-12-16T09:00:00Z', actor: { id: 'm1', name: 'Chollo FitFlex' }, action: 'events.participant_changed', target: 'ereg_1', reason: null, note: null },
   ];
   await setupEvents(page, SUPER_ADMIN, { extra: [['GET', /^\/admin\/events\/([^/]+)\/audit$/, () => pageOf(rows)]] });
   await page.goto('/admin/events/?event=evt_pub');
@@ -125,6 +126,7 @@ test('audit: a purchaser\'s own cancel reason and an order closed by FitFlex sho
   await expect(audit).toContainText('Paid place cancelled by the purchaser');
   await expect(audit).toContainText('Changed our mind');
   await expect(audit).toContainText('Cancelled by FitFlex · Duplicate order');
+  await expect(audit).toContainText('Runner changed by the purchaser');
   await expect(audit).not.toContainText('Other');
   await expect(audit).not.toContainText('cancelled paid');
   await expectNoRawKeys(page);
