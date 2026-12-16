@@ -62,3 +62,16 @@ test('gym staff without the payments permission see the dashboard without any pa
   await expect(page.getByTestId('dash-latest')).toHaveCount(0);
   await expect(page.getByText('How FitFlex pays you')).toHaveCount(0);
 });
+
+test('the default period is this month so far by the Dar es Salaam calendar', async ({ page }) => {
+  // 01:00 on 1 October in Dar es Salaam; in UTC it is still 30 September.
+  await page.clock.install({ time: new Date('2026-09-30T22:00:00.000Z') });
+  const asked: string[] = [];
+  page.on('request', r => { const u = new URL(r.url()); if (u.pathname === '/operator/dashboard') asked.push(u.search); });
+  await open(page, { id: 'owner-1', userType: 'gym_operator', gymId: 'gym-1', email: 'owner@example.com' }, { ...base, settlement });
+  expect(asked.length).toBeGreaterThan(0);
+  for (const q of asked) {
+    const p = new URLSearchParams(q);
+    expect([p.get('periodStart'), p.get('periodEnd')]).toEqual(['2026-10-01', '2026-10-01']);
+  }
+});
