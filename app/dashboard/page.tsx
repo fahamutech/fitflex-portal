@@ -11,6 +11,7 @@ import {
 import { useApp } from '../providers';
 import { api, DashboardResponse } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
+import { eatToday } from '@/lib/vendor';
 import { period, shortDay } from '@/lib/settlements';
 import { fill } from '@/components/communication-shared';
 import {
@@ -32,11 +33,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [gymId, setGymId] = useState('');
   const [memberType, setMemberType] = useState<'all' | 'direct' | 'fitflex'>('all');
-  const [periodStart, setPeriodStart] = useState(() => {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-  });
-  const [periodEnd, setPeriodEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  // The server reads these as Dar es Salaam days, so the defaults are that calendar's 1st of the month and today.
+  const [periodStart, setPeriodStart] = useState(() => `${eatToday().slice(0, 7)}-01`);
+  const [periodEnd, setPeriodEnd] = useState(() => eatToday());
 
   const load = () => {
     if (!token) return;
