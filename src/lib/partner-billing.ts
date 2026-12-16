@@ -135,7 +135,8 @@ export const billingApi = {
   verifyNotice: (token: string, id: string, note?: string) => post<{ notice: Notice }>(`/payment-notices/${seg(id)}/verify`, { note }, token),
   decideNotice: (token: string, id: string, decision: 'approve' | 'reject', reason?: string) => post<{ notice: Notice; invoice: Invoice }>(`/payment-notices/${seg(id)}/decide`, { decision, reason }, token),
   createRequest: (token: string, body: { kind: string; payload: Record<string, unknown>; reason: string; documentRef?: string }) => post<{ request: FinancialRequest }>('/requests', body, token),
-  decideRequest: (token: string, id: string, decision: 'approve' | 'reject', note?: string) => post<{ request: FinancialRequest }>(`/requests/${seg(id)}/decide`, { decision, note }, token),
+  // R-14: acknowledgeDuplicate approves a request flagged possible_duplicate (the approver checked it is meant to repeat).
+  decideRequest: (token: string, id: string, decision: 'approve' | 'reject', note?: string, acknowledgeDuplicate?: boolean) => post<{ request: FinancialRequest }>(`/requests/${seg(id)}/decide`, { decision, note, ...(acknowledgeDuplicate ? { acknowledgeDuplicate: true } : {}) }, token),
   withdrawRequest: (token: string, id: string) => post<{ request: FinancialRequest }>(`/requests/${seg(id)}/withdraw`, {}, token),
 
   /** A file that needs the session (the invoice PDF, a CSV export): fetched here, then handed to the browser. */

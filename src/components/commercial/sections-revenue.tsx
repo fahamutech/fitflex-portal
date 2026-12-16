@@ -813,11 +813,14 @@ function ApprovalsView() {
                   <State value={r.status} tc={tc} />
                 </div>
                 <SummaryList summary={r.summary} tc={tc} locale={locale} />
+                {r.status === 'pending' && duplicateOf(r) && <Alert tone="warning"><span data-testid={`rev-appr-duplicate-${r.id}`}>{tc('rev.appr.duplicate', { ids: duplicateOf(r)!.join(', ') })}</span></Alert>}
                 <p className="text-sm"><span className="font-medium">{tc('com.reason')}:</span> {r.reason}</p>
                 {r.decisionNote && <p className={muted}>{r.decisionNote}</p>}
                 {r.status === 'pending' && (
                   <div className="flex flex-wrap gap-2">
-                    {mayDecide(r) && r.requestedBy !== userId && <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve'), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-${r.id}`}>{tc('rev.pay.approve')}</Button>}
+                    {mayDecide(r) && r.requestedBy !== userId && (duplicateOf(r)
+                      ? <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve', undefined, true), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-duplicate-${r.id}`}>{tc('rev.appr.approveDuplicate')}</Button>
+                      : <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve'), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-${r.id}`}>{tc('rev.pay.approve')}</Button>)}
                     {mayDecide(r) && r.requestedBy !== userId && <Button size="sm" variant="ghost" onClick={() => setReject(r)} data-testid={`rev-appr-reject-${r.id}`}>{tc('rev.pay.reject')}</Button>}
                     {r.requestedBy === userId && <><span className={muted} data-testid={`rev-appr-own-${r.id}`}>{tc('rev.appr.own')}</span><Button size="sm" variant="ghost" onClick={() => void act(() => billingApi.withdrawRequest(token!, r.id), tc('rev.appr.withdrawn'))} data-testid={`rev-appr-withdraw-${r.id}`}>{tc('rev.appr.withdraw')}</Button></>}
                   </div>
@@ -833,6 +836,11 @@ function ApprovalsView() {
   );
 }
 /** What is being asked, in words: amounts as money, dates as dates, the rest as given. */
+/** R-14: the earlier requests this one may repeat (from the request summary), or null. */
+function duplicateOf(r: { summary: Record<string, unknown> | null }): string[] | null {
+  const w = (r.summary?.warnings as { code?: string; requestIds?: string[] }[] | undefined)?.find(x => x?.code === 'possible_duplicate');
+  return w?.requestIds?.length ? w.requestIds : null;
+}
 function SummaryList({ summary, tc, locale }: { summary: Record<string, unknown> | null; tc: Tc; locale: string }) {
   if (!summary) return null;
   const show = (k: string, v: unknown): string => {
