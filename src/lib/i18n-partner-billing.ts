@@ -157,7 +157,11 @@ const en = {
   // P5c entry gate (R-02, R-10, R-13): new request kinds and refusals.
   'rev.kind.reversal_reconcile': 'Settle what a payment reversal left owed', 'rev.kind.tax_jurisdiction_change': 'Change the tax jurisdiction',
   'rev.refused.reference_used_by_another_payment': 'That mobile money transaction is already recorded on another payment.',
-  'rev.refused.credit_obligation_open': 'Credit from the reversed payment was already used. Settle what is owed first (a second person approves).',
+  'rev.refused.credit_obligation_open': 'This reversal still leaves money owed or credit held, so "no action needed" cannot be recorded. Close what is owed first (a second person approves).',
+  'rev.refused.used_credit_needs_debit_adjustment': 'Credit from this payment was already spent. Paying the invoice again does not cover it: raise a debit adjustment for it.',
+  'rev.refused.resolution_charge_not_receivable': 'The charge behind that debit adjustment was waived or cancelled, so it recovers nothing.',
+  'rev.refused.charge_recovers_reversal': 'This charge recovers a reversed payment and has already settled it. It cannot be cancelled, voided or credited.',
+  'rev.refused.payment_not_approved': 'That payment no longer stands (it was reversed), so it cannot be resolved this way.',
   'rev.refused.resolution_ref_not_found': 'That record was not found on this partner account.', 'rev.refused.resolution_ref_too_small': 'That record does not cover what is owed.',
   'rev.refused.resolution_ref_already_used': 'That record has already settled another reversal.',
   'rev.refused.tax_jurisdiction_needs_approval': 'Changing a tax jurisdiction after it is set needs a request approved by a second person.',
