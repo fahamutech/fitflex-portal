@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -84,6 +84,9 @@ if (flagOn) {
       // P5b.1: collection reads through a read-only source identity and writes through an insert-only store identity, on
       // allowlisted databases only. Removal of ended runs stays a two-person request (switch on here, test data only).
       ...observationIdentities(databaseURL), PARTNER_OBSERVATION_REMOVAL: 'on',
+      // R-07: each run's observation key is stored wrapped by a key-encryption key from secret management. Here it is a
+      // fresh random test key for every e2e start (never committed, never reused across runs); approval refuses without one.
+      PARTNER_OBSERVATION_KEY_ENCRYPTION_KEY: process.env.PARTNER_OBSERVATION_KEY_ENCRYPTION_KEY || randomBytes(32).toString('base64'),
     },
     port: apiPort, reuseExistingServer, timeout: 180_000,
   }];
