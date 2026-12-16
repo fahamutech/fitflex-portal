@@ -475,6 +475,11 @@ const en = {
   'gd.err.nothing_to_withdraw': 'The owner has not agreed yet, so there is nothing to take back.',
   'gd.err.acl_forbidden': 'You do not have permission to do this.',
   'gd.err.field.socialLinks': 'Use a link to the gym\'s own page on that site, or @name.',
+  // Quick Add draft recovery.
+  'gd.quick.draft.restored': 'Your unsent gym from {when} was brought back. Check it and save.',
+  'gd.quick.draft.notKept': 'For privacy, the phone number, photo, notes and owner\'s answer are not kept on this device. Add them again if you have them.',
+  'gd.quick.draft.discard': 'Discard draft',
+  'gd.quick.draft.discard.confirm': 'Discard this draft? What you typed will be cleared.',
 
   // Consent and merge safety (Scope B)
   'gd.view.permission_conflict': 'Answers conflict',

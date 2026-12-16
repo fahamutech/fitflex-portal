@@ -903,7 +903,8 @@ export function Shell({ children }: { children: ReactNode }) {
     if (isPublicGymPage) return null;
     if (isMemberArea) return null;
     // Registering as a trainer (flag NEXT_PUBLIC_TRAINER_REGISTRATION) starts signed out.
-    if (!token) return path !== '/login' && path !== '/' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
+    // A test sign-in link (/uat-sign-in, src/lib/uat-sign-in.ts) starts signed out too; outside UAT, test and development it stores nothing.
+    if (!token) return path !== '/login' && path !== '/' && path !== '/uat-sign-in' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
 
     // A business (vendor or vendor staff) only ever sees /vendor; nobody else does.
     const inVendorArea = path === '/vendor' || path.startsWith('/vendor/');

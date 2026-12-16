@@ -186,6 +186,79 @@ test('national areas: every region of Tanzania, districts follow the region, and
   await expect(page.getByTestId('gd-district').locator('option')).toHaveCount(3);
 });
 
+// Quick Add draft recovery (owner approval 2026-12-15): a refresh or a closed tab brings back an unsent gym on this device,
+// for the same person only; nothing private is kept; saving again can never make a second gym; drafts go on save, discard,
+// sign-out and after 24 hours.
+const DRAFT = 'fitflex.gd.quickDraft.v1.';
+const quick = async (page: import('@playwright/test').Page) => { await page.goto('/admin/gym-directory?listing=quick'); await expect(page.getByTestId('gd-q-name')).toBeVisible(); };
+let quickN = 0;
+async function fillQuick(page: import('@playwright/test').Page, s: string) {
+  quickN += 1; // each gym its own phone and address, or the earlier ones are (rightly) offered as duplicates
+  await page.getByTestId('gd-q-name').fill(name(s)); await page.getByTestId('gd-q-region').selectOption('tzr-mjini-magharibi');
+  await page.getByTestId('gd-q-area').fill('Mwanakwerekwe'); await page.getByTestId('gd-q-source').selectOption('visit');
+  await page.getByTestId('gd-q-phone').fill(`0712 ${run.replace(/\D/g, '').padEnd(3, '7').slice(0, 3)} 1${String(quickN).padStart(2, '0')}`); await page.getByTestId('gd-q-notes').fill('PRIVATE owner mobile');
+  await page.getByTestId('gd-q-location').fill(`Behind the market, stall ${quickN} ${run}`);
+}
+const stored = (page: import('@playwright/test').Page, who: string) => page.evaluate(k => localStorage.getItem(k), `${DRAFT}${who}`);
+
+test('Quick Add: a refresh brings the unsent gym back, without the phone, notes, photo or owner\'s answer; saving clears it', async ({ page }) => {
+  await signIn(page, REP); await quick(page);
+  await fillQuick(page, 'Draft back');
+  await expect.poll(() => stored(page, REP.sub)).toContain(name('Draft back'));
+  const kept = (await stored(page, REP.sub))!;
+  for (const secret of ['0712', 'PRIVATE', 'saidBy', 'notes', 'phone']) expect(kept).not.toContain(secret);
+  await page.reload(); await expect(page.getByTestId('gd-q-name')).toBeVisible();
+  await expect(page.getByTestId('gd-q-restored')).toContainText('was brought back');
+  await expect(page.getByTestId('gd-q-name')).toHaveValue(name('Draft back'));
+  await expect(page.getByTestId('gd-q-area')).toHaveValue('Mwanakwerekwe');
+  await expect(page.getByTestId('gd-q-location')).toHaveValue(/^Behind the market, stall/);
+  await expect(page.getByTestId('gd-q-phone')).toHaveValue(''); await expect(page.getByTestId('gd-q-notes')).toHaveValue('');
+  await shot(page, 'q1-draft-restored');
+  await page.getByTestId('gd-q-save').click();
+  await expect(page.getByTestId('gd-quick-done')).toBeVisible();
+  expect(await stored(page, REP.sub)).toBeNull();
+});
+
+test('Quick Add: a save that reached the server but lost its answer, then a refresh, gives the same gym, not a second one', async ({ page }) => {
+  await signIn(page, REP); await quick(page);
+  await fillQuick(page, 'Lost answer');
+  await expect.poll(() => stored(page, REP.sub)).toContain(name('Lost answer'));
+  // The server saves it; the answer never reaches the browser.
+  await page.route('**/admin/gym-directory/records', async (r) => { if (r.request().method() === 'POST') { await r.fetch(); await r.abort('connectionreset'); } else await r.continue(); });
+  await page.getByTestId('gd-q-save').click();
+  await expect(page.getByText('No connection')).toBeVisible();
+  await page.unroute('**/admin/gym-directory/records');
+  await page.reload(); await expect(page.getByTestId('gd-q-restored')).toBeVisible();
+  await page.getByTestId('gd-q-save').click();
+  await expect(page.getByTestId('gd-quick-done')).toBeVisible();
+  const found = (await api('GET', `/admin/gym-directory/records?q=${encodeURIComponent(name('Lost answer'))}`)).body.items as { id: string }[];
+  expect(found).toHaveLength(1);
+});
+
+test('Quick Add drafts: one person never sees another\'s; discard, sign-out and 24 hours remove them', async ({ page, context }) => {
+  await signIn(page, REP); await quick(page);
+  await fillQuick(page, 'Rep only');
+  await expect.poll(() => stored(page, REP.sub)).toContain(name('Rep only'));
+  // Another person on the same browser: nothing comes back for them.
+  const other = await context.newPage(); await signIn(other, STAFF); await quick(other);
+  await expect(other.getByTestId('gd-q-restored')).toHaveCount(0); await expect(other.getByTestId('gd-q-name')).toHaveValue('');
+  await other.close();
+  // Discard.
+  await page.reload(); await expect(page.getByTestId('gd-q-restored')).toBeVisible();
+  page.once('dialog', d => d.accept()); await page.getByTestId('gd-q-discard').click();
+  await expect(page.getByTestId('gd-q-name')).toHaveValue(''); await expect.poll(() => stored(page, REP.sub)).toBeNull();
+  // Older than 24 hours: not brought back, and removed.
+  await page.evaluate(([k, d]) => localStorage.setItem(k, d), [`${DRAFT}${REP.sub}`, JSON.stringify({ userId: REP.sub, savedAt: new Date(Date.now() - 25 * 3600e3).toISOString(), requestId: 'abcdefgh1234', name: 'Old', place: {}, neighbourhood: '', source: '', sourceOther: '', location: '', checked: false, at: null })] as const);
+  await page.reload(); await expect(page.getByTestId('gd-q-name')).toBeVisible();
+  await expect(page.getByTestId('gd-q-restored')).toHaveCount(0); expect(await stored(page, REP.sub)).toBeNull();
+  // Signing out removes every draft on the device.
+  await fillQuick(page, 'Before sign out');
+  await expect.poll(() => stored(page, REP.sub)).toContain(name('Before sign out'));
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+  expect(await page.evaluate(p => Object.keys(localStorage).filter(k => k.startsWith(p)).length, DRAFT)).toBe(0);
+});
+
 test('Zanzibar: Magharibi A and B are offered; the retired "Zanzibar West" stays on a gym that has it but is never offered', async ({ page }) => {
   const l = await add('Zanzibar West', { adminDistrictId: 'tzd-mjini-magharibi-magharibi-a' });
   await sql(`UPDATE "Gym" SET "adminDistrictId" = 'tzd-mjini-magharibi-zanzibar-west' WHERE id = $1`, [l.id]);

@@ -4642,6 +4642,7 @@ export const messages = {
     'admin.events.audit.action.claim_invitation_resent': 'Claim link sent again',
     'admin.events.audit.action.payment_cancelled': 'Payment cancelled',
     'admin.events.audit.action.order_repaired': 'Order repaired',
+    'admin.events.audit.action.registration_cancelled_paid': 'Paid place cancelled by the purchaser',
     'admin.events.title': 'Events',
     'admin.events.tableLabel': 'Events for review',
     'admin.events.tab.submitted': 'Submitted',
@@ -6321,6 +6322,7 @@ export const messages = {
     ...securityIncidentsMessages.en,
     ...gymPassMessages.en,
     ...gymDirectoryMessages.en,
+    ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
     ...partnerCommercialMessages.en,
@@ -11115,6 +11117,7 @@ export const messages = {
     'admin.events.audit.action.claim_invitation_resent': '[SW-PENDING] Claim link sent again',
     'admin.events.audit.action.payment_cancelled': '[SW-PENDING] Payment cancelled',
     'admin.events.audit.action.order_repaired': '[SW-PENDING] Order repaired',
+    'admin.events.audit.action.registration_cancelled_paid': '[SW-PENDING] Paid place cancelled by the purchaser',
     'admin.events.title': 'Matukio',
     'admin.events.tableLabel': 'Matukio ya kukaguliwa',
     'admin.events.tab.submitted': 'Yaliyowasilishwa',
@@ -12795,6 +12798,7 @@ export const messages = {
     ...securityIncidentsMessages.sw,
     ...gymPassMessages.sw,
     ...gymDirectoryMessages.sw,
+    ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
     ...partnerCommercialMessages.sw,
@@ -12945,6 +12949,7 @@ import { vendorImportMessages } from './i18n-vendor-import';
 import { securityIncidentsMessages } from './i18n-security-incidents';
 import { gymPassMessages } from './i18n-gym-passes';
 import { gymDirectoryMessages } from './i18n-gym-directory';
+import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
 import { partnerCommercialMessages } from './i18n-partner-commercial';

@@ -8,6 +8,7 @@ import { Area, Listing, Match, directoryApi, errorBody, errorCode, errorKey } fr
 import { FoundDialog, OwnerWords, OwnerWordsFields, noOwnerWords, ownerBody, ownerWordsReady, useText } from './parts';
 import { AreaFields, NO_PLACE, Place } from './area-fields';
 import { NO_WORDS, PhotoPicker, PhotoWords, PhotoWordsFields, wordsReady } from './photos';
+import { clearDraft, readDraft, writeDraft } from '@/lib/gym-directory-draft';
 
 const LocationPicker = dynamic(() => import('@/components/location-picker').then(m => ({ default: m.LocationPicker })), { ssr: false, loading: () => <SkeletonCard /> });
 /** Kept in English on the record: it is staff information, the same for everyone who reads it. */
@@ -22,7 +23,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${
  * with nothing to sell. The listing is saved first and the photo after it, so a weak signal costs the photo at most.
  */
 export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; onOpen: (id: string) => void; onBack: () => void; onChanged: () => void }) {
-  const { token } = useApp(); const tx = useText();
+  const { token, user } = useApp(); const tx = useText(); const userId = user?.id ?? null;
   const [f, setF] = useState(EMPTY); const [at, setAt] = useState<Where | null>(null); const [map, setMap] = useState(false); const [finding, setFinding] = useState(false); const [gps, setGps] = useState<string | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null); const [words, setWords] = useState<PhotoWords>(NO_WORDS); const [asked, setAsked] = useState(false); const [owner, setOwner] = useState<OwnerWords>(noOwnerWords);
   const [errors, setErrors] = useState<Record<string, string>>({}); const [error, setError] = useState<string | null>(null); const [tried, setTried] = useState(false); const [busy, setBusy] = useState<'save' | 'photo' | null>(null); const [found, setFound] = useState<Match[] | null>(null);
@@ -30,6 +31,28 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
   // One id for this gym: sending it again after a lost connection, or tapping twice, gives back the same listing.
   const requestId = useRef(newId()); const sending = useRef(false); const photoTries = useRef(0); const form = useRef<HTMLFormElement>(null); const done = useRef<HTMLDivElement>(null);
   const set = (patch: Partial<typeof EMPTY>) => setF(x => ({ ...x, ...patch }));
+  // Draft recovery (gym-directory-draft.ts): an unsent form comes back after a refresh or a closed tab. Photos, the owner's
+  // answer, notes and the phone number are never kept on the device. The request id comes back with it, so saving again can
+  // only ever give the same listing.
+  const [restored, setRestored] = useState<string | null>(null); const loaded = useRef(false);
+  useEffect(() => {
+    if (loaded.current || !userId) return;
+    loaded.current = true;
+    const d = readDraft(userId); if (!d) return;
+    setF(x => ({ ...x, name: d.name, place: d.place, neighbourhood: d.neighbourhood, source: (d.source in SOURCES ? d.source : '') as Source | '', sourceOther: d.sourceOther, location: d.location, checked: d.checked }));
+    setAt(d.at); requestId.current = d.requestId; setRestored(d.savedAt);
+  }, [userId]);
+  useEffect(() => {
+    if (!userId || !loaded.current || saved) return undefined;
+    const kept = { name: f.name, place: f.place, neighbourhood: f.neighbourhood, source: f.source, sourceOther: f.sourceOther, location: f.location, checked: f.checked };
+    const empty = JSON.stringify(kept) === JSON.stringify({ name: '', place: NO_PLACE, neighbourhood: '', source: '', sourceOther: '', location: '', checked: false }) && !at;
+    const id = setTimeout(() => { if (empty) clearDraft(userId); else writeDraft({ userId, requestId: requestId.current, ...kept, at }); }, 400);
+    return () => clearTimeout(id);
+  }, [userId, f, at, saved]);
+  function discard() {
+    clearDraft(userId); setRestored(null);
+    setF(EMPTY); setAt(null); setMap(false); setGps(null); setErrors({}); setError(null); setTried(false); requestId.current = newId();
+  }
   const dirty = !saved && (JSON.stringify(f) !== JSON.stringify(EMPTY) || !!photo || !!at);
   useEffect(() => {
     if (!dirty && !(saved && photo && !photoDone)) return undefined;
@@ -67,7 +90,7 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
         quick: true, requestId: requestId.current, ...Object.fromEntries(Object.entries(text).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)), ...(at ? { coordinates: { lat: at.lat, lng: at.lng } } : {}),
         ...(f.checked ? { checkedToday: true } : {}), ...(asked ? { permission: ownerBody(owner) } : {}), ...(notDuplicateOf.length ? { notDuplicateOf } : {}),
       });
-      setFound(null); setSaved(l); onChanged();
+      clearDraft(userId); setRestored(null); setFound(null); setSaved(l); onChanged();
       if (photo) await sendPhoto(l);
     } catch (e) {
       const body = errorBody(e) as { field?: string; reason?: string; matches?: Match[] };
@@ -113,6 +136,9 @@ export function QuickAdd({ areas, onOpen, onBack, onChanged }: { areas: Area[]; 
       {back}
       <PageHeader title={tx('gd.quick')} description={tx('gd.quick.subtitle')} />
       {error && <Alert tone="error">{error}</Alert>}
+      {restored && <div data-testid="gd-q-restored"><Alert tone="info"><div>{tx('gd.quick.draft.restored', { when: new Date(restored).toLocaleString(undefined, { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' }) })}</div>
+        <div className="mt-1 font-normal">{tx('gd.quick.draft.notKept')}</div>
+        <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => { if (window.confirm(tx('gd.quick.draft.discard.confirm'))) discard(); }} data-testid="gd-q-discard">{tx('gd.quick.draft.discard')}</Button></Alert></div>}
       <form ref={form} onSubmit={submit} noValidate className="space-y-4">
         <Card className="space-y-4 p-5">
           <Field label={tx('gd.f.name')} required error={errors.name}><Input value={f.name} maxLength={160} autoComplete="off" onChange={e => set({ name: e.target.value })} data-testid="gd-q-name" /></Field>
