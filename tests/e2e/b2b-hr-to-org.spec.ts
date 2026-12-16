@@ -206,8 +206,16 @@ test.describe('company people in /org (flag on)', () => {
     await expect(page.getByText('Neema Said added. Request sent. They\'ll be linked once they accept in the FitFlex app.')).toBeVisible();
     await page.getByTestId('org-staff-pin-done').click();
     await expect(pin).toHaveCount(0);
-    // Gone for good: the PIN is nowhere on the page any more.
-    expect(await page.content()).not.toContain('4821');
+    // Gone for good: the PIN is nowhere on the page any more. Checked in the rendered body (markup, attributes and
+    // field values) with scripts, styles and asset links left out: `next dev` stamps asset URLs with ?v=<timestamp>,
+    // and a timestamp can contain the same four digits by chance.
+    const leftover = await page.evaluate((secret) => {
+      const body = document.body.cloneNode(true) as HTMLElement;
+      body.querySelectorAll('script, style, link').forEach(el => el.remove());
+      const typed = Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).some(el => el.value.includes(secret));
+      return typed || body.outerHTML.includes(secret);
+    }, '4821');
+    expect(leftover).toBe(false);
   });
 
   test('the name is required; pending when "Active now" is unticked', async ({ page }) => {
