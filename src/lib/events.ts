@@ -74,6 +74,8 @@ export const AUDIT_ACTIONS = [
   'admin_registration_state_changed', 'rewards_eligible_changed', 'kit_offline_device_prepared', 'kit_offline_device_revoked', 'kit_offline_snapshot', 'kit_offline_synced', 'kit_offline_checked', 'kit_offline_invalid_burst', 'kit_offline_bib_assigned', 'kit_offline_bib_exception', 'kit_manual_collected', 'bib_assigned', 'organizer_status_corrected', 'alerts_sent', 'waitlist_joined', 'waitlist_offered', 'waitlist_left', 'waitlist_removed', 'waitlist_closed', 'waitlist_organizer_toggled', 'api_access_changed', 'admin_api_clients_revoked', 'admin_webhooks_disabled', 'registration_anonymised',
   // Money and messages on an event's own audit (live test 2026-12-15).
   'refund_batch_created', 'cancellation_notified', 'claim_invitations_sent', 'claim_invitation_resent', 'payment_cancelled', 'order_repaired',
+  // A purchaser cancelling a paid place (live test 2026-12-16).
+  'registration_cancelled_paid',
 ] as const;
 export const AUDIT_ACTION_PREFIX = 'events.';
 export const auditActionName = (code: string) => code.replace(/^events\./, '');
@@ -90,14 +92,21 @@ export const auditActionLabel = (code: string, t: (k: MessageKey) => string) => 
  */
 export const auditReasonText = (row: { action: string; reason: string | null; note: unknown }, t: (k: MessageKey) => string, locale: string) => {
   const name = auditActionName(row.action);
+  // A purchaser's own cancellation (changed_mind, wrong_details…) or an order closed by FitFlex (admin): the order's reasons.
+  if (ORDER_REASON_ACTIONS.includes(name)) return [row.reason ? t(closeReasonKey(row.reason)) : null, noteText(row.note, locale)].filter(Boolean).join(' · ') || '—';
   const isCancel = name === 'cancelled' || ((CANCEL_REASONS as readonly string[]).includes(row.reason ?? '') && !(REJECT_REASONS as readonly string[]).includes(row.reason ?? ''));
   const reason = row.reason ? t(isCancel ? cancelReasonKey(row.reason) : rejectReasonKey(row.reason)) : null;
-  const n = row.note;
+  return [reason, noteText(row.note, locale)].filter(Boolean).join(' · ') || '—';
+};
+/** Audit actions whose reason is an order's close reason (MEMBER_CANCEL_REASONS, admin, expired…), not an event's. */
+const ORDER_REASON_ACTIONS = ['registration_cancelled_paid', 'order_cancelled'];
+/** An audit note: text, or { en, sw } shown in the reader's language. */
+const noteText = (n: unknown, locale: string) => {
   const [first, second] = locale === 'sw' ? ['sw', 'en'] : ['en', 'sw'];
   const note = typeof n === 'string' ? n.trim()
     : n && typeof n === 'object' ? String((n as Record<string, unknown>)[first] || (n as Record<string, unknown>)[second] || '').trim()
     : '';
-  return [reason, note || null].filter(Boolean).join(' · ') || '—';
+  return note || null;
 };
 /** D24 (S4 §6.7): all five presets are offered. */
 export const POLICY_PRESETS: RefundPolicyPreset[] = ['no_refund', 'refund_until_close', 'full_until_days', 'tiered', 'custom'];
@@ -833,16 +842,29 @@ export function normaliseServerPath(path: string): string {
 // Backend code → the portal's own message key where the wording already exists (`too_long` keeps its own generic text).
 const CODE_ALIASES: Record<string, string> = { invalid_url: 'httpsOnly', invalid_email: 'email', invalid_phone: 'phone' };
 /** Server 422 `event_invalid { fields: [{path, code}] }` (§14.3) merged onto the form's own paths. */
-export function serverErrors(fields: Array<{ path: string; code: string }> | undefined): Errors {
+export function serverErrors(fields: Array<{ path: string; code: string; min?: number; max?: number }> | undefined): Errors {
   const out: Errors = {};
   for (const f of fields ?? []) {
     const raw = f.code.replace(/^events\.validation\./, '');
     const code = CODE_ALIASES[raw] ?? raw;
     const key = `events.validation.${code}`;
     // S4: a refund-policy code the portal has no text for still shows a sentence (never a raw key).
-    out[normaliseServerPath(f.path)] = { key: (key in messages.en ? key : /^refundPolicy/.test(f.path) ? 'events.validation.policyInvalid' : key) as MessageKey };
+    const err: FieldError = { key: (key in messages.en ? key : /^refundPolicy/.test(f.path) ? 'events.validation.policyInvalid' : key) as MessageKey };
+    const vars = serverLimits(f);
+    if (vars) err.vars = vars;
+    out[normaliseServerPath(f.path)] = err;
   }
   return out;
+}
+/**
+ * The limits a `length` or `range` refusal carries (`{ min, max }`), so its message names them instead of showing
+ * "{min}". A distance is refused in metres but typed in kilometres, so its limits are shown in kilometres.
+ */
+function serverLimits(f: { path: string; min?: number; max?: number }): FieldError['vars'] | undefined {
+  if (typeof f.min !== 'number' && typeof f.max !== 'number') return undefined;
+  const km = /distanceM$/.test(f.path.replace(/\[(\d+)\]/g, '.$1'));
+  const show = (n: number | undefined) => (typeof n !== 'number' ? '' : km ? String(n / 1000) : n.toLocaleString('en-US'));
+  return { min: show(f.min), max: show(f.max) };
 }
 /** A stable DOM id for a field path, so the review step can focus it. */
 export const fieldId = (path: string) => `ev-${path.replace(/[^a-zA-Z0-9]+/g, '-')}`;

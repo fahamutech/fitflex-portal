@@ -114,6 +114,22 @@ test('audit: a cancellation shows its cancel reason and note text; unlabelled ac
   await expectNoRawKeys(page);
 });
 
+test('audit: a purchaser\'s own cancel reason and an order closed by FitFlex show by name (live test 2026-12-16)', async ({ page }) => {
+  const rows = [
+    { id: 'b1', at: '2026-12-15T21:41:00Z', actor: { id: 'm1', name: 'Chollo FitFlex' }, action: 'events.registration_cancelled_paid', target: 'ord_1', reason: 'changed_mind', note: null },
+    { id: 'b2', at: '2026-12-15T21:42:00Z', actor: { id: 'u1', name: 'Admin One' }, action: 'events.order_cancelled', target: 'ord_2', reason: 'admin', note: 'Duplicate order' },
+  ];
+  await setupEvents(page, SUPER_ADMIN, { extra: [['GET', /^\/admin\/events\/([^/]+)\/audit$/, () => pageOf(rows)]] });
+  await page.goto('/admin/events/?event=evt_pub');
+  const audit = page.getByTestId('admin-event-audit');
+  await expect(audit).toContainText('Paid place cancelled by the purchaser');
+  await expect(audit).toContainText('Changed our mind');
+  await expect(audit).toContainText('Cancelled by FitFlex · Duplicate order');
+  await expect(audit).not.toContainText('Other');
+  await expect(audit).not.toContainText('cancelled paid');
+  await expectNoRawKeys(page);
+});
+
 test('server flag off: the queue renders the not-available state', async ({ page }) => {
   await setupEvents(page, SUPER_ADMIN, { extra: [['GET', /^\/admin\/events$/, () => ({ status: 404, json: { error: 'feature_disabled' } })]] });
   await page.goto('/admin/events/');
