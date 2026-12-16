@@ -8,6 +8,14 @@ const en = {
   'env.name.uat': 'UAT',
   'env.name.test': 'Test',
   'env.name.development': 'Development',
+  // Test sign-in links (app/uat-sign-in; UAT, test and development builds only).
+  'uatSignIn.title': 'Test sign-in',
+  'uatSignIn.checking': 'Checking your sign-in link…',
+  'uatSignIn.not_available': 'Sign-in links work only in a test copy of the portal. Use the normal sign-in.',
+  'uatSignIn.missing': 'This link is incomplete. Open the whole link you were sent, or ask for a new one.',
+  'uatSignIn.refused': 'This link has expired, or a newer link replaced it. Ask for a new one.',
+  'uatSignIn.error': 'Could not reach the test backend. Check the Wi-Fi, then open the link again.',
+  'uatSignIn.toLogin': 'Go to sign-in',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };
