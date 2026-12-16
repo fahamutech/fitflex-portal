@@ -76,6 +76,8 @@ export const AUDIT_ACTIONS = [
   'refund_batch_created', 'cancellation_notified', 'claim_invitations_sent', 'claim_invitation_resent', 'payment_cancelled', 'order_repaired',
   // A purchaser cancelling a paid place (live test 2026-12-16).
   'registration_cancelled_paid',
+  // The purchaser gave a paid, unclaimed place to someone else (place handover, D86–D89).
+  'participant_changed',
 ] as const;
 export const AUDIT_ACTION_PREFIX = 'events.';
 export const auditActionName = (code: string) => code.replace(/^events\./, '');
