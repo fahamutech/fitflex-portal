@@ -255,6 +255,19 @@ test.describe('wizard', () => {
     expect(h).toBeGreaterThanOrEqual(44);
   });
 
+  test('at 375px every step shows its name on one sideways-scrolling line, with the current step in view', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setupEvents(page, OWNER, { extra: [['GET', /^\/organizer\/events\/evt_pub$/, () => PUBLISHED]] });
+    await page.goto('/organizer/events/?event=evt_pub&step=kit');
+    const stepper = page.getByTestId('stepper');
+    await expect(page.getByTestId('step-kit')).toContainText('Kit & collection');
+    await expect(page.getByTestId('step-basics')).toContainText('Basics');
+    await expect(page.getByTestId('step-kit')).toBeInViewport({ ratio: 1 });
+    const tops = await stepper.getByRole('button').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test('published staff view: ops staff get read-only fields', async ({ page }) => {
     await setupEvents(page, STAFF_OPS, { me: organizerMe('active', 'ops'), extra: [['GET', /^\/organizer\/events\/evt_pub$/, () => PUBLISHED]] });
     await page.goto('/organizer/events/?event=evt_pub');
