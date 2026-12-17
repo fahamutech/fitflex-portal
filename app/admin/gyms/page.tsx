@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Plus, Pencil, Trash2, RefreshCw, ChevronLeft, ChevronRight as ChevronRightIcon, Eye, X } from 'lucide-react';
 import { useApp } from '../../providers';
-import { api, Gym, GymOwnerRef, GymPayoutOwnerView, TrainerRef } from '@/lib/api';
+import { api, ApiError, Gym, GymOwnerRef, GymPayoutOwnerView, TrainerRef } from '@/lib/api';
 import { Badge, Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, ErrorState, SkeletonTable, FormHeading } from '@/components/shared';
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter } from '@/components/dialog';
@@ -89,7 +89,10 @@ export default function GymsPage() {
     if (!token) return;
     setLoading(true);
     try {
-      const [g, o, t] = await Promise.all([api.adminGyms(token), api.gymOwnerRefs(token), api.adminTrainerRefs(token)]);
+      // Owner and trainer names need their own scopes (`owners`, `trainers`). Staff with only
+      // `gyms` get 403 for them: show the gym list without those names instead of failing it.
+      const namesOrNone = <T,>(p: Promise<T[]>) => p.catch(e => { if (e instanceof ApiError && e.status === 403) return [] as T[]; throw e; });
+      const [g, o, t] = await Promise.all([api.adminGyms(token), namesOrNone(api.gymOwnerRefs(token)), namesOrNone(api.adminTrainerRefs(token))]);
       setGyms(g);
       setOwners(o);
       setTrainers(t);
