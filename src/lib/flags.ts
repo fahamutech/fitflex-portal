@@ -84,6 +84,8 @@ export const PARTNER_BILLING_ADMIN = PARTNER_COMMERCIAL_ADMIN && process.env.NEX
  * test record; an add-on can only add to what a partner is entitled to. Default off.
  */
 export const PARTNER_ADDONS_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_ADDONS === 'true';
+/** P4c Usage Management Centre (Revenue → Usage). Off unless the build sets it; the server switch PARTNER_USAGE must also be on. Test data only. */
+export const PARTNER_USAGE_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_USAGE === 'true';
 
 /**
  * Owner members page (Partner Portal parity, slice 1): /owner/members and its nav item. The gym's member list with
