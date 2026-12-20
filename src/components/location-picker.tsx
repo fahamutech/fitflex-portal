@@ -83,6 +83,8 @@ export function LocationPicker({ lat, lng, onChange, height = '260px', startEmpt
   useEffect(() => {
     if (lat != null && lng != null && mapInstance.current) {
       updateMarker(lat, lng);
+      // A place set from outside the map (the device's own location) may be off the part being shown.
+      if (!mapInstance.current.getBounds().contains([lat, lng])) mapInstance.current.setView([lat, lng], 16);
     }
   }, [lat, lng, updateMarker]);
 

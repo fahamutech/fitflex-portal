@@ -7,6 +7,8 @@ import { wipeAllListsOnSignOut } from '@/components/organizer/kit-desk-offline/d
 import { PwaRegistration } from '@/components/pwa-registration';
 import { clearSession as clearMemberSession } from '@/lib/member-api';
 import { clearAllPurchaseDrafts } from '@/lib/vendor-purchases';
+import { clearAllDrafts } from '@/lib/gym-directory-draft';
+import { endUatSessionOnServer } from '@/lib/uat-sign-in';
 import { ToastProvider } from '@/components/ui/toast';
 import { VendorProvider } from '@/components/vendor-context';
 import { OrganizerProvider } from '@/components/organizer-context';
@@ -100,7 +102,11 @@ export function Providers({ children }: { children: ReactNode }) {
     void wipeAllListsOnSignOut();
     // Vendor S9 §4.9: receive-stock drafts hold cost figures; they go with the session.
     clearAllPurchaseDrafts();
+    // Gym directory Quick Add drafts (gym-directory-draft.ts) go with the session too.
+    clearAllDrafts();
     clearMemberSession();
+    // UAT test staff (one-time links): end the session on the UAT backend too, not only in this browser.
+    endUatSessionOnServer(localStorage.getItem('token'), localStorage.getItem('user'));
     localStorage.removeItem('token'); localStorage.removeItem('user');
     setToken(null); setUser(null); setPersonas([]); setPwcRefused(false);
   }, []);

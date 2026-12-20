@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -19,6 +20,20 @@ import { defineConfig, devices } from '@playwright/test';
  *   PARTNER_COMMERCIAL_FLAG=false npx playwright test --config playwright.partner-commercial.config.ts
  */
 const flagOn = (process.env.PARTNER_COMMERCIAL_FLAG ?? 'true') === 'true';
+/** P5b.1 observation identities for the isolated e2e database: role names and passwords derived from the database name (test only, nothing stored). */
+function observationIdentities(databaseURL: string) {
+  const u = new URL(databaseURL);
+  const db = u.pathname.replace(/^\//, '');
+  const tag = createHash('sha256').update(db).digest('hex').slice(0, 8);
+  const roles = { source: `fitflex_obs_e2e_src_${tag}`, store: `fitflex_obs_e2e_st_${tag}` };
+  const pw = (kind: string) => createHash('sha256').update(`fitflex-e2e-observation:${db}:${kind}`).digest('hex');
+  const as = (role: string, password: string) => { const x = new URL(databaseURL); x.username = role; x.password = password; return x.toString(); };
+  return {
+    PARTNER_OBSERVATION_DATABASES: db, PARTNER_OBS_SOURCE_ROLE: roles.source, PARTNER_OBS_STORE_ROLE: roles.store,
+    PARTNER_OBS_SOURCE_PASSWORD: pw('source'), PARTNER_OBS_STORE_PASSWORD: pw('store'),
+    PARTNER_OBSERVATION_SOURCE_DATABASE_URL: as(roles.source, pw('source')), PARTNER_OBSERVATION_STORE_DATABASE_URL: as(roles.store, pw('store')),
+  };
+}
 const apiPort = Number(process.env.FITFLEX_API_PORT || 4340);
 const portalPort = Number(process.env.FITFLEX_PORTAL_PORT || (flagOn ? 4341 : 4342));
 const apiURL = `http://localhost:${apiPort}`;
@@ -41,7 +56,9 @@ if (flagOn) {
   process.env.PC_JWT_SECRET = secret;
   process.env.PC_SESSIONS = process.env.PC_SESSIONS || path.join(__dirname, 'test-results', '.partner-commercial-sessions.json');
   backend = [{
-    command: `node scripts/create-db.mjs && npx knex --knexfile knexfile.cjs migrate:latest && bfast fs serve --port ${apiPort} --static`,
+    // P5b.1: the two least-privilege observation identities are created on this isolated database before the server starts
+    // (skipped against a backend checkout that predates them).
+    command: `node scripts/create-db.mjs && npx knex --knexfile knexfile.cjs migrate:latest && if [ -f scripts/db/partner-observation-roles.mjs ]; then node scripts/db/partner-observation-roles.mjs provision; fi && bfast fs serve --port ${apiPort} --static`,
     cwd: functionsDir,
     env: {
       FITFLEX_USE_CI_DB: '1', DATABASE_URL_CI: databaseURL, DATABASE_URL: databaseURL, KYC_ENFORCEMENT: 'off', NODE_ENV: 'development',
@@ -55,6 +72,21 @@ if (flagOn) {
       PARTNER_BILLING: 'on', PARTNER_BILLING_INVOICING: 'on', PARTNER_BILLING_PAYMENTS: 'on', PARTNER_BILLING_JOBS: 'on', PARTNER_BILLING_NOTIFICATIONS: 'on',
       // P4b: add-ons on the same engine. Test records only; an add-on can only add to an entitlement.
       PARTNER_ADDONS: 'on',
+      // P4c: usage metering on the same engine. Synthetic events are test events for meters with no real source; adapters
+      // stay off. Nothing is charged for real, topped up, refunded or blocked.
+      PARTNER_USAGE: 'on', PARTNER_USAGE_SYNTHETIC: 'on',
+      // P5a: the cost registry, provider reconciliation and margin. Test fixtures only; no provider is called.
+      PARTNER_USAGE_COSTS: 'on',
+      // P5b: Commercial Intelligence, observation runs on this isolated test database (environment "e2e", never production),
+      // retention (preview and requests only; nothing is deleted) and the finance-only billing-account lookup.
+      PARTNER_USAGE_OBSERVATION: 'on', PARTNER_OBSERVATION_ENVIRONMENT: 'e2e', PARTNER_OBSERVATION_ENVIRONMENTS: 'e2e',
+      PARTNER_USAGE_RETENTION: 'on', PARTNER_BILLING_LOOKUP: 'on',
+      // P5b.1: collection reads through a read-only source identity and writes through an insert-only store identity, on
+      // allowlisted databases only. Removal of ended runs stays a two-person request (switch on here, test data only).
+      ...observationIdentities(databaseURL), PARTNER_OBSERVATION_REMOVAL: 'on',
+      // R-07: each run's observation key is stored wrapped by a key-encryption key from secret management. Here it is a
+      // fresh random test key for every e2e start (never committed, never reused across runs); approval refuses without one.
+      PARTNER_OBSERVATION_KEY_ENCRYPTION_KEY: process.env.PARTNER_OBSERVATION_KEY_ENCRYPTION_KEY || randomBytes(32).toString('base64'),
     },
     port: apiPort, reuseExistingServer, timeout: 180_000,
   }];
@@ -64,7 +96,7 @@ process.env.FITFLEX_API_URL = apiURL;
 export default defineConfig({
   testDir: './tests/e2e',
   // The commercial centre first, then its Revenue section (partner billing).
-  testMatch: flagOn ? /partner-(commercial|billing|addons)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
+  testMatch: flagOn ? /partner-(commercial|billing|addons|usage|costs|intelligence)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
   globalSetup: flagOn ? './tests/e2e/helpers/partner-commercial-setup.ts' : undefined,
   timeout: 120_000,
   expect: { timeout: 20_000 },
@@ -75,7 +107,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_USAGE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_COSTS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_INTELLIGENCE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING_LOOKUP=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: !process.env.CI, timeout: 120_000,
     },
   ] as never,
@@ -83,5 +115,8 @@ export default defineConfig({
   projects: [
     { name: 'chromium', testMatch: /partner-(commercial|billing)\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     ...(flagOn ? [{ name: 'addons', testMatch: /partner-addons\.spec\.ts$/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'usage', testMatch: /partner-usage\.spec\.ts$/, dependencies: ['addons'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'costs', testMatch: /partner-costs\.spec\.ts$/, dependencies: ['usage'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'intelligence', testMatch: /partner-intelligence\.spec\.ts$/, dependencies: ['costs'], use: { ...devices['Desktop Chrome'] } }] : []),
   ],
 });

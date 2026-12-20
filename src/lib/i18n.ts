@@ -6322,10 +6322,15 @@ export const messages = {
     ...vendorImportMessages.en,
     ...securityIncidentsMessages.en,
     ...gymPassMessages.en,
+    ...gymDirectoryMessages.en,
+    ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
+    ...partnerUsageMessages.en,
+    ...partnerCostMessages.en,
+    ...partnerIntelligenceMessages.en,
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.en,
@@ -12794,10 +12799,15 @@ export const messages = {
     ...vendorImportMessages.sw,
     ...securityIncidentsMessages.sw,
     ...gymPassMessages.sw,
+    ...gymDirectoryMessages.sw,
+    ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
+    ...partnerUsageMessages.sw,
+    ...partnerCostMessages.sw,
+    ...partnerIntelligenceMessages.sw,
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.sw,
@@ -12940,10 +12950,15 @@ import { eventsS7Messages } from './i18n-events-s7';
 import { vendorImportMessages } from './i18n-vendor-import';
 import { securityIncidentsMessages } from './i18n-security-incidents';
 import { gymPassMessages } from './i18n-gym-passes';
+import { gymDirectoryMessages } from './i18n-gym-directory';
+import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
+import { partnerUsageMessages } from './i18n-partner-usage';
+import { partnerCostMessages } from './i18n-partner-costs';
+import { partnerIntelligenceMessages } from './i18n-partner-intelligence';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
 import { ownerMembersMessages } from './i18n-owner-members';

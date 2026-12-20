@@ -12,11 +12,15 @@ import { commercialApi, PartnerRow } from '@/lib/partner-commercial';
 import { billingApi, BilledSubscription, Configuration, FinancialRequest, Filters, Invoice, Notice } from '@/lib/partner-billing';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Select, Stat, Tabs, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
-import { PARTNER_ADDONS_ADMIN } from '@/lib/flags';
+import { PARTNER_ADDONS_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COSTS_ADMIN, PARTNER_INTELLIGENCE_ADMIN, PARTNER_USAGE_ADMIN } from '@/lib/flags';
 import { AddOnsView } from './sections-addons';
+import { unappliedApi, UnappliedCase } from '@/lib/partner-usage';
+import { UsageView } from './sections-usage';
+import { CostsView } from './sections-costs';
+import { IntelligenceView, LookupView } from './sections-intelligence';
 import { day, dayTime, Loadable, PartnerPicker, row, tableHead, td, th, tzs, useCom, versionChoices, Tc } from './common';
 
-const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
+const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'intelligence', 'lookup', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
 type View = typeof VIEWS[number];
 type Tone = 'success' | 'warning' | 'gray' | 'danger' | 'info' | 'brand';
 const TONE: Record<string, Tone> = {
@@ -83,16 +87,22 @@ function FilterBar({ value, onChange, statuses, tc }: { value: Filters; onChange
   );
 }
 
+/** Finance scopes other than the lookup: someone with partner_billing_lookup alone sees the lookup and nothing else (BL-50). */
+const FINANCE_VIEW_SCOPES = ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve', 'partner_commercial', 'partner_commercial_approve'];
 export function RevenueSection() {
   const { token, tc } = useRev();
-  const [view, setView] = useState<View>('overview');
+  const { hasPermission } = useApp();
+  const lookup = PARTNER_BILLING_LOOKUP_ADMIN && hasPermission('partner_billing_lookup');
+  const lookupOnly = lookup && !FINANCE_VIEW_SCOPES.some(s => hasPermission(s));
+  const [view, setView] = useState<View>(lookupOnly ? 'lookup' : 'overview');
   if (!token) return null;
+  const shown = (k: View) => (lookupOnly ? k === 'lookup' : (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN) && (k !== 'intelligence' || PARTNER_INTELLIGENCE_ADMIN) && (k !== 'lookup' || lookup));
   return (
     <div className="space-y-4">
       <Alert tone="warning"><span data-testid="rev-test-banner"><strong>{tc('rev.banner.title')}</strong> {tc('rev.banner.body')}</span></Alert>
-      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(k => k !== 'addons' || PARTNER_ADDONS_ADMIN).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
+      <Tabs idBase="rev" label={tc('rev.tabs.label')} value={view} onChange={v => setView(v as View)} items={VIEWS.filter(shown).map(k => ({ key: k, label: tc(`rev.tab.${k}`) }))} />
       <div key={view} data-testid={`rev-view-${view}`}>
-        {view === 'overview' && <OverviewView go={setView} />}
+        {view === 'overview' && !lookupOnly && <OverviewView go={setView} />}
         {view === 'charges' && <ChargesView />}
         {view === 'invoices' && <InvoicesView />}
         {view === 'payments' && <PaymentsView />}
@@ -104,6 +114,10 @@ export function RevenueSection() {
         {view === 'history' && <HistoryView />}
         {view === 'reports' && <ReportsView />}
         {view === 'addons' && PARTNER_ADDONS_ADMIN && <AddOnsView />}
+        {view === 'usage' && PARTNER_USAGE_ADMIN && <UsageView />}
+        {view === 'costs' && PARTNER_COSTS_ADMIN && <CostsView />}
+        {view === 'intelligence' && PARTNER_INTELLIGENCE_ADMIN && <IntelligenceView />}
+        {view === 'lookup' && lookup && <LookupView />}
       </div>
     </div>
   );
@@ -457,6 +471,43 @@ export function ReasonDialog({ title: heading, onClose, onSubmit }: { title: str
 }
 
 // ── 5. Allocations and reconciliation ────────────────────────────────────────
+/** BL-38: money received whose benefit could not be applied. Money is kept; nothing is refunded automatically.
+ *  Each resolution is prepared by one person and approved by another (Financial approvals); a credit is given once. */
+function UnappliedSection({ tick, onChanged }: { tick: number; onChanged: () => void }) {
+  const { token, tc, locale, can } = useRev();
+  const [status, setStatus] = useState('open');
+  const [resolve, setResolve] = useState<null | { c: UnappliedCase; resolution: string; reference: string; amount: string; check: string | null }>(null);
+  const open = async (c: UnappliedCase) => {
+    const d = await unappliedApi.detail(token!, c.noticeId).catch(() => null);
+    setResolve({ c, resolution: d?.revalidation?.wouldApply ? 'retry_activation' : 'alternative_fulfilment', reference: '', amount: String(c.paidTzs), check: d?.revalidation ? (d.revalidation.wouldApply ? null : d.revalidation.reason) : null });
+  };
+  return (
+    <section className="space-y-2" id="rev-recon-unapplied"><h3 className={title}>{tc('rev.unapplied.title')}</h3><p className={muted}>{tc('rev.unapplied.note')}</p>
+      <Field label={tc('rev.col.status')}><Select value={status} onChange={e => setStatus(e.target.value)} data-testid="rev-unapplied-status">{['open', 'resolved', 'all'].map(k => <option key={k} value={k}>{tc(`rev.unapplied.filter.${k}`)}</option>)}</Select></Field>
+      <Loadable tc={tc} testId="rev-unapplied" deps={[token, tick, status]} load={() => unappliedApi.list(token!, status)}>
+        {data => <Table tc={tc} testId="rev-unapplied-table" empty={tc('rev.recon.none')} rows={data.rows} columns={[
+          { key: 'partner', cell: r => partnerCell(r.partner, tc) },
+          { key: 'amount', right: true, cell: r => tzs(r.paidTzs, locale) },
+          { key: 'problem', cell: r => <>{tc(`rev.unapplied.reason.${r.reason}`) === `rev.unapplied.reason.${r.reason}` ? r.reason : tc(`rev.unapplied.reason.${r.reason}`)}<div className={muted}>{tc('rev.unapplied.failures', { count: r.failures, date: dayTime(r.detectedAt, locale) })}</div></> },
+          { key: 'status', cell: r => <><Badge tone="success">{tc('rev.unapplied.fin.paid')}</Badge> <Badge tone={r.fulfilmentStatus === 'not_applied' ? 'warning' : 'info'}>{tc(`rev.unapplied.ful.${r.fulfilmentStatus}`)}</Badge></> },
+          { key: '_a', right: true, cell: r => can.operate && r.status === 'open' && <Button size="sm" onClick={() => void open(r)} data-testid={`rev-unapplied-resolve-${r.noticeId}`}>{tc('rev.unapplied.resolve')}</Button> },
+        ]} />}
+      </Loadable>
+      {resolve && (
+        <FinanceDialog title={tc('rev.unapplied.resolve')} kind="unapplied_resolve" onClose={() => setResolve(null)} onSent={() => { setResolve(null); onChanged(); }}
+          valid={resolve.resolution === 'retry_activation' ? !resolve.check : resolve.resolution === 'alternative_fulfilment' ? resolve.reference.trim().length >= 5 : amountOf(resolve.amount) > 0 && amountOf(resolve.amount) <= resolve.c.paidTzs}
+          payload={() => ({ noticeId: resolve.c.noticeId, resolution: resolve.resolution, ...(resolve.resolution === 'alternative_fulfilment' ? { reference: resolve.reference.trim() } : {}), ...(resolve.resolution === 'account_credit' ? { amountTzs: amountOf(resolve.amount) } : {}) })}
+          note={tc('rev.unapplied.dialogNote')}>
+          <Field label={tc('rev.unapplied.how')}><Select value={resolve.resolution} onChange={e => setResolve({ ...resolve, resolution: e.target.value })} data-testid="rev-unapplied-resolution">{['retry_activation', 'alternative_fulfilment', 'account_credit'].map(k => <option key={k} value={k}>{tc(`rev.unapplied.res.${k}`)}</option>)}</Select></Field>
+          {resolve.resolution === 'retry_activation' && resolve.check && <Alert tone="warning"><span data-testid="rev-unapplied-check">{tc('rev.unapplied.stillFails', { reason: resolve.check })}</span></Alert>}
+          {resolve.resolution === 'alternative_fulfilment' && <Field label={tc('rev.unapplied.reference')} hint={tc('rev.unapplied.referenceHint')} required><Input value={resolve.reference} maxLength={300} onChange={e => setResolve({ ...resolve, reference: e.target.value })} data-testid="rev-unapplied-reference" /></Field>}
+          {resolve.resolution === 'account_credit' && <Field label={tc('rev.amount')} hint={tc('rev.unapplied.creditHint', { max: tzs(resolve.c.paidTzs, locale) })} required><Input inputMode="numeric" value={resolve.amount} onChange={e => setResolve({ ...resolve, amount: e.target.value })} data-testid="rev-unapplied-amount" /></Field>}
+        </FinanceDialog>
+      )}
+    </section>
+  );
+}
+
 function ReconciliationView() {
   const { token, tc, locale } = useRev();
   const [openCase, setOpenCase] = useState<string | null>(null);
@@ -482,6 +533,7 @@ function ReconciliationView() {
             ]} />
           </section>
           {openCase && <ReversalDialog noticeId={openCase} onClose={() => { setOpenCase(null); setTick(n => n + 1); }} />}
+          <UnappliedSection tick={tick} onChanged={() => setTick(n => n + 1)} />
           <section className="space-y-2" id="rev-recon-failed"><h3 className={title}>{tc('rev.recon.failed')}</h3>
             <Table tc={tc} testId="rev-recon-failed" empty={tc('rev.recon.none')} rows={rec.failedActivations} columns={[{ key: 'partner', cell: r => partnerCell(r.partner, tc) }, { key: 'amount', right: true, cell: r => tzs(r.amountTzs, locale) }, { key: 'reference', cell: r => r.reference }, { key: 'problem', cell: r => r.activationError ?? '' }]} />
           </section>
@@ -761,11 +813,14 @@ function ApprovalsView() {
                   <State value={r.status} tc={tc} />
                 </div>
                 <SummaryList summary={r.summary} tc={tc} locale={locale} />
+                {r.status === 'pending' && duplicateOf(r) && <Alert tone="warning"><span data-testid={`rev-appr-duplicate-${r.id}`}>{tc('rev.appr.duplicate', { ids: duplicateOf(r)!.join(', ') })}</span></Alert>}
                 <p className="text-sm"><span className="font-medium">{tc('com.reason')}:</span> {r.reason}</p>
                 {r.decisionNote && <p className={muted}>{r.decisionNote}</p>}
                 {r.status === 'pending' && (
                   <div className="flex flex-wrap gap-2">
-                    {mayDecide(r) && r.requestedBy !== userId && <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve'), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-${r.id}`}>{tc('rev.pay.approve')}</Button>}
+                    {mayDecide(r) && r.requestedBy !== userId && (duplicateOf(r)
+                      ? <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve', undefined, true), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-duplicate-${r.id}`}>{tc('rev.appr.approveDuplicate')}</Button>
+                      : <Button size="sm" onClick={() => void act(() => billingApi.decideRequest(token!, r.id, 'approve'), tc('rev.appr.approved'))} data-testid={`rev-appr-approve-${r.id}`}>{tc('rev.pay.approve')}</Button>)}
                     {mayDecide(r) && r.requestedBy !== userId && <Button size="sm" variant="ghost" onClick={() => setReject(r)} data-testid={`rev-appr-reject-${r.id}`}>{tc('rev.pay.reject')}</Button>}
                     {r.requestedBy === userId && <><span className={muted} data-testid={`rev-appr-own-${r.id}`}>{tc('rev.appr.own')}</span><Button size="sm" variant="ghost" onClick={() => void act(() => billingApi.withdrawRequest(token!, r.id), tc('rev.appr.withdrawn'))} data-testid={`rev-appr-withdraw-${r.id}`}>{tc('rev.appr.withdraw')}</Button></>}
                   </div>
@@ -781,6 +836,11 @@ function ApprovalsView() {
   );
 }
 /** What is being asked, in words: amounts as money, dates as dates, the rest as given. */
+/** R-14: the earlier requests this one may repeat (from the request summary), or null. */
+function duplicateOf(r: { summary: Record<string, unknown> | null }): string[] | null {
+  const w = (r.summary?.warnings as { code?: string; requestIds?: string[] }[] | undefined)?.find(x => x?.code === 'possible_duplicate');
+  return w?.requestIds?.length ? w.requestIds : null;
+}
 function SummaryList({ summary, tc, locale }: { summary: Record<string, unknown> | null; tc: Tc; locale: string }) {
   if (!summary) return null;
   const show = (k: string, v: unknown): string => {

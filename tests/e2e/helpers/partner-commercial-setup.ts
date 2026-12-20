@@ -23,6 +23,12 @@ export default async function setup() {
       await db.transaction(async (trx: { raw: (sql: string) => Promise<unknown> }) => {
         await trx.raw("SET LOCAL fitflex.audit_test_bypass = 'on'");
         for (const sql of [
+          // P4c usage tables first (they point at charges, packs, requests and accounts). The migration's seeded meters stay.
+          'DELETE FROM "PartnerUsageRating"', 'DELETE FROM "PartnerUsageAllocation"', 'DELETE FROM "PartnerUsagePackEvent"', 'DELETE FROM "PartnerUsageReservation"',
+          'DELETE FROM "PartnerUsageDispute"', 'DELETE FROM "PartnerUsageException"', 'DELETE FROM "PartnerUsageEvent"', 'DELETE FROM "PartnerUsagePack"', 'DELETE FROM "PartnerUsagePeriod"',
+          'DELETE FROM "PartnerUsageOverageAuthorization"', 'DELETE FROM "PartnerUsageBudget"', 'DELETE FROM "PartnerUsageAllowance"', 'DELETE FROM "PartnerUsageRateVersion"', 'DELETE FROM "PartnerUsageSourceCursor"',
+          `DELETE FROM "PartnerUsageMeterVersion" WHERE "approvedBy" IS DISTINCT FROM 'migration_review'`, 'DELETE FROM "PartnerUsageMeter" m WHERE NOT EXISTS (SELECT 1 FROM "PartnerUsageMeterVersion" v WHERE v."meterId" = m.id)',
+          'DELETE FROM "PartnerUnappliedCase"',
           // P4 billing tables first (they point at subscriptions, accounts and plan versions).
           `DELETE FROM "PaymentRequest" WHERE "partnerNoticeId" IS NOT NULL`, 'DELETE FROM "PartnerSubscriptionAgreement"', 'DELETE FROM "PartnerBillingNotification"', 'DELETE FROM "PartnerBillingEvent"',
           'DELETE FROM "PartnerFinancialAdjustment"', 'DELETE FROM "PartnerCreditEntry"', 'DELETE FROM "PartnerCreditNote"', 'DELETE FROM "PartnerPaymentAllocation"', 'DELETE FROM "PartnerPaymentNotice"',
@@ -65,6 +71,8 @@ export default async function setup() {
       u('uat_fin_maker', 'admin', 'Finance Maker (test)', { portalUser: true, aclPermissions: ['partner_finance_adjust'] }),
       u('uat_fin_checker', 'admin', 'Finance Checker (test)', { portalUser: true, aclPermissions: ['partner_finance_approve', 'partner_billing_verify', 'partner_billing_approve'] }),
       u('uat_fin_reader', 'admin', 'Finance Read-only (test)', { portalUser: true, aclPermissions: ['partner_finance_view'] }),
+      // P5b (BL-50): the finance-only billing-account lookup and nothing else.
+      u('uat_lookup', 'admin', 'Billing Lookup (test)', { portalUser: true, aclPermissions: ['partner_billing_lookup'] }),
     ];
     const partners = [
       u('uat_owner_a', 'gym_operator', 'Asha Owner (test)', { gymIds: ['uat_gym_arena', 'uat_gym_shared'], createdAt: new Date('2026-08-01T00:00:00Z') }),

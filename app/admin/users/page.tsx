@@ -7,7 +7,7 @@ import { useApp } from '../../providers';
 import { api, PortalUser, ApiError } from '@/lib/api';
 import { Button, PageHeader, Alert, Spinner, Card, Badge, ErrorState, Field, ListSearch, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
-import { EVENTS_MODULE, HERO_IMAGES_ADMIN, PARTNER_BILLING_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_DIRECTORY, HERO_IMAGES_ADMIN, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
 import { fmt } from '@/lib/vendor';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -56,6 +56,10 @@ const ALL_ACL_SCOPES = [
   { key: 'refunds_approve', label: 'Refunds: approve or reject' },
   { key: 'refunds_pay', label: 'Refunds: record payment' },
   { key: 'audit', label: 'Audit log' },
+  // Gym directory. Offered only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true; its label is translated (gd.scope) where it is drawn.
+  // `directory` adds and edits drafts (field staff); `directory_manage` also publishes, merges and archives. Neither opens partner gyms.
+  { key: 'directory', label: 'Gym directory: add and edit drafts' },
+  { key: 'directory_manage', label: 'Gym directory: publish, merge and archive' },
   // Commercial Management Centre (partner plans P2). Offered only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Viewing, preparing
   // and approving are separate grants; nobody approves their own request. Labels are translated (com.scope.*) where they are drawn.
   { key: 'partner_plans', label: 'Commercial: view' },
@@ -69,13 +73,16 @@ const ALL_ACL_SCOPES = [
   { key: 'partner_billing_approve', label: 'Revenue: approve payments' },
   { key: 'partner_finance_adjust', label: 'Revenue: prepare adjustments' },
   { key: 'partner_finance_approve', label: 'Revenue: approve adjustments' },
+  // P5b (BL-50). Offered only in builds with NEXT_PUBLIC_PARTNER_BILLING_LOOKUP=true. Grants the finance-only billing-account lookup
+  // (business name, type, status, currency, tax jurisdiction, billing email) and nothing else.
+  { key: 'partner_billing_lookup', label: 'Revenue: billing-account lookup' },
 ] as const;
 
 type AclScope = typeof ALL_ACL_SCOPES[number]['key'];
 const COMMERCIAL_SCOPES = new Set<string>(['partner_plans', 'partner_commercial', 'partner_commercial_approve']);
 const BILLING_SCOPES = new Set<string>(['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve']);
 // brand_media is also what sets a partner's photo or logo (Partner photos, NEXT_PUBLIC_PARTNER_MEDIA_ADMIN), so either flag offers it.
-const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN));
+const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!['directory', 'directory_manage'].includes(s.key) || GYM_DIRECTORY) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN) && (s.key !== 'partner_billing_lookup' || PARTNER_BILLING_LOOKUP_ADMIN));
 
 const ROLE_PRESETS = [
   { key: 'custom',      label: 'Custom',      scopes: [] as AclScope[] },
@@ -97,7 +104,7 @@ const EMPTY_FORM: CreateForm = { email: '', password: '', displayName: '', aclPe
 
 export default function PortalUsersPage() {
   const { token, user, t, hasPermission } = useApp();
-  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
+  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'directory' ? t('gd.scope') : s.key === 'directory_manage' ? t('gd.scope.manage') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
   const [users, setUsers]           = useState<PortalUser[]>([]);
   const [loading, setLoading]       = useState(true);
   // Phase 2B S8: the list failed to load. Shown with a retry, never as "No portal users yet".
