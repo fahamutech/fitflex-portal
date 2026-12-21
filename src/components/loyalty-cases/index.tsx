@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../../app/providers';
-import { Button, Card, EmptyState, ErrorState, Field, FilterChip, ListSearch, PageHeader, Pager, Select, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
+import { Alert, Button, Card, EmptyState, ErrorState, Field, FilterChip, ListSearch, PageHeader, Pager, Select, SkeletonTable, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { CasePage, CaseRow, casesApi, isOff } from '@/lib/loyalty-cases';
 import { CaseView } from './detail';
 import { LogDialog, RunButton, StatusBadges, personName, useText, useWhen } from './parts';
@@ -48,6 +48,7 @@ export function LoyaltyCases() {
       <PageHeader title={tx('lc.title')} description={tx('lc.subtitle')} actions={<div className="flex flex-wrap gap-2">
         {token && <RunButton testId="lc-sla-run" label={tx('lc.slaRun')} run={async () => { const r = await casesApi.slaRun(token); load(); return tx('lc.slaRun.done', { e: r.escalated.length, s: r.seniorReview.length }); }} />}
         <Button type="button" onClick={() => setLog(true)} data-testid="lc-log-open">{tx('lc.log')}</Button></div>} />
+      {data?.deciders && !data.deciders.ready && <Alert tone="warning"><span data-testid="lc-deciders-warning">{tx('lc.deciders.notReady', { n: data.deciders.count, required: data.deciders.required })}</span></Alert>}
       {state === 'failed' && <ErrorState title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={() => { setState('loading'); load(); }} retryLabel={t('common.tryAgain')} />}
       {state !== 'failed' && <>
         <div role="group" aria-label={tx('lc.views')} className="flex flex-wrap gap-2">

@@ -20,7 +20,9 @@ export type CaseRow = {
   gym: { id: string; name: string | null }; openedAt: string; decidedAt: string | null; assignedTo: Person; firstReviewDueAt: string; resolutionDueAt: string;
   escalationLevel: number; overdue: Overdue; version: number;
 };
-export type CasePage = { items: CaseRow[]; total: number; page: number; limit: number; counts: Partial<Record<CaseStatus | 'overdue', number>>; can: { decide: boolean } };
+export type CasePage = { items: CaseRow[]; total: number; page: number; limit: number; counts: Partial<Record<CaseStatus | 'overdue', number>>; can: { decide: boolean };
+  /** D-R59: independent decision-makers available (no names). */
+  deciders?: { count: number; required: number; ready: boolean } };
 export type Submission = { id: string; caseId: string; source: Origin; kind: string; submittedBy: Person; submittedRole: string; reason: string | null; explanation: string; evidenceRefs: string[]; withinWindow: boolean; at: string };
 export type HistoryItem = { id: string; action: string; actor: Person; actorRole: string; from: string | null; to: string | null; outcome: Outcome | null; reason: string | null; data: Record<string, unknown>; at: string };
 export type CaseDetail = Omit<CaseRow, 'firstReviewDueAt' | 'resolutionDueAt' | 'overdue'> & {
