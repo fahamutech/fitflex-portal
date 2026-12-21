@@ -8,7 +8,7 @@ import { fmt } from '@/lib/vendor';
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Textarea } from '@/components/shared';
 import { BulkInvite, InvitationsSent, InviteForm } from '@/components/GymInvitations';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
-import { OWNER_MEMBERS } from '@/lib/flags';
+import { LOYALTY_PARTNER_REDEMPTION, OWNER_MEMBERS } from '@/lib/flags';
 import { GymQrDialog, useGymQrEntry } from '@/components/gym-entrance-qr';
 import { pickGymId, rememberGymId, rememberedGymId } from '@/lib/selected-gym';
 import { useApp } from '../../providers';
@@ -19,7 +19,10 @@ type StaffDraft = { displayName: string; email: string; pin: string; canMessage:
 // What every staff member gets; sending messages to members is the owner's choice.
 const BASE_STAFF_SCOPES = ['members', 'checkins', 'trainers', 'gyms'];
 // Every permission the server accepts for gym staff (GYM_STAFF_ACL_SCOPES), in the order the edit dialog lists them.
-const STAFF_SCOPES = ['checkins', 'members', 'trainers', 'gyms', 'payments', 'communications', 'shop'] as const;
+// FitFlex Rewards · M6e: "Give rewards to members" (`loyalty_redeem`) is offered only in builds with the partner-redemption flag.
+const STAFF_SCOPES: readonly string[] = ['checkins', 'members', 'trainers', 'gyms', 'payments', 'communications', 'shop', ...(LOYALTY_PARTNER_REDEMPTION ? ['loyalty_redeem'] : [])];
+/** Saving keeps every permission this dialog does not show (e.g. `loyalty_manage`), instead of silently removing it. */
+const scopesToSave = (held: string[]) => [...STAFF_SCOPES.filter(s => held.includes(s)), ...held.filter(s => !STAFF_SCOPES.includes(s))];
 type StaffEdit = { id: string; name: string; displayName: string; scopes: string[]; gymIds: string[] };
 const STAFF_EDIT_ERROR_KEYS: Record<string, MessageKey> = {
   staff_not_found: 'ownerStaff.err.notFound',
@@ -195,7 +198,7 @@ export default function OwnerManagePage() {
     if (staffEdit.gymIds.length === 0) { setRowError(t('om.staff.err.noGym')); return; }
     setRowBusy(true); setRowError(null);
     try {
-      await api.ownerUpdateStaff(token, staffEdit.id, { displayName: staffEdit.displayName.trim(), aclPermissions: STAFF_SCOPES.filter(s => staffEdit.scopes.includes(s)), gymIds: staffEdit.gymIds });
+      await api.ownerUpdateStaff(token, staffEdit.id, { displayName: staffEdit.displayName.trim(), aclPermissions: scopesToSave(staffEdit.scopes), gymIds: staffEdit.gymIds });
       setStaffEdit(null); await load(); setMessage(saved);
     } catch (err) { setRowError(rowErrorText(err)); } finally { setRowBusy(false); }
   }
@@ -246,7 +249,7 @@ export default function OwnerManagePage() {
         {rowError && <Alert tone="error">{rowError}</Alert>}
         <Field label={t('ownerManage.name')} required><Input value={staffEdit?.displayName ?? ''} onChange={e => setStaffEdit(s => s && { ...s, displayName: e.target.value })} data-testid="owner-staff-edit-name" /></Field>
         <fieldset className="space-y-2"><legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{t('om.staff.permissions')}</legend>
-          {STAFF_SCOPES.map(scope => <label key={scope} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={`owner-staff-scope-${scope}`} checked={!!staffEdit?.scopes.includes(scope)} onChange={e => setStaffEdit(s => s && { ...s, scopes: e.target.checked ? [...s.scopes, scope] : s.scopes.filter(x => x !== scope) })} />{t(`om.staff.scope.${scope}`)}</label>)}
+          {STAFF_SCOPES.map(scope => <label key={scope} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={`owner-staff-scope-${scope}`} checked={!!staffEdit?.scopes.includes(scope)} onChange={e => setStaffEdit(s => s && { ...s, scopes: e.target.checked ? [...s.scopes, scope] : s.scopes.filter(x => x !== scope) })} />{t(`om.staff.scope.${scope}` as MessageKey)}{scope === 'loyalty_redeem' && <span className="sr-only"> — {t('om.staff.scope.loyalty_redeem.hint')}</span>}</label>)}
         </fieldset>
         {gyms.length > 1 && <fieldset className="space-y-2"><legend className="text-sm font-medium text-[var(--color-fg-secondary)]">{t('om.staff.gyms')}</legend>
           {gyms.map(g => <label key={g.id} className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid={`owner-staff-gym-${g.id}`} checked={!!staffEdit?.gymIds.includes(g.id)} onChange={e => setStaffEdit(s => s && { ...s, gymIds: e.target.checked ? [...s.gymIds, g.id] : s.gymIds.filter(x => x !== g.id) })} />{g.name}</label>)}
