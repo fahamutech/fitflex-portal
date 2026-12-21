@@ -180,3 +180,12 @@ export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TR
  * GYM_DIRECTORY decides whether it works. Members see nothing either way. Default off.
  */
 export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
+
+/**
+ * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
+ * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
+ * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
+ * server (LOYALTY + LOYALTY_REDEMPTION_CORRECTIONS) decides everything; deciding needs `loyalty_redemption_admin` on the
+ * person's record at that moment. Default off.
+ */
+export const LOYALTY_REDEMPTION_CASES = process.env.NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES === 'true';
