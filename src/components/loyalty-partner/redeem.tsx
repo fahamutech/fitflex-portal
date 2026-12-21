@@ -68,10 +68,13 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
   useEffect(() => { if (step.s !== 'input' && step.s !== 'checking') cardRef.current?.focus(); }, [step.s]);
   const backToInput = useCallback(() => { setStep({ s: 'input' }); setProblem(null); setTimeout(() => inputRef.current?.focus(), 0); }, []);
 
-  const check = useCallback(async (raw: string) => {
+  /** `camera`: the same QR still in front of the lens is read again and again, so a repeat within 3 s is ignored. Typed and
+   *  scanner input is only ever refused while a check is already running (re-trying a code after an error is normal). */
+  const check = useCallback(async (raw: string, camera = false) => {
     const value = raw.trim(); setText('');
     if (!token || !value) return;
-    if (busy.current || (lastSent.current && lastSent.current.raw === value && Date.now() - lastSent.current.at < 3000)) { setProblem(tx('pr.scan.duplicate')); return; }
+    if (busy.current) { setProblem(tx('pr.scan.duplicate')); return; }
+    if (camera && lastSent.current && lastSent.current.raw === value && Date.now() - lastSent.current.at < 3000) return;
     const kind = classifyInput(value);
     if (kind === 'membership' || kind === 'event_ticket' || kind === 'other') { setProblem(tx(`pr.scan.${kind}`)); return; }
     if (kind === 'code' && !/^\d{6}$/.test(value)) { setProblem(tx('pr.in.short')); return; }
@@ -143,7 +146,7 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
             </Button>
           </form>
           {camera && <div className="mt-4 max-w-sm">
-            <QrScanner active={camera} onDecode={t => check(t)} onState={setCamState} cooldownMs={3000} previewLabel={tx('pr.cam.preview')} offLabel={tx('pr.cam.off')} />
+            <QrScanner active={camera} onDecode={t => check(t, true)} onState={setCamState} cooldownMs={3000} previewLabel={tx('pr.cam.preview')} offLabel={tx('pr.cam.off')} />
             {camState === 'denied' && <Alert tone="warning" className="mt-2">{tx('pr.cam.denied')}</Alert>}
             {(camState === 'unsupported' || camState === 'insecure' || camState === 'no_camera' || camState === 'error') && <Alert tone="warning" className="mt-2">{tx('pr.cam.unavailable')}</Alert>}
           </div>}

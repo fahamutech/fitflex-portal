@@ -101,7 +101,7 @@ test.describe('flag on', () => {
     await page.getByRole('button', { name: 'See recent redemptions' }).click();
     await page.getByTestId('pr-h-search').fill(ref.toLowerCase());
     await expect(page.getByTestId('pr-h-row')).toHaveCount(1);
-    await page.getByTestId('pr-h-open').click();
+    await page.getByTestId('pr-h-row').getByTestId('pr-h-open').click();
     await expect(page.getByTestId('pr-h-can')).toBeVisible();
     await shot(page, 'en-04-history-detail');
     await page.getByRole('button', { name: 'Close' }).last().click();
@@ -203,8 +203,7 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('pr-valid').getByRole('button', { name: 'Confirming…' })).toBeVisible();
     const stored = await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'));
     expect(stored).not.toContain(cred.code); expect(stored).not.toContain(cred.token.slice(5, 25));
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.reload();
+    await page.reload(); // the held request dies with the page; the route was for one request only
     await expect(page.getByTestId('pr-pending')).toBeVisible();
     await expect(page.getByText('The page was reloaded while a confirmation was being sent.', { exact: false })).toBeVisible();
     await page.getByTestId('pr-pending-retry').click();
@@ -274,8 +273,7 @@ test.describe('flag on', () => {
     const owner = await page.context().browser()!.newPage();
     await signIn(owner, ownerC());
     await owner.goto('/owner/manage');
-    const row = owner.getByRole('row').filter({ hasText: 'Tumaini E2E Plain' }).or(owner.locator('li, [data-testid*="staff"]').filter({ hasText: 'Tumaini E2E Plain' })).first();
-    await row.getByRole('button', { name: /edit/i }).first().click();
+    await owner.getByTestId(`owner-staff-edit-${S.plain}`).click();
     await expect(owner.getByTestId('owner-staff-scope-loyalty_redeem')).toBeVisible();
     await shot(owner, 'en-10-permission');
     await owner.getByTestId('owner-staff-scope-loyalty_redeem').check();
@@ -290,8 +288,13 @@ test.describe('flag on', () => {
     const m = member(); const cred = await credential(m);
     await signIn(page, deskC());
     await open(page);
+    await check(page, cred.code); // one real redemption first, so history has a row whatever ran before
+    await page.getByTestId('pr-confirm').click();
+    await expect(page.getByTestId('pr-success')).toBeVisible();
+    await page.getByTestId('pr-next').click();
+    const cred2 = await credential(member());
     await page.route('**/redemptions/validate', r => r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'feature_disabled' }) }));
-    await check(page, cred.code);
+    await check(page, cred2.code);
     await expect(page.getByTestId('pr-outage')).toBeVisible();
     await shot(page, 'en-11-outage');
     await page.getByRole('tab', { name: 'Recent redemptions' }).click();
