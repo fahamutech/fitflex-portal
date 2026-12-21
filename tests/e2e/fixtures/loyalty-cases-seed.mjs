@@ -60,7 +60,10 @@ const admins = {
   decider2: await user('admin', { portalUser: true, aclPermissions: ['loyalty', 'loyalty_redemption_admin'], displayName: 'Halima Reviewer' }),
   linked: await user('admin', { portalUser: true, aclPermissions: ['loyalty', 'loyalty_redemption_admin'], gymIds: [g], displayName: 'Linked Admin' }),
 };
-const bi = en => ({ en, sw: `[SW pending review] ${en}` });
+// Synthetic campaign text in both languages (the gym writes both; no placeholders on screen).
+const SW = { 'Visit 3 times': 'Tembelea mara 3', 'A stamp per visit': 'Muhuri mmoja kwa kila ziara', 'Gym towel': 'Taulo ya gym', 'One towel': 'Taulo moja',
+  'One reward per member.': 'Zawadi moja kwa kila mwanachama.' };
+const bi = en => ({ en, sw: SW[en] ?? en });
 const camp = createLoyaltyCampaignService({ db, gymGate, flags: loyaltyFlags, now: clock });
 const enrol = createLoyaltyEnrolmentService({ db, gymGate, flags: loyaltyFlags, now: clock });
 const red = createLoyaltyRedemptionService({ db, flags: loyaltyFlags, now: clock, log });

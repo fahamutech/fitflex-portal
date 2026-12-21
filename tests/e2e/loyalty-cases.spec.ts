@@ -80,7 +80,7 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('lc-queue')).toBeVisible();
   });
 
-  test('case work: assign, note, ask the member for information; a gym-linked admin is told why they cannot decide', async ({ page, browser }) => {
+  test('case work: assign, note, ask the member for information, escalate (request kept); a gym-linked admin is told why they cannot decide', async ({ page, browser }) => {
     await signIn(page, admin(S.admins.decider, ['loyalty', 'loyalty_redemption_admin']));
     await openCase(page, S.cases.b.id);
     await page.getByTestId('lc-assign-me').click();
@@ -97,6 +97,12 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('lc-ask')).toHaveCount(0);
     await expect(page.getByText('Waiting for information').first()).toBeVisible();
     await shot(page, '03-case-waiting');
+    // A4: escalating keeps the outstanding request on screen (and for the member).
+    await page.getByTestId('lc-escalate-open').click();
+    await page.getByTestId('lc-escalate-reason').fill('Needs a supervisor to check the stock sheet');
+    await page.getByTestId('lc-escalate-confirm').click();
+    await expect(page.getByTestId('lc-escalate')).toHaveCount(0);
+    await expect(page.getByTestId('lc-info-outstanding')).toContainText('The member');
     const other = await browser.newContext({ timezoneId: 'Africa/Dar_es_Salaam' }); const p2 = await other.newPage();
     await signIn(p2, admin(S.admins.linked, ['loyalty', 'loyalty_redemption_admin']));
     await openCase(p2, S.cases.b.id);
@@ -168,11 +174,21 @@ test.describe('flag on', () => {
     await second.close();
   });
 
-  test('Swahili placeholders and a phone-sized screen', async ({ page }) => {
+  test('Swahili drafts (no placeholders, no English fallback) and a phone-sized screen', async ({ page }) => {
+    // A3: every key has a Swahili draft that is neither a placeholder nor the English text.
+    const { loyaltyCaseMessages: m } = await import('../../src/lib/i18n-loyalty-cases');
+    for (const [k, en] of Object.entries(m.en)) {
+      const sw = (m.sw as Record<string, string>)[k];
+      expect(sw, k).toBeTruthy();
+      expect(sw, k).not.toMatch(/\[SW|pending review|PENDING/i);
+      if (en.split(' ').length > 2) expect(sw, `English fallback: ${k}`).not.toBe(en);
+    }
     await signIn(page, admin(S.admins.viewer, ['loyalty']), 'sw');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/admin/loyalty-cases');
-    await expect(page.getByRole('heading', { name: /\[SW pending review\] Reward cases/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kesi za zawadi', exact: true })).toBeVisible();
+    // The Rewards screen itself (the shared dev-environment banner is outside this module).
+    await expect(page.locator('main').getByText(/\[SW|pending review/)).toHaveCount(0);
     await expect(page.getByTestId('lc-card').first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await shot(page, '07-queue-sw-phone');

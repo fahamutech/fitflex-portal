@@ -25,6 +25,8 @@ export type Submission = { id: string; caseId: string; source: Origin; kind: str
 export type HistoryItem = { id: string; action: string; actor: Person; actorRole: string; from: string | null; to: string | null; outcome: Outcome | null; reason: string | null; data: Record<string, unknown>; at: string };
 export type CaseDetail = Omit<CaseRow, 'firstReviewDueAt' | 'resolutionDueAt' | 'overdue'> & {
   fault: Fault | null; decidedBy: Person; correctionId: string | null; assignedAt: string | null; infoRequestedFrom: 'member' | 'partner' | null;
+  /** A4: an outstanding request stays while the case is escalated. */
+  infoRequestedAt?: string | null; infoRequestedBy?: Person;
   sla: { acknowledgedAt: string; firstReviewedAt: string | null; firstReviewDueAt: string; resolutionDueAt: string; escalationDueAt: string; complexDueAt: string; seniorReviewDueAt: string; escalatedAt: string | null; seniorReviewRequiredAt: string | null; overdue: Overdue };
   member: Person;
   redemption: {
@@ -42,6 +44,9 @@ export type CaseDetail = Omit<CaseRow, 'firstReviewDueAt' | 'resolutionDueAt' | 
   expiryAdjustments: { previousExpiresAt: string; newExpiresAt: string; reason: string; at: string }[];
   appealOf: { id: string; outcome: Outcome; decidedAt: string; decidedBy: Person } | null;
   appeal: { id: string; status: CaseStatus; outcome: Outcome | null } | null;
+  /** A5: every appeal of this decision, oldest first. */
+  appeals?: { id: string; status: CaseStatus; outcome: Outcome | null; openedAt: string }[];
+  canOpenExceptionalAppeal?: boolean;
   otherCases: { id: string; kind: string; status: CaseStatus; outcome: Outcome | null; openedAt: string; decidedAt: string | null }[];
   can: { decide: boolean; decideBlockedBy: string | null; outcomes: Outcome[] };
 };
@@ -69,7 +74,8 @@ export const errorBody = (e: unknown): Record<string, unknown> => (e instanceof 
 export const isOff = (e: unknown) => errorCode(e) === 'feature_disabled';
 /** Codes with their own sentence (lc.err.<code>); separation_of_duties uses lc.sod.<rule>. Anything else is generic. */
 const TOLD = new Set(['version_conflict', 'case_already_decided', 'nothing_to_restore', 'outcome_not_allowed', 'acl_forbidden', 'appeal_exists', 'appeal_not_allowed', 'case_open',
-  'already_corrected', 'already_decided', 'duplicate_submission', 'redemption_not_found', 'case_not_found', 'validation_failed', 'idempotency_conflict', 'loyalty_unavailable']);
+  'already_corrected', 'already_decided', 'duplicate_submission', 'redemption_not_found', 'case_not_found', 'validation_failed', 'idempotency_conflict', 'loyalty_unavailable',
+  'information_request_open']);
 export const errorKey = (e: unknown) => {
   if (e instanceof TypeError) return 'lc.err.offline';
   const c = errorCode(e);

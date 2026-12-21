@@ -59,7 +59,7 @@ export function CaseView({ id, onBack, onChanged, onOpen }: { id: string; onBack
           <Button type="button" variant="secondary" onClick={wrapped('ask')} data-testid="lc-ask-open">{tx('lc.act.ask')}</Button>
           {c.status !== 'escalated' && <Button type="button" variant="secondary" onClick={wrapped('escalate')} data-testid="lc-escalate-open">{tx('lc.act.escalate')}</Button>}
           <Button type="button" onClick={wrapped('decide')} disabled={!c.can.decide} data-testid="lc-decide-open">{tx('lc.act.decide')}</Button>
-        </div> : (c.kind === 'standard' && !c.appeal && c.outcome && !['correction_approved'].includes(c.outcome)
+        </div> : ((c.canOpenExceptionalAppeal ?? (c.kind === 'standard' && !c.appeal && c.outcome && !['correction_approved'].includes(c.outcome)))
           ? <Button type="button" variant="secondary" onClick={wrapped('appeal')} data-testid="lc-appeal-open">{tx('lc.act.appeal')}</Button> : null)} />
       {conflict && <Alert tone="warning"><span data-testid="lc-conflict">{tx('lc.err.version_conflict')}</span></Alert>}
       {!resolved && !c.can.decide && <Alert tone="info"><span data-testid="lc-cannot-decide">{tx(c.can.decideBlockedBy ? `lc.sod.${c.can.decideBlockedBy}` : 'lc.cannotDecide')}</span></Alert>}
@@ -73,7 +73,9 @@ export function CaseView({ id, onBack, onChanged, onOpen }: { id: string; onBack
             { label: tx('lc.f.assignee'), value: personName(c.assignedTo, tx('lc.unassigned')) },
             ...(resolved ? [{ label: tx('lc.f.decidedBy'), value: `${personName(c.decidedBy, '—')}, ${when(c.decidedAt)}` }, { label: tx('lc.f.fault'), value: c.fault ? tx(`lc.fault.${c.fault}`) : '—' }] : []),
             ...(c.appealOf ? [{ label: tx('lc.f.appealOf'), value: <button type="button" className="text-[var(--color-brand-700)] underline" onClick={() => onOpen(c.appealOf!.id)}>{tx(`lc.outcome.${c.appealOf.outcome}`)}, {when(c.appealOf.decidedAt)}</button> }] : []),
-            ...(c.appeal ? [{ label: tx('lc.f.appeal'), value: <button type="button" className="text-[var(--color-brand-700)] underline" onClick={() => onOpen(c.appeal!.id)}>{c.appeal.outcome ? tx(`lc.outcome.${c.appeal.outcome}`) : tx(`lc.status.${c.appeal.status}`)}</button> }] : []),
+            ...(!resolved && c.infoRequestedFrom ? [{ label: tx('lc.f.infoOutstanding'), value: <span data-testid="lc-info-outstanding">{tx('lc.f.infoOutstanding.value').replace('{who}', tx(c.infoRequestedFrom === 'member' ? 'lc.ask.member' : 'lc.ask.partner')).replace('{when}', when(c.infoRequestedAt ?? null))}</span> }] : []),
+            ...((c.appeals?.length ? c.appeals : c.appeal ? [c.appeal] : []).length ? [{ label: tx((c.appeals?.length ?? 1) > 1 ? 'lc.f.appeals' : 'lc.f.appeal'), value: <span className="flex flex-col gap-1">{(c.appeals?.length ? c.appeals : [c.appeal!]).map(a => (
+              <button key={a.id} type="button" className="text-left text-[var(--color-brand-700)] underline" onClick={() => onOpen(a.id)}>{a.outcome ? tx(`lc.outcome.${a.outcome}`) : tx(`lc.status.${a.status}`)}</button>))}</span> }] : []),
           ]} />
         </Card>
         <Card className="p-5"><h2 className="mb-3 text-base font-semibold">{tx('lc.section.redemption')}</h2>
