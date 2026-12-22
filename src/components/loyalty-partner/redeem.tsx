@@ -116,6 +116,9 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
     busy.current = true;
     const e0 = epoch.current; const at = gymId;
     pendingStore.write({ userId, gymId: at, validationId, idempotencyKey: key, at: Date.now() });
+    // From here the validation belongs to this confirmation: a gym change or leaving the page must not cancel it
+    // (the outcome is learned through "Check what happened"; only "Don't hand over — cancel" ends it).
+    open.current = null;
     if (v && until) setStep({ s: 'confirming', v, until, key });
     try {
       const r = await partnerApi.confirm(token, at, { validationId, idempotencyKey: key });
