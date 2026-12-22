@@ -43,7 +43,7 @@ import {
   Star,
   HandCoins,
   SlidersHorizontal,
-  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake,
+  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -59,7 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { GYM_DIRECTORY } from '@/lib/flags';
+import { GYM_DIRECTORY, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
@@ -150,6 +150,9 @@ const OPERATOR_NAV: NavItem[] = [
   // Custom gym passes: only in builds with NEXT_PUBLIC_GYM_CUSTOM_PASSES=true. Owners always; gym staff with any of the
   // permissions its tabs need (plans: gyms, sales: payments, people: members).
   ...(GYM_CUSTOM_PASSES ? [{ href: '/owner/memberships', labelKey: 'nav.memberships', icon: BadgeCheck, aclScope: 'members', aclAny: ['gyms', 'payments'] }] : []),
+  // FitFlex Rewards · M6e: only in builds with NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=true. Owners always; gym staff only with
+  // `loyalty_redeem`. The server decides again per gym on every call.
+  ...(LOYALTY_PARTNER_REDEMPTION ? [{ href: '/owner/rewards', labelKey: 'pr.nav' as const, icon: Gift, aclScope: 'loyalty_redeem' }] : []),
   // Owners always; gym staff only with the communications permission.
   { href: '/owner/communications', labelKey: 'nav.communications', icon: Megaphone, aclScope: 'communications' },
   // Owners always; gym staff only with the gyms permission (read-only).
@@ -243,6 +246,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
+  // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
+  ...(LOYALTY_REDEMPTION_CASES ? [{ href: '/admin/loyalty-cases', labelKey: 'admin.nav.loyaltyCases', icon: Scale, groupKey: 'nav.group.trust', aclScope: 'loyalty', aclAny: ['loyalty_redemption_admin'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
   { href: '/admin/analytics',     labelKey: 'admin.nav.analytics',      icon: LineChart,       groupKey: 'nav.group.platform', aclScope: 'analytics' },
@@ -318,7 +323,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
-  ['nav.group.trust',          ['/admin/moderation', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
+  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
   ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];

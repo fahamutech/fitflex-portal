@@ -265,6 +265,50 @@ jobs:
           fi
           npx playwright test --config playwright.gym-directory.config.ts --output test-results/gym-directory --reporter=list
 
+      # FitFlex Rewards M6b reward cases (founder A2, 2026-12-21): real backend on its own throw-away database,
+      # synthetic seed, a reward-code key generated for this run only. No production host, secret or deploy.
+      - name: Run e2e (reward cases, flag on)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_loyalty_cases
+          LOYALTY_CASES_FLAG: 'true'
+        run: |
+          if [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/loyalty-redemption-cases.mjs" ]; then
+            echo "::error::The backend under test has no reward case routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
+          npx playwright test --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases --reporter=list
+
+      - name: Run e2e (reward cases, flag off)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          LOYALTY_CASES_FLAG: 'false'
+        run: npx playwright test --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases-off --reporter=list
+
+      # FitFlex Rewards M6e partner portal redemption (founder approval for a focused, isolated CI test configuration,
+      # 2026-12-22): real backend on its own throw-away database, synthetic seed, a reward-code key for this run only.
+      - name: Run e2e (partner redemption, flag on)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_loyalty_partner
+          LOYALTY_PARTNER_FLAG: 'true'
+        run: |
+          if ! grep -q "/unavailable" "$FITFLEX_FUNCTIONS_DIR/functions/loyalty-redemption.mjs" 2>/dev/null; then
+            echo "::error::The backend under test has no M6d partner routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
+          npx playwright test --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner --reporter=list
+
+      - name: Run e2e (partner redemption, flag off)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          LOYALTY_PARTNER_FLAG: 'false'
+        run: npx playwright test --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner-off --reporter=list
+
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v4

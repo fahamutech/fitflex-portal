@@ -180,3 +180,22 @@ export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TR
  * GYM_DIRECTORY decides whether it works. Members see nothing either way. Default off.
  */
 export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
+
+/**
+ * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
+ * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
+ * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
+ * server (LOYALTY + LOYALTY_REDEMPTION_CORRECTIONS) decides everything; deciding needs `loyalty_redemption_admin` on the
+ * person's record at that moment. Default off.
+ */
+export const LOYALTY_REDEMPTION_CASES = process.env.NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES === 'true';
+
+/**
+ * FitFlex Rewards · M6e: giving rewards from the partner portal (/owner/rewards): check a member's reward code or QR,
+ * confirm, record "unavailable", recent redemptions, mistaken-confirmation reports and the gym's reward cases. It also adds
+ * "Give rewards to members" (`loyalty_redeem`) to the owner's staff permissions. Off, the menu item and the permission
+ * choice are absent and the page is the not-found page (no request). The server (LOYALTY + LOYALTY_REDEEM, and
+ * LOYALTY_REDEMPTION_CORRECTIONS for cases) and each person's permission at the gym decide everything; this switch
+ * cannot turn anything on. Default off.
+ */
+export const LOYALTY_PARTNER_REDEMPTION = process.env.NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION === 'true';

@@ -6323,6 +6323,8 @@ export const messages = {
     ...securityIncidentsMessages.en,
     ...gymPassMessages.en,
     ...gymDirectoryMessages.en,
+    ...loyaltyCaseMessages.en,
+    ...loyaltyPartnerMessages.en,
     ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
@@ -12800,6 +12802,8 @@ export const messages = {
     ...securityIncidentsMessages.sw,
     ...gymPassMessages.sw,
     ...gymDirectoryMessages.sw,
+    ...loyaltyCaseMessages.sw,
+    ...loyaltyPartnerMessages.sw,
     ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
@@ -12951,6 +12955,8 @@ import { vendorImportMessages } from './i18n-vendor-import';
 import { securityIncidentsMessages } from './i18n-security-incidents';
 import { gymPassMessages } from './i18n-gym-passes';
 import { gymDirectoryMessages } from './i18n-gym-directory';
+import { loyaltyCaseMessages } from './i18n-loyalty-cases';
+import { loyaltyPartnerMessages } from './i18n-loyalty-partner';
 import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
