@@ -44,6 +44,17 @@ export type Redemption = {
   rewardName?: Bi; reward?: { name?: Bi }; member?: { displayName?: string | null } | string | null; confirmedBy?: { displayName?: string | null } | string | null;
   correctionWindowEndsAt?: string | null; gym?: { id?: string; name?: string } | null;
 };
+/** D-R75 outcomes of a status enquiry. */
+export type ConfirmationStatus = {
+  outcome: 'confirmed' | 'processing' | 'not_recorded' | 'validation_expired' | 'refused';
+  reason?: string; checkedAt?: string; redemption?: Redemption;
+  validation?: { id: string; expiresAt?: string | null; endedAt?: string | null; endReason?: string | null };
+};
+/** An exact confirmation reference (FFR- and six letters/digits, no I or O), case and spaces forgiven; null otherwise. */
+export function normaliseReference(raw: string): string | null {
+  const v = raw.replace(/\s+/g, '').toUpperCase();
+  return /^FFR-[0-9A-HJ-NP-Z]{6}$/.test(v) ? v : null;
+}
 export type CaseSubmission = { kind: string; reason: string | null; explanation: string; at: string; submittedRole?: string };
 export type PartnerCase = {
   id: string; gymId: string; reference: string; kind: 'standard' | 'appeal' | string; appealOf?: string | null;
@@ -67,10 +78,17 @@ export const partnerApi = {
   cancel: (token: string, gymId: string, validationId: string) => post<{ ok?: boolean }>(`${g(gymId)}/redemptions/validations/${encodeURIComponent(validationId)}/cancel`, token),
   unavailable: (token: string, gymId: string, validationId: string, body: { reason: string; note?: string }) =>
     post<{ exception?: unknown; alreadyReported?: boolean; protectedExpiry?: { expiresAt?: string | null } | null }>(`${g(gymId)}/redemptions/validations/${encodeURIComponent(validationId)}/unavailable`, token, body),
-  history: (token: string, gymId: string, q: { limit?: number; before?: string | null; status?: string | null }) => {
+  /** D-R75: read-only "what happened?" — never confirms anything. */
+  status: (token: string, gymId: string, validationId: string) =>
+    request<ConfirmationStatus>(`${g(gymId)}/redemptions/validations/${encodeURIComponent(validationId)}/status`, {}, token),
+  /** D-R72: the server searches the gym's whole history (exact reference, EAT from/to days); nothing is filtered here. */
+  history: (token: string, gymId: string, q: { limit?: number; before?: string | null; status?: string | null; reference?: string | null; from?: string | null; to?: string | null }) => {
     const p = new URLSearchParams({ limit: String(q.limit ?? 25) });
     if (q.before) p.set('before', q.before);
     if (q.status) p.set('status', q.status);
+    if (q.reference) p.set('reference', q.reference);
+    if (q.from) p.set('from', q.from);
+    if (q.to) p.set('to', q.to);
     return request<{ redemptions: Redemption[]; nextBefore: string | null }>(`${g(gymId)}/redemptions?${p}`, {}, token);
   },
   correction: (token: string, gymId: string, reference: string, body: { reason: string; explanation: string; idempotencyKey: string }) =>
@@ -119,17 +137,38 @@ export function eatStamp(iso: string | null | undefined, locale: string): string
 /** The EAT calendar day (YYYY-MM-DD) of an instant, for the history date filter. */
 export const eatDay = (iso: string | null | undefined) => (iso ? new Date(+new Date(iso) + 3 * 3_600_000).toISOString().slice(0, 10) : '');
 
-// Refresh recovery (M6E.4): only what is needed to ask the server again with the same key, per gym, for 10 minutes.
+// Refresh recovery (M6E.4, D-R73): only what is needed to ask the server what happened, for 10 minutes. Bound to the staff
+// account and the gym it was made for: another account never sees it, and it is only offered while that gym is active.
+// Never the QR, the 6-digit code, the member, the reward, a credential or a token.
 const PENDING = 'ff.rewards.pendingConfirm';
-export type Pending = { gymId: string; validationId: string; idempotencyKey: string; at: number };
+export const PENDING_TTL_MS = 10 * 60_000;
+export type Pending = { v: 1; userId: string; gymId: string; validationId: string; idempotencyKey: string; at: number };
+const ID = /^[\w.:-]{1,100}$/;
+const isPending = (p: unknown): p is Pending => {
+  const x = p as Partial<Pending> | null;
+  return !!x && typeof x === 'object' && x.v === 1 && typeof x.userId === 'string' && ID.test(x.userId) && typeof x.gymId === 'string' && ID.test(x.gymId)
+    && typeof x.validationId === 'string' && ID.test(x.validationId) && typeof x.idempotencyKey === 'string' && ID.test(x.idempotencyKey)
+    && typeof x.at === 'number' && Number.isFinite(x.at) && Object.keys(x).length === 6;
+};
+const storage = (): Storage | null => { try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; } };
 export const pendingStore = {
-  /** The unanswered confirmation of this browser tab, whichever gym it was for (it is retried at that gym). */
-  read(): Pending | null {
-    try {
-      const p = JSON.parse(sessionStorage.getItem(PENDING) || 'null') as Pending | null;
-      return p && typeof p.gymId === 'string' && Date.now() - p.at < 10 * 60_000 ? p : null;
-    } catch { return null; }
+  /**
+   * The unanswered confirmation of this tab, only for this account and gym. Malformed or expired records are removed;
+   * another account's record is never returned (it stays for its owner until it expires or they sign out).
+   */
+  read(userId: string | null | undefined, gymId: string, now = Date.now()): Pending | null {
+    const s = storage(); if (!s || !userId) return null;
+    let p: unknown;
+    try { p = JSON.parse(s.getItem(PENDING) || 'null'); } catch { p = undefined; }
+    if (p === null) return null;
+    if (!isPending(p) || now - p.at >= PENDING_TTL_MS || p.at - now > 60_000) { this.clear(); return null; }
+    return p.userId === userId && p.gymId === gymId ? p : null;
   },
-  write(p: Pending) { try { sessionStorage.setItem(PENDING, JSON.stringify(p)); } catch { /* private mode: no recovery */ } },
-  clear() { try { sessionStorage.removeItem(PENDING); } catch { /* nothing kept */ } },
+  /** Whether this account has an unanswered confirmation at another gym (to say so, without offering it here). */
+  elsewhere(userId: string | null | undefined, gymId: string, now = Date.now()): boolean {
+    const s = storage(); if (!s || !userId) return false;
+    try { const p = JSON.parse(s.getItem(PENDING) || 'null'); return isPending(p) && now - p.at < PENDING_TTL_MS && p.userId === userId && p.gymId !== gymId; } catch { return false; }
+  },
+  write(p: Omit<Pending, 'v'>) { try { storage()?.setItem(PENDING, JSON.stringify({ v: 1, ...p })); } catch { /* storage unavailable: no recovery after a reload */ } },
+  clear() { try { storage()?.removeItem(PENDING); } catch { /* nothing kept */ } },
 };

@@ -8,6 +8,7 @@ import { PwaRegistration } from '@/components/pwa-registration';
 import { clearSession as clearMemberSession } from '@/lib/member-api';
 import { clearAllPurchaseDrafts } from '@/lib/vendor-purchases';
 import { clearAllDrafts } from '@/lib/gym-directory-draft';
+import { pendingStore as rewardsRecovery } from '@/lib/loyalty-partner';
 import { endUatSessionOnServer } from '@/lib/uat-sign-in';
 import { ToastProvider } from '@/components/ui/toast';
 import { VendorProvider } from '@/components/vendor-context';
@@ -105,6 +106,8 @@ export function Providers({ children }: { children: ReactNode }) {
     // Gym directory Quick Add drafts (gym-directory-draft.ts) go with the session too.
     clearAllDrafts();
     clearMemberSession();
+    // Rewards D-R73: an unanswered reward confirmation is never inherited by the next person to sign in on this tab.
+    rewardsRecovery.clear();
     // UAT test staff (one-time links): end the session on the UAT backend too, not only in this browser.
     endUatSessionOnServer(localStorage.getItem('token'), localStorage.getItem('user'));
     localStorage.removeItem('token'); localStorage.removeItem('user');

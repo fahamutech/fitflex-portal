@@ -84,7 +84,10 @@ const termsId = (await db('LoyaltyCampaignTerms').where({ campaignId: c.id, stat
 
 /** A member with one issued (not yet redeemed) Protein shake at gym A. → { u, rewardId } */
 const NAMES = ['Amina Juma Kweka', 'Juma Said Mrisho', 'Zawadi Ali Nyerere', 'Rehema Paulo Mushi', 'Hamisi Omari Lema', 'Neema Josephat Swai', 'Salma Idd Kombo', 'Yusuf Abdallah Mtei',
-  'Grace Elia Massawe', 'Peter John Urio', 'Mariam Hassan Bakari', 'Daniel Moses Kimaro', 'Asha Rajab Mfinanga', 'Emmanuel Kassim Shayo'];
+  'Grace Elia Massawe', 'Peter John Urio', 'Mariam Hassan Bakari', 'Daniel Moses Kimaro', 'Asha Rajab Mfinanga', 'Emmanuel Kassim Shayo',
+  // M6e closure (recovery, status enquiry, search): more synthetic members.
+  'Halima Saidi Ngowi', 'Baraka Elias Mushi', 'Upendo Musa Temba', 'Faraji Ally Mbwana', 'Subira Hamza Kileo', 'Imani Joseph Mrema',
+  'Rashidi Bakari Nassoro', 'Tatu Selemani Kitwana', 'Furaha Daudi Minja', 'Khamis Iddi Mwinyi'];
 const startAt = +now;
 const members = [];
 for (const name of NAMES) {

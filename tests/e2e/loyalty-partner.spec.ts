@@ -46,6 +46,23 @@ async function check(page: Page, text: string) {
   await page.getByTestId('pr-code').fill(text);
   await page.getByTestId('pr-check').click();
 }
+/** Every confirm request the page sends (its idempotency key). */
+function trackConfirms(page: Page) {
+  const keys: string[] = [];
+  page.on('request', r => { if (r.url().endsWith('/redemptions/confirm') && r.method() === 'POST') keys.push(JSON.parse(r.postData()!).idempotencyKey); });
+  return keys;
+}
+/** What a status enquiry must never change. */
+const serverState = async (rewardId: string) => (await sql(`select r.status, r.version,
+  (select count(*)::int from "LoyaltyRedemption" d where d."rewardId" = r.id) as redemptions,
+  (select count(*)::int from "LoyaltyRedemptionAttempt" a where a."rewardId" = r.id) as attempts,
+  (select json_agg(json_build_object('id', v.id, 'ended', v."endedAt", 'consumed', v."consumedAt") order by v.id) from "LoyaltyRedemptionValidation" v where v."rewardId" = r.id) as validations,
+  (select json_agg(json_build_object('id', c.id, 'status', c.status, 'failed', c."failedAttempts") order by c.id) from "LoyaltyRedemptionCredential" c where c."rewardId" = r.id) as creds
+  from "LoyaltyReward" r where r.id = $1`, [rewardId])).rows[0];
+/** Switch the signed-in account of this tab (as when another receptionist signs in on a shared desk). */
+async function setAccount(page: Page, c: Claims) {
+  await page.evaluate(([token, user]) => { localStorage.setItem('token', token); localStorage.setItem('user', user); }, [tokenOf(c), JSON.stringify({ id: c.sub, displayName: 'E2E Person', email: 'p@e2e.test', ...c })] as const);
+}
 const rewardStatus = async (id: string) => (await sql('select status from "LoyaltyReward" where id = $1', [id])).rows[0]?.status;
 const redemptionsOf = async (id: string) => Number((await sql('select count(*)::int n from "LoyaltyRedemption" where "rewardId" = $1', [id])).rows[0].n);
 
@@ -175,21 +192,50 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('pr-code')).toBeFocused();
   });
 
-  test('lost answer: pending, retry with the same key, redeemed exactly once', async ({ page }) => {
+  test('(10) server committed, answer lost: "Check what happened" is read-only and shows the original reference', async ({ page }) => {
     const m = member(); const cred = await credential(m);
     await signIn(page, deskC());
     await open(page);
     await check(page, cred.code);
-    const keys: string[] = [];
-    await page.route('**/redemptions/confirm', async route => { keys.push(JSON.parse(route.request().postData()!).idempotencyKey); await route.fetch(); await route.abort('failed'); }, { times: 1 });
-    page.on('request', r => { if (r.url().endsWith('/redemptions/confirm') && keys.length === 1) keys.push(JSON.parse(r.postData()!).idempotencyKey); });
+    const confirms = trackConfirms(page);
+    await page.route('**/redemptions/confirm', async route => { await route.fetch(); await route.abort('failed'); }, { times: 1 });
     await page.getByTestId('pr-confirm').click();
     await expect(page.getByTestId('pr-pending')).toBeVisible();
+    await expect(page.getByTestId('pr-pending-text')).toContainText("Don't hand it over yet");
+    await expect(page.getByTestId('pr-pending-confirm')).toHaveCount(0); // no way to confirm again before asking
     await shot(page, 'en-08-pending');
-    await page.getByTestId('pr-pending-retry').click();
+    const ref = (await sql('select reference from "LoyaltyRedemption" where "rewardId" = $1', [m.rewardId])).rows[0].reference;
+    await page.getByTestId('pr-pending-check').click();
     await expect(page.getByTestId('pr-success')).toBeVisible();
+    await expect(page.getByTestId('pr-success-ref')).toHaveText(ref);
     await expect(page.getByText('This was already confirmed.', { exact: false })).toBeVisible();
-    expect(new Set(keys).size).toBe(1);
+    expect(confirms).toHaveLength(1); // the enquiry sent no confirmation
+    expect(await redemptionsOf(m.rewardId)).toBe(1);
+    expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+  });
+
+  test('(9)(12) first request never reached the server: not recorded; repeated checks change nothing; deliberate confirm gives it once', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, deskC());
+    await open(page);
+    await check(page, cred.code);
+    const confirms = trackConfirms(page);
+    await page.route('**/redemptions/confirm', route => route.abort('failed'), { times: 1 });
+    await page.getByTestId('pr-confirm').click();
+    await expect(page.getByTestId('pr-pending')).toBeVisible();
+    const before = await serverState(m.rewardId);
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByTestId('pr-pending-check').click();
+      await expect(page.getByTestId('pr-pending')).toHaveAttribute('data-result', 'not_recorded');
+    }
+    await expect(page.getByTestId('pr-pending-text')).toContainText('No confirmation was recorded');
+    await shot(page, 'en-08b-not-recorded');
+    expect(await serverState(m.rewardId)).toEqual(before); // three enquiries, no change
+    expect(confirms).toHaveLength(1);
+    await page.getByTestId('pr-pending-confirm').click();
+    await expect(page.getByTestId('pr-success')).toBeVisible();
+    expect(new Set(confirms).size).toBe(1); // the original key
+    expect(confirms).toHaveLength(2);
     expect(await redemptionsOf(m.rewardId)).toBe(1);
   });
 
@@ -203,13 +249,175 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('pr-valid').getByRole('button', { name: 'Confirming…' })).toBeVisible();
     const stored = await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'));
     expect(stored).not.toContain(cred.code); expect(stored).not.toContain(cred.token.slice(5, 25));
-    await page.reload(); // the held request dies with the page; the route was for one request only
+    const rec = JSON.parse(stored!);
+    expect(Object.keys(rec).sort()).toEqual(['at', 'gymId', 'idempotencyKey', 'userId', 'v', 'validationId']); // nothing about the member, reward or code
+    await page.reload(); // the held request never reached the server and dies with the page
     await expect(page.getByTestId('pr-pending')).toBeVisible();
-    await expect(page.getByText('The page was reloaded while a confirmation was being sent.', { exact: false })).toBeVisible();
-    await page.getByTestId('pr-pending-retry').click();
+    await expect(page.getByTestId('pr-pending-text')).toContainText('The page was reloaded while a confirmation was being sent.');
+    await page.getByTestId('pr-pending-check').click();
+    await expect(page.getByTestId('pr-pending')).toHaveAttribute('data-result', 'not_recorded');
+    expect(await redemptionsOf(m.rewardId)).toBe(0);
+    await page.getByTestId('pr-pending-confirm').click();
     await expect(page.getByTestId('pr-success')).toBeVisible();
     expect(await redemptionsOf(m.rewardId)).toBe(1);
     expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+  });
+
+  test('(2)(3) another account on the same tab never sees the pending confirmation; signing out removes it', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, deskC());
+    await open(page);
+    await check(page, cred.code);
+    await page.route('**/redemptions/confirm', () => { /* never answers */ }, { times: 1 });
+    await page.getByTestId('pr-confirm').click();
+    await expect(page.getByTestId('pr-valid').getByRole('button', { name: 'Confirming…' })).toBeVisible();
+    // Another receptionist takes over this browser tab.
+    await setAccount(page, deskC(S.desk2, ['loyalty_redeem']));
+    await page.reload();
+    await expect(page.getByTestId('pr-code')).toBeVisible();
+    await expect(page.getByTestId('pr-pending')).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).not.toBeNull(); // still the first person's
+    // The first person comes back: it is offered to them.
+    await setAccount(page, deskC());
+    await page.reload();
+    await expect(page.getByTestId('pr-pending')).toBeVisible();
+    await shot(page, 'en-08c-recovered');
+    // Signing out removes it.
+    await page.getByRole('button', { name: 'Sign out' }).first().click();
+    await expect(page).toHaveURL(/\/login/);
+    expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+    expect(await redemptionsOf(m.rewardId)).toBe(0);
+  });
+
+  test('(6)(8) expired, malformed or missing recovery records are removed and never offered', async ({ page }) => {
+    await signIn(page, deskC());
+    const put = (v: string) => page.evaluate(x => sessionStorage.setItem('ff.rewards.pendingConfirm', x), v);
+    const now = Date.now();
+    const good = { v: 1, userId: S.desk, gymId: S.gymA, validationId: 'lrv_e2e_none', idempotencyKey: 'prd_e2e_none_1', at: now };
+    await open(page);
+    for (const bad of [
+      JSON.stringify({ ...good, at: now - 11 * 60_000 }), // older than ten minutes
+      '{not json',
+      JSON.stringify({ ...good, code: '123456' }), // carries something it must never carry
+      JSON.stringify({ ...good, userId: 42 }),
+      JSON.stringify({ gymId: S.gymA, validationId: 'x', idempotencyKey: 'y', at: now }), // the old shape, not bound to anyone
+    ]) {
+      await put(bad);
+      await page.reload();
+      await expect(page.getByTestId('pr-code')).toBeVisible();
+      await expect(page.getByTestId('pr-pending')).toHaveCount(0);
+      expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+    }
+    // A sound record for an id the server does not know: asking says so and nothing is handed over.
+    await put(JSON.stringify(good));
+    await page.reload();
+    await page.getByTestId('pr-pending-check').click();
+    await expect(page.getByTestId('pr-no-handover')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+  });
+
+  test('(4) gym change during confirmation: nothing shown under the new gym; offered again at the original gym with the original reference', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, ownerC());
+    await open(page);
+    await page.getByTestId('pr-gym').selectOption(S.gymA);
+    await check(page, cred.code);
+    // The server commits, but its answer arrives only after the gym was changed.
+    let release!: () => void; const gate = new Promise<void>(r => { release = r; });
+    await page.route('**/redemptions/confirm', async route => { const res = await route.fetch(); await gate; await route.fulfill({ response: res }); }, { times: 1 });
+    await page.getByTestId('pr-confirm').click();
+    await expect.poll(() => redemptionsOf(m.rewardId)).toBe(1);
+    await page.getByTestId('pr-gym').selectOption(S.gymB);
+    await expect(page.getByTestId('pr-notice')).toContainText('It stays with the previous gym');
+    release();
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('pr-success')).toHaveCount(0); // never a handover message under the wrong gym
+    await expect(page.getByTestId('pr-pending')).toHaveCount(0);
+    await expect(page.getByTestId('pr-gym-active')).toContainText('Msasani');
+    await page.getByTestId('pr-gym').selectOption(S.gymA);
+    await expect(page.getByTestId('pr-pending')).toBeVisible();
+    await page.getByTestId('pr-pending-check').click();
+    await expect(page.getByTestId('pr-success')).toBeVisible();
+    const ref = (await sql('select reference from "LoyaltyRedemption" where "rewardId" = $1', [m.rewardId])).rows[0].reference;
+    await expect(page.getByTestId('pr-success-ref')).toHaveText(ref);
+    expect(await redemptionsOf(m.rewardId)).toBe(1);
+  });
+
+  test('(5) a late validation answer after a gym change is dropped and that check is ended', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, ownerC());
+    await open(page);
+    await page.getByTestId('pr-gym').selectOption(S.gymA);
+    let release!: () => void; const gate = new Promise<void>(r => { release = r; });
+    await page.route('**/redemptions/validate', async route => { const res = await route.fetch(); await gate; await route.fulfill({ response: res }); }, { times: 1 });
+    await check(page, cred.code);
+    await expect.poll(async () => Number((await sql('select count(*)::int n from "LoyaltyRedemptionValidation" where "rewardId" = $1', [m.rewardId])).rows[0].n)).toBe(1);
+    await page.getByTestId('pr-gym').selectOption(S.gymB);
+    release();
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('pr-valid')).toHaveCount(0);
+    await expect(page.getByTestId('pr-code')).toBeVisible();
+    await expect.poll(async () => (await sql('select "endReason" from "LoyaltyRedemptionValidation" where "rewardId" = $1', [m.rewardId])).rows[0].endReason).toBe('cancelled');
+    expect(await rewardStatus(m.rewardId)).not.toBe('redeemed');
+  });
+
+  test('(7) permission removed while a confirmation is being recovered', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, deskC(S.desk2, ['loyalty_redeem']));
+    await open(page);
+    await check(page, cred.code);
+    await page.route('**/redemptions/confirm', route => route.abort('failed'), { times: 1 });
+    await page.getByTestId('pr-confirm').click();
+    await expect(page.getByTestId('pr-pending')).toBeVisible();
+    expect((await api('PUT', `/owner/staff/${S.desk2}`, ownerC(), { aclPermissions: [] })).status).toBeLessThan(300);
+    try {
+      await page.getByTestId('pr-pending-check').click();
+      await expect(page.getByTestId('pr-perm')).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('ff.rewards.pendingConfirm'))).toBeNull();
+      expect(await redemptionsOf(m.rewardId)).toBe(0);
+    } finally {
+      await api('PUT', `/owner/staff/${S.desk2}`, ownerC(), { aclPermissions: ['loyalty_redeem'] });
+    }
+  });
+
+  test('(13)(14)(15) history: exact reference found by the server beyond what is loaded; EAT dates; another gym refused', async ({ page }) => {
+    const m = member(); const cred = await credential(m);
+    await signIn(page, deskC());
+    await open(page);
+    await check(page, cred.code);
+    await page.getByTestId('pr-confirm').click();
+    const ref = (await page.getByTestId('pr-success-ref').textContent())!.trim();
+    // Make the unfiltered list come back empty, so the reference cannot be among loaded rows.
+    const asked: string[] = [];
+    await page.route('**/redemptions?*', async route => {
+      const u = new URL(route.request().url()); asked.push(u.search);
+      if (!u.searchParams.get('reference') && !u.searchParams.get('from')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ redemptions: [], nextBefore: null }) });
+      return route.continue();
+    });
+    await page.getByRole('tab', { name: 'Recent redemptions' }).click();
+    await expect(page.getByText('No rewards have been given at this gym yet.')).toBeVisible();
+    await page.getByTestId('pr-h-search').fill(ref.slice(0, 6));
+    await expect(page.getByTestId('pr-h-ref-hint')).toBeVisible(); // a partial reference is not searched
+    await page.getByTestId('pr-h-search').fill(` ${ref.toLowerCase()} `);
+    await expect(page.getByTestId('pr-h-row')).toHaveCount(1);
+    await expect(page.getByTestId('pr-h-row')).toContainText(ref);
+    expect(asked.some(q => new URLSearchParams(q).get('reference') === ref)).toBe(true);
+    // EAT days, both inclusive, sent to the server.
+    await page.getByTestId('pr-h-search').fill('');
+    const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() + 3 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
+    await page.getByTestId('pr-h-from').fill(today); await page.getByTestId('pr-h-to').fill(today);
+    await expect(page.getByTestId('pr-h-row').filter({ hasText: ref })).toHaveCount(1);
+    await page.getByTestId('pr-h-from').fill(yesterday); await page.getByTestId('pr-h-to').fill(yesterday);
+    await expect(page.getByTestId('pr-h-row').filter({ hasText: ref })).toHaveCount(0);
+    await page.getByTestId('pr-h-from').fill(today);
+    await expect(page.getByTestId('pr-h-to')).toHaveAttribute('min', today);
+    await expect(page.getByText("The 'To' date must be on or after the 'From' date.")).toBeVisible();
+    await shot(page, 'en-04b-history-search');
+    // A gym this person does not work at: refused, nothing listed.
+    const other = await api('GET', `/owner/loyalty/gyms/${S.gymB}/redemptions?reference=${ref}`, deskC());
+    expect(other.status).toBe(403);
+    expect(JSON.stringify(other.body)).not.toContain(ref);
   });
 
   test('two receptionists confirm the same reward: one redemption', async ({ browser }) => {

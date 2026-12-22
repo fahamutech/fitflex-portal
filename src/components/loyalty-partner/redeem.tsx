@@ -9,12 +9,16 @@ import {
 } from '@/lib/loyalty-partner';
 import { useTx } from './text';
 
+/** Refusals a status enquiry can report that already have their own sentence (pr.err.<reason>). */
+const REFUSAL_KEYS = new Set(['already_redeemed', 'code_expired', 'reward_held', 'redemption_paused', 'reward_expired', 'validation_ended']);
+
 type Step =
   | { s: 'input' }
   | { s: 'checking' }
   | { s: 'valid'; v: Validation; until: number; key: string }
   | { s: 'confirming'; v: Validation; until: number; key: string }
-  | { s: 'pending'; v: Validation | null; validationId: string; key: string; at: string; recovered?: boolean }
+  | { s: 'pending'; v: Validation | null; validationId: string; key: string; gymId: string; recovered?: boolean; result?: 'processing' | 'unable' | 'not_recorded'; asking?: boolean }
+  | { s: 'noHandover'; reason: string }
   | { s: 'success'; r: Redemption; v: Validation | null; already: boolean }
   | { s: 'unavailable'; v: Validation; until: number; key: string }
   | { s: 'unavailableDone'; already: boolean; protectedExpiry: string | null }
@@ -29,32 +33,43 @@ type Step =
 export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onReportMistake }: {
   gymId: string; gymName: string; reception: boolean; onOutage: (off: boolean) => void; onShowHistory: () => void; onReportMistake: () => void;
 }) {
-  const { token, locale } = useApp(); const tx = useTx();
+  const { token, locale, user } = useApp(); const tx = useTx();
+  const userId = user?.id ?? '';
   const [step, setStep] = useState<Step>({ s: 'input' });
+  const stepRef = useRef(step); stepRef.current = step;
   const [text, setText] = useState(''); const [problem, setProblem] = useState<string | null>(null); const [notice, setNotice] = useState<string | null>(null);
   const [camera, setCamera] = useState(false); const [camState, setCamState] = useState<QrScannerState>('idle');
   const [now, setNow] = useState(() => Date.now());
   const inputRef = useRef<HTMLInputElement>(null); const cardRef = useRef<HTMLHeadingElement>(null); const busy = useRef(false);
   const lastSent = useRef<{ raw: string; at: number } | null>(null);
   const prevGym = useRef(gymId); const open = useRef<{ gymId: string; id: string } | null>(null);
+  // Every answer is matched to the gym, account and screen it was asked for: a late answer after a gym or account change,
+  // sign-out or leaving the page is dropped, never shown under the new context (M6e closure, D-R73).
+  const epoch = useRef(0);
+  const stale = (e: number) => e !== epoch.current;
 
-  // M6E.4 refresh recovery: a confirmation sent before a reload is shown first, never silently dropped or repeated.
-  useEffect(() => {
-    const p = pendingStore.read();
-    if (p) setStep({ s: 'pending', v: null, validationId: p.validationId, key: p.idempotencyKey, at: p.gymId, recovered: true });
-  }, []);
-
-  // M6E.3: a gym change ends an open check at the old gym (best effort) and starts clean.
+  // M6E.3: a gym change ends an open check at the old gym (best effort) and starts clean. An unanswered confirmation
+  // is not shown under the new gym: it stays bound to its own gym and is offered again there.
   useEffect(() => {
     if (prevGym.current === gymId) return;
-    const was = open.current; prevGym.current = gymId; open.current = null;
+    epoch.current += 1;
+    const was = open.current; prevGym.current = gymId; open.current = null; busy.current = false;
     if (was && token) partnerApi.cancel(token, was.gymId, was.id).catch(() => {});
-    if (was) setNotice(tx('pr.gym.changed'));
-    // An unanswered confirmation stays on screen (it belongs to the old gym and is retried there), anything else is cleared.
-    setStep(s => (s.s === 'pending' ? s : { s: 'input' })); setProblem(null); setText('');
+    const s = stepRef.current.s;
+    // A confirmation in flight or unanswered may have gone through: never say "no reward was given" about it.
+    if (s === 'pending' || s === 'confirming') setNotice(tx('pr.pending.movedAway'));
+    else if (was || s === 'checking') setNotice(tx('pr.gym.changed'));
+    setStep({ s: 'input' });
+    setProblem(null); setText('');
   }, [gymId, token, tx]);
-  // Leaving the page or signing out ends the open check too.
-  useEffect(() => () => { const was = open.current; if (was && token) partnerApi.cancel(token, was.gymId, was.id).catch(() => {}); }, [token]);
+  // M6E.4 / D-R73 recovery: this account's unanswered confirmation at this gym is shown first, never dropped or repeated.
+  useEffect(() => {
+    const p = pendingStore.read(userId, gymId);
+    if (p) setStep({ s: 'pending', v: null, validationId: p.validationId, key: p.idempotencyKey, gymId: p.gymId, recovered: true });
+    else if (pendingStore.elsewhere(userId, gymId)) setNotice(n => n ?? tx('pr.pending.elsewhere')); // keeps a more specific notice
+  }, [userId, gymId, tx]);
+  // Leaving the page or signing out ends the open check too, and drops every answer still on its way.
+  useEffect(() => () => { epoch.current += 1; const was = open.current; if (was && token) partnerApi.cancel(token, was.gymId, was.id).catch(() => {}); }, [token]);
 
   const live = step.s === 'valid' || step.s === 'confirming' || step.s === 'unavailable';
   useEffect(() => {
@@ -79,43 +94,91 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
     if (kind === 'membership' || kind === 'event_ticket' || kind === 'other') { setProblem(tx(`pr.scan.${kind}`)); return; }
     if (kind === 'code' && !/^\d{6}$/.test(value)) { setProblem(tx('pr.in.short')); return; }
     busy.current = true; lastSent.current = { raw: value, at: Date.now() }; setProblem(null); setNotice(null); setCamera(false); setStep({ s: 'checking' });
+    const e0 = epoch.current; const at = gymId;
     try {
-      const v = await partnerApi.validate(token, gymId, kind === 'reward' ? { token: value } : { code: value });
-      open.current = { gymId, id: v.id }; onOutage(false);
+      const v = await partnerApi.validate(token, at, kind === 'reward' ? { token: value } : { code: value });
+      // A late answer about the old gym or account: end that check there and show nothing here.
+      if (stale(e0)) { partnerApi.cancel(token, at, v.id).catch(() => {}); return; }
+      open.current = { gymId: at, id: v.id }; onOutage(false);
       setStep({ s: 'valid', v, until: Date.now() + Math.max(1, v.ttlSeconds ?? 120) * 1000, key: newKey() }); setNow(Date.now());
     } catch (e) {
+      if (stale(e0)) return;
       if (isOff(e) || errorCode(e) === 'redemption_paused' || errorCode(e) === 'redemption_unavailable') onOutage(true);
       if (errorCode(e) === 'not_allowed') { setStep({ s: 'perm' }); return; }
       setStep({ s: 'input' }); setProblem(tx(errorKey(e)));
       setTimeout(() => inputRef.current?.focus(), 0);
-    } finally { busy.current = false; }
+    } finally { if (!stale(e0)) busy.current = false; }
   }, [token, gymId, tx, onOutage]);
 
-  const confirm = useCallback(async (v: Validation | null, validationId: string, key: string, until?: number, at: string = gymId) => {
-    if (!token || busy.current) return;
+  /** Gives the reward. Only ever started by a press of "Confirm redemption" (or, after "No confirmation recorded", of "Confirm redemption now"). */
+  const confirm = useCallback(async (v: Validation | null, validationId: string, key: string, until?: number) => {
+    if (!token || !userId || busy.current) return;
     busy.current = true;
-    pendingStore.write({ gymId: at, validationId, idempotencyKey: key, at: Date.now() });
+    const e0 = epoch.current; const at = gymId;
+    pendingStore.write({ userId, gymId: at, validationId, idempotencyKey: key, at: Date.now() });
     if (v && until) setStep({ s: 'confirming', v, until, key });
     try {
       const r = await partnerApi.confirm(token, at, { validationId, idempotencyKey: key });
+      // Answered after a gym or account change: keep the record (bound to its gym and account) and show nothing here.
+      if (stale(e0)) return;
       pendingStore.clear(); open.current = null;
       setStep({ s: 'success', r: r.redemption, v, already: !!r.idempotent });
     } catch (e) {
-      if (outcomeUnknown(e)) { setStep({ s: 'pending', v, validationId, key, at }); return; }
+      if (stale(e0)) return;
+      if (outcomeUnknown(e)) { setStep({ s: 'pending', v, validationId, key, gymId: at }); return; }
       pendingStore.clear(); open.current = null;
       const c = errorCode(e);
       if (c === 'not_allowed') { setStep({ s: 'perm' }); return; }
       if (c === 'validation_expired' || c === 'validation_ended' || c === 'validation_not_found') { setStep({ s: 'expired' }); setProblem(tx(errorKey(e))); return; }
       if (isOff(e) || c === 'redemption_paused' || c === 'redemption_unavailable') onOutage(true);
       setStep({ s: 'input' }); setProblem(tx(errorKey(e)));
-    } finally { busy.current = false; }
-  }, [token, gymId, tx, onOutage]);
+    } finally { if (!stale(e0)) busy.current = false; }
+  }, [token, userId, gymId, tx, onOutage]);
+
+  /** D-R75: asks what happened, read-only. It never confirms; a confirmation needs its own deliberate press. */
+  const enquire = useCallback(async (p: Extract<Step, { s: 'pending' }>) => {
+    if (!token || busy.current) return;
+    busy.current = true;
+    const e0 = epoch.current;
+    setStep({ ...p, asking: true });
+    try {
+      const st = await partnerApi.status(token, p.gymId, p.validationId);
+      if (stale(e0)) return;
+      if (st.outcome === 'confirmed' && st.redemption) {
+        pendingStore.clear(); open.current = null;
+        setStep({ s: 'success', r: st.redemption, v: p.v, already: true });
+      } else if (st.outcome === 'processing') {
+        setStep({ ...p, asking: false, result: 'processing' });
+      } else if (st.outcome === 'not_recorded') {
+        setStep({ ...p, asking: false, result: 'not_recorded' });
+      } else if (st.outcome === 'validation_expired') {
+        pendingStore.clear(); open.current = null; setProblem(tx('pr.status.expired')); setStep({ s: 'expired' });
+      } else {
+        pendingStore.clear(); open.current = null; setStep({ s: 'noHandover', reason: st.reason ?? '' });
+      }
+    } catch (e) {
+      if (stale(e0)) return;
+      const c = errorCode(e);
+      if (c === 'not_allowed') { pendingStore.clear(); open.current = null; setStep({ s: 'perm' }); return; }
+      if (c === 'validation_not_found') { pendingStore.clear(); open.current = null; setStep({ s: 'noHandover', reason: 'unknown' }); return; }
+      setStep({ ...p, asking: false, result: 'unable' });
+    } finally { if (!stale(e0)) busy.current = false; }
+  }, [token, tx]);
+
+  /** After "No confirmation recorded": end the check without giving anything. */
+  const dropPending = (p: Extract<Step, { s: 'pending' }>) => {
+    pendingStore.clear(); open.current = null;
+    if (token && p.result === 'not_recorded') partnerApi.cancel(token, p.gymId, p.validationId).catch(() => {});
+    backToInput(); setNotice(tx('pr.cancelled'));
+  };
 
   const cancel = async (id: string) => {
     open.current = null; backToInput(); setNotice(tx('pr.cancelled'));
     if (token) partnerApi.cancel(token, gymId, id).catch(() => {});
   };
 
+  const pendingText = (p: Extract<Step, { s: 'pending' }>) => (p.result === 'processing' ? tx('pr.status.processing') : p.result === 'not_recorded' ? tx('pr.status.notRecorded')
+    : p.result === 'unable' ? tx('pr.status.unable') : p.recovered ? tx('pr.pending.recovered') : tx('pr.pending.body'));
   const left = live ? Math.max(0, Math.ceil(((step as { until: number }).until - now) / 1000)) : 0;
   const mm = Math.floor(left / 60); const ss = left % 60;
   const big = reception ? 'text-lg' : '';
@@ -123,7 +186,7 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
   return (
     <div className="space-y-4" data-testid="pr-redeem">
       <div role="status" aria-live="polite" className="sr-only" data-testid="pr-announce">
-        {step.s === 'success' ? tx('pr.success.handover') : step.s === 'valid' ? tx('pr.v.title') : step.s === 'pending' ? tx('pr.pending.title') : step.s === 'expired' ? tx('pr.v.expired.title') : ''}
+        {step.s === 'success' ? tx('pr.success.handover') : step.s === 'valid' ? tx('pr.v.title') : step.s === 'pending' ? `${tx('pr.pending.title')}. ${pendingText(step)}` : step.s === 'expired' ? tx('pr.v.expired.title') : step.s === 'noHandover' ? tx('pr.status.refused.title') : ''}
       </div>
       {notice && <Alert tone="info"><span data-testid="pr-notice">{notice}</span></Alert>}
 
@@ -185,15 +248,32 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
         onEnded={msg => { open.current = null; setStep({ s: 'expired' }); setProblem(msg); }} />}
 
       {step.s === 'pending' && (
-        <Card className="p-5" data-testid="pr-pending">
+        <Card className="p-5" data-testid="pr-pending" data-result={step.result ?? ''}>
           <Alert tone="warning">
             <h2 ref={cardRef} tabIndex={-1} className="font-semibold outline-none">{tx('pr.pending.title')}</h2>
-            <p>{step.recovered ? tx('pr.pending.recovered') : tx('pr.pending.body')}</p>
+            <p data-testid="pr-pending-text">{pendingText(step)}</p>
+            <p className="mt-1 text-sm">{tx('pr.gym.at', { gym: gymName })}</p>
           </Alert>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button type="button" size={reception ? 'lg' : 'md'} onClick={() => confirm(step.v, step.validationId, step.key, undefined, step.at)} data-testid="pr-pending-retry">{step.recovered ? tx('pr.pending.recoverCheck') : tx('pr.pending.retry')}</Button>
-            {step.recovered && <Button type="button" variant="ghost" onClick={() => { pendingStore.clear(); backToInput(); }} data-testid="pr-pending-forget">{tx('pr.pending.recoverForget')}</Button>}
+            {step.result === 'not_recorded' ? <>
+              <Button type="button" size={reception ? 'lg' : 'md'} onClick={() => confirm(step.v, step.validationId, step.key)} data-testid="pr-pending-confirm">{tx('pr.pending.confirmNow')}</Button>
+              <Button type="button" variant="secondary" size={reception ? 'lg' : 'md'} onClick={() => dropPending(step)} data-testid="pr-pending-cancel">{tx('pr.pending.cancel')}</Button>
+              <Button type="button" variant="ghost" loading={step.asking} onClick={() => enquire(step)} data-testid="pr-pending-check">{tx('pr.pending.checkAgain')}</Button>
+            </> : <>
+              <Button type="button" size={reception ? 'lg' : 'md'} loading={step.asking} onClick={() => enquire(step)} data-testid="pr-pending-check">{step.result ? tx('pr.pending.checkAgain') : tx('pr.pending.check')}</Button>
+              {step.result === 'unable' && <Button type="button" variant="secondary" onClick={() => { dropPending(step); onShowHistory(); }} data-testid="pr-pending-history">{tx('pr.pending.lookInHistory')}</Button>}
+            </>}
           </div>
+        </Card>
+      )}
+
+      {step.s === 'noHandover' && (
+        <Card className="p-5" data-testid="pr-no-handover">
+          <Alert tone="error">
+            <h2 ref={cardRef} tabIndex={-1} className="font-semibold outline-none">{tx('pr.status.refused.title')}</h2>
+            <p data-testid="pr-no-handover-reason">{tx(REFUSAL_KEYS.has(step.reason) ? `pr.err.${step.reason}` : 'pr.status.refused.generic')}</p>
+          </Alert>
+          <Button type="button" className="mt-4" size={reception ? 'lg' : 'md'} onClick={backToInput} data-testid="pr-again">{tx('pr.v.again')}</Button>
         </Card>
       )}
 
