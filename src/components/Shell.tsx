@@ -59,7 +59,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { GYM_DIRECTORY, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { GYM_DIRECTORY, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
@@ -150,6 +150,9 @@ const OPERATOR_NAV: NavItem[] = [
   // Custom gym passes: only in builds with NEXT_PUBLIC_GYM_CUSTOM_PASSES=true. Owners always; gym staff with any of the
   // permissions its tabs need (plans: gyms, sales: payments, people: members).
   ...(GYM_CUSTOM_PASSES ? [{ href: '/owner/memberships', labelKey: 'nav.memberships', icon: BadgeCheck, aclScope: 'members', aclAny: ['gyms', 'payments'] }] : []),
+  // FitFlex Rewards · M6e: only in builds with NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=true. Owners always; gym staff only with
+  // `loyalty_redeem`. The server decides again per gym on every call.
+  ...(LOYALTY_PARTNER_REDEMPTION ? [{ href: '/owner/rewards', labelKey: 'pr.nav' as const, icon: Gift, aclScope: 'loyalty_redeem' }] : []),
   // Owners always; gym staff only with the communications permission.
   { href: '/owner/communications', labelKey: 'nav.communications', icon: Megaphone, aclScope: 'communications' },
   // Owners always; gym staff only with the gyms permission (read-only).
