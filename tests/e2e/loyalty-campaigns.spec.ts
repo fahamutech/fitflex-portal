@@ -19,7 +19,6 @@ const managerC = (): Claims => ({ sub: S.manager, userType: 'gym_staff', aclPerm
 const redeemerC = (): Claims => ({ sub: S.redeemer, userType: 'gym_staff', aclPermissions: ['checkins', 'loyalty_redeem'], gymId: S.gymA, gymIds: [S.gymA] });
 const plainC = (): Claims => ({ sub: S.plain, userType: 'gym_staff', aclPermissions: ['checkins', 'members'], gymId: S.gymA, gymIds: [S.gymA] });
 const adminC = (): Claims => ({ sub: S.reviewer, userType: 'admin', portalUser: true, aclPermissions: ['loyalty'] });
-const admin2C = (): Claims => ({ sub: S.reviewer2, userType: 'admin', portalUser: true, aclPermissions: ['loyalty'] });
 async function signIn(page: Page, c: Claims, locale = 'en') {
   await page.addInitScript(([token, user, l]) => {
     if (sessionStorage.getItem('e2e-signed')) return;
@@ -262,10 +261,9 @@ test.describe('flag on', () => {
     await page.getByTestId('pc-submit-confirm').click();
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'with_fitflex');
     c = await cur();
-    // F-1: the reviewer who asked for changes is credited with the editable copy, so a second reviewer approves.
-    const self = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, adminC(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
-    expect(self.status).toBe(403);
-    const ok = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, admin2C(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
+    // F-1 fixed (fitflex-functions#490, D-R112): the reviewer who asked for changes is not the author of the corrected
+    // terms, so the same reviewer may approve the resubmission (D-R120).
+    const ok = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, adminC(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     await page.reload();
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'approved');
