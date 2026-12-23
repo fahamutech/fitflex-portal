@@ -263,6 +263,11 @@ test.describe('Partner Plans & billing (P6)', () => {
     await open(page, ids.owner, '/owner/billing?tab=billing');
     await expect(page.getByTestId('pcc-dont-pay-TEST-MOCK-A')).toBeVisible();
     await expect(page.getByTestId('pcc-pay-TEST-MOCK-A')).toHaveCount(0);
+    // AC-33: the status filter.
+    await page.getByTestId('pcc-inv-filter-paid').click();
+    await expect(page.getByTestId('pcc-inv-TEST-MOCK-A')).toHaveCount(0);
+    await page.getByTestId('pcc-inv-filter-open').click();
+    await expect(page.getByTestId('pcc-inv-TEST-MOCK-A')).toBeVisible();
     await page.getByTestId('pcc-pay-TEST-MOCK-B').click();
     await page.getByTestId('pcc-phone').fill('0712345678');
     await page.getByTestId('pcc-send-push').click();
