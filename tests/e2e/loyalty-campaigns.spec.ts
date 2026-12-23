@@ -369,24 +369,78 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('pc-msg')).toHaveText('Draft saved');
   });
 
-  test('phone and tablet widths, keyboard and labels, Swahili screens', async ({ page }) => {
+  test('D-R114: phone and tablet widths (320–768), 200% text, compact progress and step picker, banner never over the actions, Swahili screens', async ({ page }) => {
     await signIn(page, ownerC(), 'sw');
-    for (const [w, h, tag] of [[390, 844, 'phone'], [768, 1024, 'tablet']] as const) {
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    /** The fixed environment strip never covers Back / Continue (bounding boxes do not overlap). */
+    const actionsClear = async () => {
+      const banner = await page.getByTestId('env-banner').boundingBox();
+      const bar = await page.getByTestId('pc-actions').boundingBox();
+      return !banner || !bar || bar.y + bar.height <= banner.y + 0.5;
+    };
+    for (const [w, h] of [[320, 640], [360, 740], [390, 844], [430, 932], [768, 1024]] as const) {
       await page.setViewportSize({ width: w, height: h });
       await open(page);
       await pickGym(page, S.gymA);
       await expect(page.getByTestId('pc-dashboard')).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${tag}: no sideways scrolling`).toBe(true);
+      expect(await noSideways(), `${w}: dashboard, no sideways scrolling`).toBe(true);
       await noRawText(page);
-      await shot(page, `sw-${tag}-dashboard`);
+      await shot(page, `sw-${w}-dashboard`);
       await open(page, `?g=${S.gymB}&c=${C.directOnly}&edit=1`);
-      for (const step of ['2', '3', '4', '5']) {
-        await page.getByRole('button', { name: new RegExp(`^${step}\\. `) }).click();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${tag} step ${step}`).toBe(true);
+      await expect(page.getByTestId('pc-step-title')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const narrow = w < 640;
+      await expect(page.getByTestId('pc-steps-compact')).toBeVisible({ visible: narrow });
+      await expect(page.getByTestId('pc-steps')).toBeVisible({ visible: !narrow });
+      // an existing draft opens on step 2; walk 1 → 5 so every move is a real step change
+      for (const [i, step] of (['start', 'basics', 'who', 'reward', 'dates'] as const).entries()) {
+        if (narrow) {
+          await page.getByTestId('pc-step-select').selectOption(step);
+          await expect(page.getByTestId('pc-step-of')).toContainText(`Hatua ${i + 1} kati ya 6`);
+          await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(i + 1));
+        } else {
+          await page.getByRole('button', { name: new RegExp(`^${i + 1}\\. `) }).click();
+        }
+        await expect(page.getByTestId('pc-step-title')).toBeFocused();
+        expect(await noSideways(), `${w} ${step}`).toBe(true);
+        expect(await actionsClear(), `${w} ${step}: the environment strip is not over the actions`).toBe(true);
         await noRawText(page);
-        await shot(page, `sw-${tag}-step-${step}`);
+        await shot(page, `sw-${w}-step-${i + 1}`);
       }
+      // Back / Continue work from the bar
+      await page.getByTestId('pc-prev').click();
+      await expect(page.getByTestId('pc-step-title')).toHaveText('Mihuri na zawadi');
+      await page.getByTestId('pc-next').click();
+      await expect(page.getByTestId('pc-step-title')).toHaveText('Zawadi na tarehe');
+      // a focused field is scrolled clear of the sticky bar (on-screen keyboard)
+      if (narrow) {
+        await page.getByTestId('pc-step-select').selectOption('basics');
+        const field = page.getByTestId('pc-name-en');
+        await field.focus();
+        const fb = await field.boundingBox(); const bar = await page.getByTestId('pc-actions').boundingBox();
+        expect(!fb || !bar || fb.y + fb.height <= bar.y + 1, `${w}: focused field above the action bar`).toBe(true);
+      }
+      // 200% text: still no sideways scrolling, actions still reachable and clear of the strip
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await page.waitForTimeout(200);
+      expect(await noSideways(), `${w} at 200% text`).toBe(true);
+      await expect(page.getByTestId('pc-next')).toBeVisible();
+      expect(await actionsClear(), `${w} at 200%: strip clear of the actions`).toBe(true);
+      await shot(page, `sw-${w}-text-200`);
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     }
+    // Save and exit: keeps the change and returns to the campaigns
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page, `?g=${S.gymB}&c=${C.directOnly}&edit=1`);
+    await page.getByTestId('pc-step-select').selectOption('basics');
+    const nameField = page.getByTestId('pc-name-en');
+    const kept = `Direct only ${Date.now() % 100000}`;
+    await nameField.fill(kept);
+    await page.getByTestId('pc-save-exit').click();
+    await expect(page.getByTestId('pc-detail')).toBeVisible();   // an existing draft returns to its own page
+    await shot(page, 'sw-360-save-and-exit');
+    const saved = (await api('GET', `/owner/loyalty/gyms/${S.gymB}/campaigns/${C.directOnly}`, ownerC())).body.campaign;
+    expect(JSON.stringify(saved.openTerms ?? saved.currentTerms)).toContain(kept);
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page, `?g=${S.gymB}&c=${C.directOnly}&edit=1`);
     // every form control has a name a screen reader can read

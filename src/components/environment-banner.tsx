@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useRef } from 'react';
 import { useApp } from '../../app/providers';
 import { API_BASE, FITFLEX_ENV } from '@/lib/api';
 import type { MessageKey } from '@/lib/i18n';
@@ -10,12 +11,22 @@ import type { MessageKey } from '@/lib/i18n';
  */
 export function EnvironmentBanner() {
   const { t } = useApp();
+  const ref = useRef<HTMLDivElement>(null);
+  // Publishes its height as --env-banner-h so sticky action bars sit above the strip instead of under it (D-R114).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty('--env-banner-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty('--env-banner-h'); };
+  }, []);
   if (FITFLEX_ENV === 'production') return null;
   let api = API_BASE;
   try { api = new URL(API_BASE).host; } catch { /* shown as set */ }
   const text = t('env.banner').replace('{env}', t(`env.name.${FITFLEX_ENV}` as MessageKey)).replace('{api}', api);
   return (
-    <div data-testid="env-banner" data-env={FITFLEX_ENV}
+    <div ref={ref} data-testid="env-banner" data-env={FITFLEX_ENV}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-[var(--color-warning-50)] px-3 py-1 text-center text-xs font-semibold text-[var(--color-warning-700)] ring-1 ring-[var(--color-warning-200)] [overflow-wrap:anywhere]">
       {text}
     </div>

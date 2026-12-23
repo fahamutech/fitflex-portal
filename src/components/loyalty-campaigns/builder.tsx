@@ -70,7 +70,24 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
     const h = setTimeout(() => unsaved.write(gymId, id, form, version), 400);
     return () => clearTimeout(h);
   }, [form, dirty, gymId, id, version, recovery]);
-  useEffect(() => { heading.current?.focus(); }, [step]);
+  // After a step change the new step's heading takes focus (screen readers announce it). One frame later, so a step
+  // picker (select) does not keep focus during its change event; and again if the heading is re-rendered before the
+  // person does anything else (a slow load), so focus is never dropped onto the page body.
+  const focusPending = useRef(false);
+  const headingRef = useCallback((el: HTMLHeadingElement | null) => {
+    heading.current = el;
+    if (el && focusPending.current && document.activeElement !== el) requestAnimationFrame(() => { if (focusPending.current) el.focus(); });
+  }, []);
+  useEffect(() => {
+    focusPending.current = true;
+    const f = requestAnimationFrame(() => heading.current?.focus());
+    const stop = () => { focusPending.current = false; };
+    const t = setTimeout(() => {
+      document.addEventListener('keydown', stop, { once: true, capture: true });
+      document.addEventListener('pointerdown', stop, { once: true, capture: true });
+    }, 0);
+    return () => { cancelAnimationFrame(f); clearTimeout(t); document.removeEventListener('keydown', stop, true); document.removeEventListener('pointerdown', stop, true); };
+  }, [step]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => (f ? { ...f, [k]: v } : f));
   const setBi = (k: 'name' | 'description' | 'rewardName' | 'rewardDescription' | 'terms', lang: keyof Bi, v: string) => setForm(f => (f ? { ...f, [k]: { ...f[k], [lang]: v } } : f));
@@ -119,16 +136,36 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
     if (to === 'preview' && (dirty || !id)) { const ok = await save(); if (!ok) return; }
     setStep(to);
   };
+  // D-R114: "Save and exit" keeps the work (a failed save stays here with its message) and returns to the campaigns.
+  const saveAndExit = async () => {
+    if (dirty || !id) { const ok = await save(); if (!ok) return; }
+    onBack();
+  };
 
   return (
-    <div className="space-y-5" data-testid="pc-builder">
+    // Bottom space so the last field clears the action bar and the environment strip (D-R114).
+    <div className="space-y-5 pb-[calc(var(--env-banner-h,0px)+1rem)]" data-testid="pc-builder">
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="link" onClick={onBack}>← {tx('pc.back')}</Button>
       </div>
       <h1 className="text-2xl font-bold">{tx(campaignId || id ? 'pc.b.title.edit' : 'pc.b.title.new')}</h1>
 
       <nav aria-label={tx('pc.b.steps')}>
-        <ol className="flex flex-wrap gap-2" data-testid="pc-steps">
+        {/* D-R114: narrow screens get one compact progress line and a step picker instead of rows of buttons. */}
+        <div className="space-y-2 sm:hidden" data-testid="pc-steps-compact">
+          <p className="text-sm font-semibold" data-testid="pc-step-of">{tx('pc.b.stepOf', { n: n + 1, total: STEPS.length, name: tx(`pc.s.${step}`) })}</p>
+          <div role="progressbar" aria-label={tx('pc.b.progress')} aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={n + 1}
+            aria-valuetext={tx('pc.b.stepOf', { n: n + 1, total: STEPS.length, name: tx(`pc.s.${step}`) })}
+            className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-secondary)]">
+            <div className="h-full rounded-full bg-[var(--color-brand-600)]" style={{ width: `${((n + 1) / STEPS.length) * 100}%` }} />
+          </div>
+          <Field label={tx('pc.b.goto')}>
+            <Select value={step} onChange={e => void go(e.target.value as Step)} data-testid="pc-step-select">
+              {STEPS.map((s, i) => <option key={s} value={s}>{i + 1}. {tx(`pc.s.${s}`)}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <ol className="hidden flex-wrap gap-2 sm:flex" data-testid="pc-steps">
           {STEPS.map((s, i) => (
             <li key={s}>
               <button type="button" onClick={() => void go(s)} aria-current={s === step ? 'step' : undefined}
@@ -154,9 +191,10 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
       </div></Alert>}
       {msg && <Alert tone={msg.tone}><span data-testid="pc-msg">{msg.text}</span></Alert>}
 
-      <Card><CardContent className="space-y-5 p-4 sm:p-6">
+      {/* scroll-margin keeps a focused field above the phone action bar when the on-screen keyboard opens */}
+      <Card><CardContent className="space-y-5 p-4 sm:p-6 [&_input]:scroll-mb-40 [&_select]:scroll-mb-40 [&_textarea]:scroll-mb-40">
         <p className="text-sm text-[var(--color-fg-quaternary)]">{tx('pc.b.step', { n: n + 1, total: STEPS.length })}</p>
-        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none" data-testid="pc-step-title">{tx(`pc.s.${step}`)}</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none" data-testid="pc-step-title">{tx(`pc.s.${step}`)}</h2>
         {step === 'start' && <StartStep form={form} set={set} settings={settings} template={template} applyTemplate={applyTemplate} tx={tx} />}
         {step === 'basics' && <div className="space-y-4">
           <p className="text-sm text-[var(--color-fg-tertiary)]">{tx('pc.basics.lang')}</p>
@@ -183,11 +221,16 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
         {step === 'preview' && id && <MemberPreviewPanel gymId={gymId} campaignId={id} version={version} />}
       </CardContent></Card>
 
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:p-0">
-        {n > 0 && <Button variant="secondary" onClick={() => void go(STEPS[n - 1])} data-testid="pc-prev">{tx('pc.b.prev')}</Button>}
-        {n < STEPS.length - 1 && <Button onClick={() => void go(STEPS[n + 1])} loading={saving && STEPS[n + 1] === 'preview'} data-testid="pc-next">{tx('pc.b.next')}</Button>}
-        {step === 'preview' && id && <Button onClick={() => onDone(id)} data-testid="pc-done">{tx('pc.b.continue')}</Button>}
-        <Button variant="ghost" onClick={() => void save()} loading={saving} disabled={!dirty && !!id} data-testid="pc-save">{saving ? tx('pc.b.saving') : tx('pc.b.save')}</Button>
+      {/* D-R114: Back / Continue stay in reach at every width (sticky, above the environment strip); saving sits below. */}
+      <div className="sticky z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] px-4 py-3 sm:mx-0 sm:px-0"
+        style={{ bottom: 'var(--env-banner-h, 0px)' }} data-testid="pc-actions">
+        {n > 0 && <Button variant="secondary" className="min-h-11 flex-1 sm:flex-none" onClick={() => void go(STEPS[n - 1])} data-testid="pc-prev">{tx('pc.b.prev')}</Button>}
+        {n < STEPS.length - 1 && <Button className="min-h-11 flex-1 sm:flex-none" onClick={() => void go(STEPS[n + 1])} loading={saving && STEPS[n + 1] === 'preview'} data-testid="pc-next">{tx('pc.b.next')}</Button>}
+        {step === 'preview' && id && <Button className="min-h-11 flex-1 sm:flex-none" onClick={() => onDone(id)} data-testid="pc-done">{tx('pc.b.continue')}</Button>}
+      </div>
+      <div className="flex flex-wrap items-center gap-3" data-testid="pc-save-row">
+        <Button variant="secondary" className="min-h-11" onClick={() => void save()} loading={saving} disabled={!dirty && !!id} data-testid="pc-save">{saving ? tx('pc.b.saving') : tx('pc.b.save')}</Button>
+        <Button variant="ghost" className="min-h-11" onClick={() => void saveAndExit()} disabled={saving} data-testid="pc-save-exit">{tx('pc.b.saveExit')}</Button>
         <span className="text-xs text-[var(--color-fg-quaternary)]" aria-live="polite" data-testid="pc-save-state">
           {dirty ? tx('pc.b.unsavedChanges') : savedAt ? tx('pc.b.savedAt', { time: fmtTime(savedAt, locale) }) : ''}
         </span>
