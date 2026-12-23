@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Button, Card, CardContent, Field, Input, Radio, Segmented, Select, Spinner, Textarea } from '@/components/shared';
 import {
-  blankForm, bodyOf, campaignApi, costPlan, editableTerms, formatTzs, formFrom, sameForm, TEMPLATE_VALUES, TEMPLATES, unsaved,
+  blankForm, bodyOf, campaignApi, costPlan, editableTerms, formatTzs, formFrom, REVISABLE, sameForm, TEMPLATE_VALUES, TEMPLATES, unsaved,
   type Audience, type Bi, type Campaign, type FieldError, type Form, type Settings, type TemplateKey,
 } from '@/lib/loyalty-campaigns';
 import { explain, fieldError, fmtTime, useTx, type Tx } from './common';
@@ -39,6 +39,9 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
   const [recovery, setRecovery] = useState<{ form: Form; savedAt: string } | null>(null);
   const [template, setTemplate] = useState<TemplateKey | null>(null); const [loadErr, setLoadErr] = useState<string | null>(null);
   const [notEditable, setNotEditable] = useState(false);
+  // M7-3 item 9: preparing a change to approved terms. The first save creates the revision with its changes (the server
+  // refuses an empty one); later saves edit that revision draft like any other.
+  const [revising, setRevising] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const firstTerms = !campaign || campaign.status === 'draft'; // dates and inventory are set on the first terms only
 
@@ -47,8 +50,11 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
     setLoadErr(null);
     try {
       const c = await campaignApi.detail(token, gymId, cid);
-      const t = editableTerms(c);
-      setCampaign(c); setVersion(c.version);
+      const open = editableTerms(c);
+      const canStart = !open && !c.openTerms && !!c.currentTerms && REVISABLE.includes(c.status) && !c.enrolmentClosed && !c.terminated
+        && settings.you.capabilities.includes('campaign.manage');
+      const t = open ?? (canStart ? c.currentTerms : null);
+      setCampaign(c); setVersion(c.version); setRevising(canStart);
       if (!t) { setNotEditable(true); return; }
       const f = formFrom(c, t);
       setForm(f); setServer(f); setConflict(false);
@@ -56,7 +62,7 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
       setRecovery(u && !sameForm(u.form, f) ? { form: u.form, savedAt: u.savedAt } : null);
       if (u && sameForm(u.form, f)) unsaved.clear(gymId, cid);
     } catch (e) { setLoadErr(explain(e, tx).message); }
-  }, [token, gymId, tx]);
+  }, [token, gymId, tx, settings]);
   useEffect(() => {
     if (campaignId) { void loadLatest(campaignId); return; }
     const u = unsaved.read(gymId, null);
@@ -97,7 +103,9 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
     setSaving(true); setMsg(null); setFields([]);
     try {
       const body = bodyOf(form, settings, { isNew: firstTerms });
-      const c = id ? await campaignApi.edit(token, gymId, id, { ...body, version }) : await campaignApi.create(token, gymId, body);
+      const c = revising && id ? (await campaignApi.revise(token, gymId, id, { ...body, version })).campaign
+        : id ? await campaignApi.edit(token, gymId, id, { ...body, version }) : await campaignApi.create(token, gymId, body);
+      if (revising) setRevising(false);
       const t = editableTerms(c);
       const f = t ? formFrom(c, t) : form;
       unsaved.clear(gymId, id); unsaved.clear(gymId, c.id);
@@ -148,7 +156,8 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="link" onClick={onBack}>← {tx('pc.back')}</Button>
       </div>
-      <h1 className="text-2xl font-bold">{tx(campaignId || id ? 'pc.b.title.edit' : 'pc.b.title.new')}</h1>
+      <h1 className="text-2xl font-bold">{tx(campaign?.currentTerms ? 'pc.l.b.title' : campaignId || id ? 'pc.b.title.edit' : 'pc.b.title.new')}</h1>
+      {campaign?.currentTerms && <Alert tone="info"><span data-testid="pc-b-revising">{tx('pc.l.b.revising')}</span></Alert>}
 
       <nav aria-label={tx('pc.b.steps')}>
         {/* D-R114: narrow screens get one compact progress line and a step picker instead of rows of buttons. */}

@@ -5,6 +5,7 @@ import { Alert, Button, Card, CardContent, Field, KeyValueList, Spinner, Tabs, T
 import { campaignApi, editableTerms, formatTzs, stageOf, STAGES, type Campaign, type Handover, type HistoryEntry, type Settings, type Terms } from '@/lib/loyalty-campaigns';
 import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, StatusBadge, useTx } from './common';
 import { MemberPreviewPanel } from './preview';
+import { StatusExplainer, TermsPanel } from './lifecycle';
 
 const TABS = ['overview', 'preview', 'history'] as const;
 const KNOWN_STATUS = ['draft', 'rejected', 'pending_approval', 'scheduled', 'active', 'paused', 'closing', 'completed', 'cancelled', 'approved', 'withdrawn', 'superseded'];
@@ -91,7 +92,9 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
             <p className="mt-1 text-xs">{tx('pc.d.changes.hint')}</p>
           </div></Alert>}
           {c.status === 'pending_approval' && <Alert tone="info"><span data-testid="pc-pending">{tx('pc.d.pending')}</span></Alert>}
-          {c.status === 'scheduled' && <Alert tone="success">{tx('pc.d.approved')}</Alert>}
+          {/* M7-3: once terms have been approved, the lifecycle view explains the state and compares any change. */}
+          {c.currentTerms && <StatusExplainer c={c} tx={tx} />}
+          {c.currentTerms && <TermsPanel c={c} settings={settings} tx={tx} onChanged={load} onRevise={onEdit} />}
 
           {draft && <Card><CardContent className="space-y-3 p-4" data-testid="pc-actions">
             {/* Manager: send to the owner (D-R99) */}
@@ -126,7 +129,7 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
             {caps.includes('campaign.manage') && <Button variant="secondary" onClick={onEdit} data-testid="pc-edit">{tx('pc.d.edit')}</Button>}
           </CardContent></Card>}
 
-          {shown && <KeyValueList items={[
+          {shown && !c.currentTerms && <KeyValueList items={[
             { label: tx('pc.f.stamps'), value: shown.stampsRequired },
             { label: tx('pc.f.rewardName'), value: pickBi(shown.rewardName, locale) },
             { label: tx('pc.f.validity'), value: shown.rewardValidityDays },
