@@ -37,7 +37,18 @@ export type Campaign = {
   id: string; gymId: string; status: string; displayStatus: string; holdBy?: string | null; holdKind?: string | null; endReason?: string | null;
   startsAt: string; endsAt: string; inventoryTotal: number; committedCount: number; version: number; createdAt?: string; updatedAt?: string;
   currentTerms: Terms | null; openTerms: Terms | null; openChanges?: string[]; termsVersions?: Terms[]; enrolmentClosed?: boolean;
+  // M7-3 (read from the same detail answer)
+  holdReason?: string | null; holdReasonCategory?: string | null; redemptionWhileHeld?: string | null; attendanceCutoffAt?: string | null; finalisedAt?: string | null;
+  enrolmentClosedAt?: string | null; enrolmentCloseCategory?: string | null; terminated?: boolean; terminatedAt?: string | null;
+  passExposureReviewedInventory?: number | null; inventory?: Inventory;
 };
+/** D-R117: the server's inventory breakdown (one source for partner and admin). committed = reserved + issued + under review + redeemed. */
+export type Inventory = {
+  total: number; committed: number; available: number; reservedProgressing: number; issuedOutstanding: number; underReview: number; redeemed: number;
+  released: number; expired: number; voided: number; utilisation: number; ok?: boolean;
+};
+/** Statuses in which a change to the approved terms may be prepared (server: REVISABLE). */
+export const REVISABLE = ['scheduled', 'active', 'paused'];
 export type OverviewRow = {
   id: string; status: string; displayStatus: string; name: Bi | null; rewardName: Bi | null; objective?: string | null; startsAt: string; endsAt: string;
   version: number; openChange?: string | null; activeMembers: number; inventory?: { total: number; committed: number; available: number } | null;
@@ -156,6 +167,9 @@ export const campaignApi = {
   edit: (token: string, gymId: string, id: string, body: object) => send<{ campaign: Campaign }>('PUT', `${one(gymId, id)}/draft`, token, body).then(r => r.campaign),
   validate: (token: string, gymId: string, id: string) => send<{ valid: boolean; fields: FieldError[] }>('POST', `${one(gymId, id)}/validate`, token),
   submit: (token: string, gymId: string, id: string, version: number) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/submit`, token, { version }).then(r => r.campaign),
+  // M7-3a: withdraw what was sent to FitFlex (owner); start a change to approved terms (the first save carries the changes)
+  withdraw: (token: string, gymId: string, id: string, version: number) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/withdraw`, token, { version }).then(r => r.campaign),
+  revise: (token: string, gymId: string, id: string, body: object) => send<{ campaign: Campaign; changed: string[]; material: string[] }>('POST', `${one(gymId, id)}/revisions`, token, body),
   memberPreview: (token: string, gymId: string, id: string) => send<{ preview: MemberPreview }>('POST', `${one(gymId, id)}/member-preview`, token, {}).then(r => r.preview),
   history: (token: string, gymId: string, id: string) => request<{ history: HistoryEntry[] }>(`${one(gymId, id)}/history`, {}, token).then(r => r.history),
   handover: (token: string, gymId: string, id: string) => request<{ handover: Handover }>(`${one(gymId, id)}/handover`, {}, token).then(r => r.handover),

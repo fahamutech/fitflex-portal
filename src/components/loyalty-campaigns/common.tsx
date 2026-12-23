@@ -15,7 +15,9 @@ export function useTx() {
 export type Tx = ReturnType<typeof useTx>;
 
 const KNOWN = ['version_conflict', 'owner_required', 'role_not_allowed', 'active_campaign_exists', 'validation_failed', 'validation_blocked', 'handover_stale',
-  'gym_not_enabled', 'gym_not_eligible', 'feature_disabled', 'acl_forbidden', 'not_your_gym', 'campaign_not_found', 'no_draft', 'enrolment_closed'];
+  'gym_not_enabled', 'gym_not_eligible', 'feature_disabled', 'acl_forbidden', 'not_your_gym', 'campaign_not_found', 'no_draft', 'enrolment_closed',
+  // M7-3
+  'nothing_pending', 'revision_open', 'invalid_transition', 'no_changes', 'campaign_ended', 'preview_stale', 'confirmation_required'];
 /** A server refusal → { code, message, fields }. Unknown codes get the generic sentence; the raw code is never shown. */
 export function explain(err: unknown, tx: Tx): { code: string; message: string; fields: FieldError[] } {
   if (err instanceof ApiError) {
