@@ -32,7 +32,7 @@ function SetupBody({ v, onSent }: { v: BillingSetupView; onSent: () => void }) {
   return (
     <div className="space-y-3 text-sm">
       <p>{tp('pcc.setup.intro')}</p>
-      <p><Badge tone={TONE[v.state]} data-testid="pcc-setup-state">{tp(`pcc.setup.state.${v.state}`)}</Badge>
+      <p><span data-testid="pcc-setup-state"><Badge tone={TONE[v.state]}>{tp(`pcc.setup.state.${v.state}`)}</Badge></span>
         {c && <Small> · {tp('pcc.setup.reference')} {c.reference} · {day(c.submittedAt, locale)}</Small>}</p>
       {v.state === 'correction_required' && c?.correctionReason && (
         <Alert tone="warning"><span data-testid="pcc-setup-correction"><strong>{tp('pcc.setup.correction')}:</strong> {c.correctionReason}</span></Alert>
