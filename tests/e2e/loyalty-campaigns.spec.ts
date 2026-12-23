@@ -460,6 +460,43 @@ test.describe('flag on', () => {
     await noRawText(page);
   });
 
+  test('M7-3 item 26: the owner gives and removes "Manage reward campaigns"; other permissions are kept; removal applies at the next call', async ({ page, browser }) => {
+    await signIn(page, ownerC());
+    await page.goto('/owner/manage');
+    await page.getByTestId(`owner-staff-edit-${S.plain}`).click();
+    const box = page.getByTestId('owner-staff-scope-loyalty_manage');
+    await expect(box).toBeVisible();
+    await expect(box).not.toBeChecked();
+    await expect(page.getByTestId('owner-staff-loyalty-note')).toBeVisible();
+    await shot(page, 'en-20-permission-grant');
+    await box.check();
+    await page.getByTestId('owner-staff-edit-submit').click();
+    await expect(page.getByTestId('owner-staff-edit-dialog')).toHaveCount(0);
+    const granted = (await api('GET', '/owner/staff', ownerC())).body as { id: string; aclPermissions: string[] }[] | { staff: { id: string; aclPermissions: string[] }[] };
+    const rows = Array.isArray(granted) ? granted : granted.staff;
+    expect([...rows.find(r => r.id === S.plain)!.aclPermissions].sort(), 'other permissions are kept').toEqual(['checkins', 'loyalty_manage', 'members']);
+    // after signing in again the person has the menu entry and the campaigns page
+    const withManage = { ...plainC(), aclPermissions: ['checkins', 'members', 'loyalty_manage'] };
+    const ctx = await browser.newContext(); const staff = await ctx.newPage();
+    await signIn(staff, withManage);
+    await staff.goto('/owner/campaigns');
+    await expect(staff.getByTestId('pc-page')).toBeVisible();
+    await expect(staff.getByRole('link', { name: 'Reward campaigns', exact: true })).toBeVisible();
+    expect((await api('GET', `/owner/loyalty/gyms/${S.gymA}/campaign-settings`, withManage)).status).toBe(200);
+    // the owner removes it; the still-open session is refused at its next call (the server reads the account, not the token)
+    await page.getByTestId(`owner-staff-edit-${S.plain}`).click();
+    await page.getByTestId('owner-staff-scope-loyalty_manage').uncheck();
+    await page.getByTestId('owner-staff-edit-submit').click();
+    await expect(page.getByTestId('owner-staff-edit-dialog')).toHaveCount(0);
+    expect((await api('GET', `/owner/loyalty/gyms/${S.gymA}/campaign-settings`, withManage)).status).toBe(403);
+    await staff.reload();
+    await expect(staff.getByTestId('pc-dashboard')).toHaveCount(0);
+    await shot(staff, 'en-21-permission-removed');
+    await ctx.close();
+    // a manager cannot change staff permissions (owner-only page and route)
+    expect((await api('PUT', `/owner/staff/${S.plain}`, managerC(), { aclPermissions: ['checkins', 'members', 'loyalty_manage'] })).status).toBeGreaterThanOrEqual(401);
+  });
+
   test('partner cost privacy: the member preview and member-facing answers carry no cost or inventory figure', async () => {
     const pv = await api('POST', `/owner/loyalty/gyms/${S.gymA}/campaigns/${C.main}/member-preview`, ownerC(), {});
     expect(pv.status).toBe(200);

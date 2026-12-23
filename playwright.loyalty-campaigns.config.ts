@@ -58,7 +58,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_LOYALTY_CAMPAIGNS=${flagOn} NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=false NEXT_DIST_DIR=.next-dev-loyalty-campaigns-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_LOYALTY_CAMPAIGNS=${flagOn} NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=false NEXT_PUBLIC_OWNER_MEMBERS=true NEXT_DIST_DIR=.next-dev-loyalty-campaigns-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: false, timeout: 120_000,
     },
   ] as never,
