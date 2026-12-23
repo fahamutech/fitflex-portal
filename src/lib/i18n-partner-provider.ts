@@ -9,8 +9,9 @@ const en = {
   'rev.col.invoice': 'Invoice', 'rev.col.signed': 'Signed', 'rev.col.outcome': 'Outcome', 'rev.col.heldWhy': 'Why held',
   'rev.refused.case_not_open': 'This case is already closed.',
   'rev.refused.provider_transaction_required': 'This case has no provider transaction to apply.',
+  'rev.refused.amount_above_expected': 'More than the partner was asked to pay. Check the AzamPay portal.',
 
-  'prv.note': 'AzamPay SANDBOX and test data only. Partners pay a whole invoice balance by mobile-money push; a payment counts only when AzamPay\'s signed callback matches the amount we asked for. Nobody here can mark an invoice paid, type in a verification or refund money. A held payment is closed by two people: one proposes with evidence, a different finance approver decides.',
+  'prv.note': 'AzamPay SANDBOX and test data only. Partners pay a whole invoice balance by mobile-money push; AzamPay signs the reference and the status but not the amount, so until AzamPay confirms the amount in writing every signed success is held for two people with evidence from the AzamPay portal; a callback with no answer is an unknown outcome, never "no money". Nobody here can mark an invoice paid, type in a verification or refund money. A held payment is closed by two people: one proposes with evidence, a different finance approver decides.',
   'prv.sections': 'Provider payment sections',
   'prv.section.overview': 'Figures', 'prv.section.attempts': 'Payment attempts', 'prv.section.cases': 'Held payments', 'prv.section.unmatched': 'Callbacks with no effect', 'prv.section.health': 'Health and switches',
   'prv.none': 'Nothing here yet.', 'prv.all': 'All', 'prv.open': 'Open', 'prv.close': 'Close', 'prv.yes': 'Yes', 'prv.no': 'No', 'prv.on': 'on', 'prv.off': 'off',
@@ -21,7 +22,11 @@ const en = {
   'prv.fig.credited': 'Kept as account credit', 'prv.fig.creditedSub': 'Non-cash credit; not revenue',
   'prv.fig.pending': 'Waiting for AzamPay', 'prv.fig.held': 'Held for review', 'prv.fig.unapplied': 'Paid, benefits not applied',
   'prv.fig.closed': 'Failed or expired', 'prv.fig.closedSub': '{failed} failed · {expired} expired (no money moved)',
-  'prv.fig.definitions': 'Asked for is what partners were prompted to pay. Verified receipts are AzamPay-confirmed. Applied and credit together never exceed verified receipts. Held money is reported by AzamPay but not applied until two people decide.',
+  'prv.fig.definitions': 'Asked for is what partners were prompted to pay (not revenue). Verified receipts count each AzamPay transaction once, whether applied automatically or by two people. Verified = applied to invoices + account credit + reversed. Held money is reported by AzamPay but not applied until two people decide. Unknown outcomes had no answer by the deadline: money may still have moved.',
+  'prv.fig.reversed': 'Reversed', 'prv.fig.unknown': 'Outcome unknown', 'prv.fig.unknownSub': '{count} attempts; checkout blocked until resolved',
+  'prv.fig.unsigned': 'Unsigned reports (ignored)', 'prv.fig.unsignedSub': '{count} callbacks; never money',
+  'prv.fig.outstanding': 'Still owed on these invoices', 'prv.fig.consumedSub': 'Credit already used before a reversal: {amount}',
+  'prv.fig.unbalanced': 'The figures do not balance: verified receipts differ from applied + credit + reversed. Check the reconciliation before closing the day.',
 
   'prv.f.status': 'Status', 'prv.f.invoice': 'Invoice ID',
   'prv.status.created': 'Created', 'prv.status.initiating': 'Sending to AzamPay', 'prv.status.pending_provider': 'Waiting for the payer', 'prv.status.verification_pending': 'Verified, applying',
@@ -45,6 +50,8 @@ const en = {
   'prv.case.reference_conflict': 'Transaction already used elsewhere', 'prv.case.allocation_retries_exhausted': 'Could not be applied after retries',
   'prv.case.success_after_failure': 'Success after a reported failure', 'prv.case.success_for_closed_attempt': 'Success for a closed attempt',
   'prv.case.unreadable_success': 'Signed success with unreadable details',
+  'prv.case.amount_not_attested': 'Signed success; amount not confirmed by AzamPay', 'prv.case.outcome_unknown': 'No answer by the deadline (outcome unknown)',
+  'prv.resolution.superseded': 'Closed by a later signed callback',
   'prv.f.txn': 'AzamPay transaction ID', 'prv.f.txnHint': 'Needed when the callback had no usable ID: copy it from the AzamPay portal. It can be used once only.',
   'rev.refused.amount_above_reported': 'The amount is more than AzamPay reported for this payment.',
   'rev.refused.provider_payment_pending': 'An AzamPay payment for this invoice is still waiting or under review.',
@@ -65,7 +72,7 @@ const en = {
   'prv.health.run': 'Run reconciliation now', 'prv.health.ran': 'Done: {expired} expired, {allocated} applied, {mismatches} book differences.',
   'prv.health.skipped.another_instance': 'Another reconciliation is already running; nothing was done twice.', 'prv.health.skipped.switch_off': 'The reconciliation switch is off.',
   'prv.job.ok': 'Succeeded', 'prv.job.failed': 'Failed', 'prv.job.running': 'Running',
-  'prv.switch.provider': 'Provider', 'prv.switch.initiation': 'Start payments', 'prv.switch.checkout': 'Partner checkout', 'prv.switch.admin': 'Admin views', 'prv.switch.reconcile': 'Reconciliation job',
+  'prv.switch.provider': 'Provider', 'prv.switch.initiation': 'Start payments', 'prv.switch.checkout': 'Partner checkout', 'prv.switch.admin': 'Admin views', 'prv.switch.reconcile': 'Reconciliation job', 'prv.switch.amountAttested': 'Amount confirmed by AzamPay (auto-apply)',
 };
 
 export const partnerProviderMessages = { en, sw: en };

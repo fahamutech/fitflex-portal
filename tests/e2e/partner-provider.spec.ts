@@ -32,7 +32,9 @@ async function seedHeldCase() {
     const now = new Date();
     await db('PartnerPaymentAttempt').insert({
       id: attemptId, reference: ref, billingAccountId: inv.billingAccountId, invoiceId: inv.id, invoiceNumber: inv.number, amountTzs: 17700,
-      environment: 'sandbox', operator: 'Airtel', phoneLast3: '123', initiatedBy: 'uat_trainer_1', idempotencyKey: `e2e-${run}`, requestHash: `e2e-${run}`,
+      environment: 'sandbox', operator: 'Airtel', phoneLast3: '123', initiatedBy: 'uat_trainer_1', idempotencyKey: `e2e-${run}`,
+      // P5c.1: keyed fingerprint columns (format only; this seeded row is never replayed).
+      requestHash: `e2e.${'0'.repeat(64)}`, fingerprintKeyVersion: 'e2e', destinationKey: `e2e.${'1'.repeat(64)}`,
       status: 'reconciliation_required', initiationOutcome: 'accepted', providerTransactionId: `E2ETXN${run}`, verifiedAmountTzs: null,
       initiatedAt: now, closedAt: null, updatedAt: now, isTest: true,
     });

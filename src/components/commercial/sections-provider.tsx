@@ -63,7 +63,12 @@ function OverviewSection() {
             <Stat label={tc('prv.fig.held')} value={<span data-testid="prv-fig-held">{tzs(s.heldTzs, locale)}</span>} sub={tc('prv.fig.count', { count: s.heldCount })} />
             <Stat label={tc('prv.fig.unapplied')} value={tzs(s.paidNotAppliedTzs, locale)} sub={tc('prv.fig.count', { count: s.paidNotAppliedCount })} />
             <Stat label={tc('prv.fig.closed')} value={s.failedCount + s.expiredCount} sub={tc('prv.fig.closedSub', { failed: s.failedCount, expired: s.expiredCount })} />
+            <Stat label={tc('prv.fig.reversed')} value={<span data-testid="prv-fig-reversed">{tzs(s.reversedTzs ?? 0, locale)}</span>} sub={tc('prv.fig.count', { count: s.reversedCount ?? 0 })} />
+            <Stat label={tc('prv.fig.unknown')} value={<span data-testid="prv-fig-unknown">{tzs(s.outcomeUnknownTzs ?? 0, locale)}</span>} sub={tc('prv.fig.unknownSub', { count: s.outcomeUnknownCount ?? 0 })} />
+            <Stat label={tc('prv.fig.unsigned')} value={tzs(s.unverifiedReportedTzs ?? 0, locale)} sub={tc('prv.fig.unsignedSub', { count: s.unverifiedReportedCount ?? 0 })} />
+            <Stat label={tc('prv.fig.outstanding')} value={tzs(s.outstandingInvoiceTzs ?? 0, locale)} sub={tc('prv.fig.consumedSub', { amount: tzs(s.consumedCreditAfterReversalTzs ?? 0, locale) })} />
           </div>
+          {s.booksBalanced === false && <p className="text-sm font-medium text-red-700" role="alert" data-testid="prv-books-unbalanced">{tc('prv.fig.unbalanced')}</p>}
           <p className={muted} data-testid="prv-definitions">{tc('prv.fig.definitions')}</p>
         </section>
       )}

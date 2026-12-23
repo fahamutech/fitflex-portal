@@ -33,9 +33,13 @@ export interface ProviderSummary {
   isTestData: true; currency: 'TZS';
   initiatedCount: number; initiatedTzs: number; pendingCount: number; pendingTzs: number; verifiedCount: number; verifiedTzs: number;
   allocatedToInvoicesTzs: number; creditedTzs: number; paidNotAppliedCount: number; paidNotAppliedTzs: number; heldCount: number; heldTzs: number; failedCount: number; expiredCount: number;
+  // P5c.1 §8: each provider transaction counted once; verified = applied + credit + reversed (booksBalanced).
+  automatedVerifiedCount?: number; automatedVerifiedTzs?: number; twoPersonVerifiedCount?: number; twoPersonVerifiedTzs?: number;
+  reversedCount?: number; reversedTzs?: number; booksBalanced?: boolean; outcomeUnknownCount?: number; outcomeUnknownTzs?: number;
+  unverifiedReportedCount?: number; unverifiedReportedTzs?: number; consumedCreditAfterReversalTzs?: number; outstandingInvoiceTzs?: number;
 }
 export interface ProviderHealth {
-  switches: Record<'provider' | 'initiation' | 'checkout' | 'admin' | 'reconcile', boolean>;
+  switches: Record<'provider' | 'initiation' | 'checkout' | 'admin' | 'reconcile', boolean> & { amountAttested?: boolean };
   provider: { name: 'azampay'; configured: boolean; environment: string | null; initiationAllowed: boolean; collectionStatusQuery: boolean; statementApi: boolean };
   job: { lastRunAt: string | null; lastStatus: string | null; lastSuccessAt: string | null; lastError: string | null };
   stale: { verificationPending: number; openCases: number; reconciliationRequired: number };
