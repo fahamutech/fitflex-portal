@@ -199,3 +199,12 @@ export const LOYALTY_REDEMPTION_CASES = process.env.NEXT_PUBLIC_LOYALTY_REDEMPTI
  * cannot turn anything on. Default off.
  */
 export const LOYALTY_PARTNER_REDEMPTION = process.env.NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION === 'true';
+
+/**
+ * FitFlex Rewards · M7-2: the partner campaign builder (/owner/campaigns): dashboard, first-campaign guide, step-by-step
+ * builder (objective, examples, audience, welcome stamps, reward, rewards and dates, cost planner, bilingual preview),
+ * draft recovery, manager-to-owner handover, owner submission, approval tracking and campaign notices. Off, the nav item
+ * is absent and the page is the not-found page (no request). The server (LOYALTY + LOYALTY_CAMPAIGNS) decides everything;
+ * owners and staff with `loyalty_manage` only. Default off.
+ */
+export const LOYALTY_CAMPAIGNS = process.env.NEXT_PUBLIC_LOYALTY_CAMPAIGNS === 'true';
