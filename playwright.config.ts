@@ -109,7 +109,7 @@ export default defineConfig({
     /trainer-portal(-work|-people|-workouts|-plans|-gyms|-pay|-register|-verification)?\.spec\.ts$/,
     /loyalty-cases\.spec\.ts$/,
     /loyalty-partner\.spec\.ts$/,
-    /loyalty-(campaigns|lifecycle)\.spec\.ts$/,
+    /loyalty-(campaigns|lifecycle|operations)\.spec\.ts$/,
   ],
   timeout: 30_000,
   // next dev compiles a page on its first visit, and again once it has been idle: on CI that can outlast the default 5s.

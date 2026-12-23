@@ -59,7 +59,7 @@ async function gym(name, allowedCategories = ['direct', 'platform_pass']) {
 }
 
 // The pilot allows one live campaign per gym, so each lifecycle state has its own synthetic gym, all of one owner.
-const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'cancelled', 'scheduled'];
+const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'cancelled', 'scheduled', 'pass'];
 const G = {};
 for (const k of KEYS) G[k] = await gym(`${k} gym (e2e ${run})`);
 const gymL = G.active;
@@ -95,9 +95,12 @@ async function approved(key, name, { days = 30, inventoryTotal = 10, stampsRequi
   let c = must(await svc.createDraft({ actor: O, gymId: G[key], body: {
     name: bi(name, `${name} (SW)`), description: bi('A stamp for every visit', 'Muhuri kwa kila ziara'), rewardName: bi('Gym towel', 'Taulo ya gym'),
     rewardDescription: bi('One FitFlex towel', 'Taulo moja ya FitFlex'), terms: bi('One reward per member. Not transferable. No cash value.', 'Zawadi moja kwa kila mwanachama.'),
-    stampsRequired, rewardValidityDays: 30, inventoryTotal, estimatedCostTzs: cost, startsAt: startDay, endsAt: lastDay, eligibleCategories: categories, welcomeCredits: 0, passWindowDays: 30, objective: 'attendance' } }), 'create').campaign;
+    stampsRequired, rewardValidityDays: 30, inventoryTotal, estimatedCostTzs: cost, startsAt: startDay, endsAt: lastDay, eligibleCategories: categories, welcomeCredits: 0, passWindowDays: 30, objective: 'attendance',
+    ...(categories.includes('platform_pass') ? { passVisitsRequired: 2 } : {}) } }), 'create').campaign;
   c = must(await svc.submit({ actor: O, gymId: G[key], campaignId: c.id, body: { version: c.version } }), 'submit').campaign;
-  c = must(await svc.approve({ actor: A1, campaignId: c.id, body: { version: c.version } }), 'approve').campaign;
+  // D-R101: terms reaching FitFlex Pass visitors need the reviewer's exposure acknowledgement (it sets the reviewed stock ceiling).
+  const ack = categories.includes('platform_pass') ? { passExposureAcknowledged: true, passExposureNote: 'e2e: Pass reach reviewed for this stock' } : {};
+  c = must(await svc.approve({ actor: A1, campaignId: c.id, body: { version: c.version, ...ack } }), 'approve').campaign;
   return c;
 }
 const row = id => db('LoyaltyCampaign').where({ id }).first();
@@ -128,7 +131,8 @@ C.revision = (await approved('revision', 'Morning visits', { stampsRequired: 5, 
 // running with a revision FitFlex sent back with required changes
 C.revRejected = (await approved('revRejected', 'Weekend challenge', { stampsRequired: 4, inventoryTotal: 8, cost: 3000 })).id;
 // running, members committed — for pause/resume, inventory increase and closure
-C.ops = (await approved('ops', 'Ten visits this month', { stampsRequired: 10, inventoryTotal: 5, cost: 8000 })).id;
+C.ops = (await approved('ops', 'Ten visits this month', { stampsRequired: 10, inventoryTotal: 3, cost: 8000 })).id; // 3 members join: all stock committed
+C.pass = (await approved('pass', 'Pass visitors club', { stampsRequired: 4, inventoryTotal: 12, cost: 3000, categories: ['direct', 'platform_pass'] })).id;
 // running, suspended by FitFlex (partners cannot resume)
 C.suspended = (await approved('suspended', 'Evening classes', { stampsRequired: 6, inventoryTotal: 6, cost: 2000 })).id;
 // running, enrolment already closed
