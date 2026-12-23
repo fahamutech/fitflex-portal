@@ -292,6 +292,61 @@ test.describe('flag on', () => {
     expect(api.calls('POST', '/owner/trainers/tr-1/remove')).toHaveLength(1);
   });
 
+  // FBS-1.0b refusals get their own words instead of the generic "That did not work".
+  test('a staff member shared with another owner: the edit refusal says why', async ({ page }) => {
+    await signIn(page, OWNER);
+    await mockApi(page, { override: (s, route) => (s.path === '/owner/staff/st-1' && s.method === 'PUT' ? route.fulfill({ status: 409, json: { error: 'staff_shared_with_other_owner' } }) : undefined) });
+    await page.goto('/owner/manage');
+    await page.getByTestId('owner-staff-edit-st-1').click();
+    await page.getByTestId('owner-staff-scope-payments').check();
+    await page.getByTestId('owner-staff-edit-submit').click();
+    await expect(page.getByTestId('owner-staff-edit-dialog')).toContainText('Neema Desk also works at a gym owned by someone else.');
+  });
+
+  test('a trainer no longer at the owner\'s gyms: the removal refusal says so', async ({ page }) => {
+    await signIn(page, OWNER);
+    await mockApi(page, { override: (s, route) => (s.path === '/owner/trainers/tr-1/remove' ? route.fulfill({ status: 403, json: { error: 'trainer_not_at_your_gym' } }) : undefined) });
+    await page.goto('/owner/manage');
+    await page.getByTestId('owner-trainer-remove-tr-1').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByRole('alertdialog')).toContainText('This trainer no longer works at any of your gyms.');
+  });
+
+  test('a check-in at a gym that is not the owner\'s: the refusal says so', async ({ page }) => {
+    await signIn(page, OWNER);
+    await mockApi(page, { override: (s, route) => (s.path === '/owner/members/m-1/checkin' ? route.fulfill({ status: 403, json: { error: 'not_your_gym' } }) : undefined) });
+    await page.goto('/owner/members?member=m-1');
+    await page.getByTestId('om-checkin').click();
+    await page.getByTestId('om-checkin-submit').click();
+    await expect(page.getByTestId('om-checkin-dialog')).toContainText('This gym is not one of yours.');
+  });
+
+  test('adding back released staff says the typed PIN was not used; an email in use says so', async ({ page }) => {
+    await signIn(page, OWNER);
+    let answer: 'reinstated' | 'in_use' = 'reinstated';
+    const api = await mockApi(page, { override: (s, route) => {
+      if (s.path !== '/owner/staff' || s.method !== 'POST') return undefined;
+      return answer === 'reinstated'
+        ? route.fulfill({ status: 201, json: { staff: { id: 'st-9', displayName: 'Rehema Desk', email: 'rehema@example.com', reinstated: true } } })
+        : route.fulfill({ status: 409, json: { error: 'email_already_in_use' } });
+    } });
+    await page.goto('/owner/manage');
+    const staffForm = page.locator('form').filter({ has: page.getByLabel('Staff PIN') });
+    await staffForm.locator('input').nth(0).fill('Rehema Desk');
+    await staffForm.locator('input[type="email"]').fill('rehema@example.com');
+    await page.getByLabel('Staff PIN').fill('4321');
+    await page.getByRole('button', { name: 'Add staff' }).click();
+    await expect(page.getByText('Rehema Desk was added back on the FitFlex account they already had.')).toBeVisible();
+    expect(api.calls('POST', '/owner/staff')).toHaveLength(1);
+
+    answer = 'in_use';
+    await staffForm.locator('input').nth(0).fill('Someone Else');
+    await staffForm.locator('input[type="email"]').fill('taken@example.com');
+    await page.getByLabel('Staff PIN').fill('1234');
+    await page.getByRole('button', { name: 'Add staff' }).click();
+    await expect(page.getByText('This email already belongs to a staff account that can\'t be added to your gym.')).toBeVisible();
+  });
+
   test('gym staff see no staff or trainer controls on Manage gym', async ({ page }) => {
     await signIn(page, { id: 'staff-1', userType: 'gym_staff', gymId: 'gym-1', email: 'desk@example.com', aclPermissions: ['members', 'trainers', 'gyms'] });
     await mockApi(page);
