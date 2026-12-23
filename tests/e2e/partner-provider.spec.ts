@@ -75,7 +75,10 @@ test.describe('Provider payments, real backend, TEST records only', () => {
     await expect(page.getByTestId('prv-fig-held')).toHaveText('TZS 17,000');
     await expect(page.getByTestId('prv-fig-allocated')).toHaveText('TZS 0');
     await expect(page.getByTestId('prv-fig-credited')).toHaveText('TZS 0');
-    await expect(page.getByTestId('prv-definitions')).toContainText('never exceed verified receipts');
+    await expect(page.getByTestId('prv-definitions')).toContainText('Verified = applied to invoices + account credit + reversed');
+    await expect(page.getByTestId('prv-fig-reversed')).toHaveText('TZS 0');
+    await expect(page.getByTestId('prv-fig-unknown')).toHaveText('TZS 0');
+    await expect(page.getByTestId('prv-books-unbalanced')).toHaveCount(0);
     await shot(page, 'p5c-provider-figures');
   });
 
