@@ -285,9 +285,9 @@ test.describe('M7-4 admin governance, flag on', () => {
     fail = false;
     await page.getByRole('button', { name: /Try again/ }).click();
     await shot(page, 'ac-en-1280-loading');
-    // every item queued by the seed has been decided by now: the queue is empty, and says so
-    await expect(page.getByText('Nothing is waiting for review.')).toBeVisible();
-    await shot(page, 'ac-en-1280-queue-empty');
+    // the queue spans every gym in the database: after the retry it shows rows, or says plainly that nothing waits
+    await expect(page.locator('[data-testid="ac-row"]').or(page.getByText('Nothing is waiting for review.')).first()).toBeVisible();
+    await shot(page, 'ac-en-1280-after-retry');
   });
 
   test('permission: staff without `loyalty` are sent away and refused by the server; no new permission exists', async ({ page }) => {
