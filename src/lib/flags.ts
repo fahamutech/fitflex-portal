@@ -201,6 +201,13 @@ export const LOYALTY_REDEMPTION_CASES = process.env.NEXT_PUBLIC_LOYALTY_REDEMPTI
 export const LOYALTY_PARTNER_REDEMPTION = process.env.NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION === 'true';
 
 /**
+ * P5c Provider payments (Revenue → Provider payments): AzamPay SANDBOX partner invoice payments, held cases and the figures.
+ * Needs the Revenue flag too. Off, the tab is absent and no provider request is made. The server has its own
+ * PARTNER_BILLING_PROVIDER_ADMIN switch. TEST data only; nothing here takes or refunds money. Default off.
+ */
+export const PARTNER_PROVIDER_PAYMENTS_ADMIN = PARTNER_BILLING_ADMIN && process.env.NEXT_PUBLIC_PARTNER_PROVIDER_PAYMENTS === 'true';
+
+/**
  * FitFlex Rewards · M7-2: the partner campaign builder (/owner/campaigns): dashboard, first-campaign guide, step-by-step
  * builder (objective, examples, audience, welcome stamps, reward, rewards and dates, cost planner, bilingual preview),
  * draft recovery, manager-to-owner handover, owner submission, approval tracking and campaign notices. Off, the nav item

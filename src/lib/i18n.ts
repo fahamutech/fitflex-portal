@@ -6333,6 +6333,7 @@ export const messages = {
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
     ...partnerCostMessages.en,
+    ...partnerProviderMessages.en,
     ...partnerIntelligenceMessages.en,
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
@@ -12813,6 +12814,7 @@ export const messages = {
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
     ...partnerCostMessages.sw,
+    ...partnerProviderMessages.sw,
     ...partnerIntelligenceMessages.sw,
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
@@ -12967,6 +12969,7 @@ import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';
 import { partnerCostMessages } from './i18n-partner-costs';
+import { partnerProviderMessages } from './i18n-partner-provider';
 import { partnerIntelligenceMessages } from './i18n-partner-intelligence';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
