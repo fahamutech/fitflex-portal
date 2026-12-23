@@ -1,6 +1,7 @@
 'use client';
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useFocusAfterRender } from '@/lib/use-focus-after-render';
 import { useApp } from '../../../app/providers';
 import { Alert, Badge, Button, Card, Checkbox, ErrorState, FilterChip, Field, Input, PageHeader, Select, SkeletonCard, TabPanel, Tabs, Textarea, useToast } from '@/components/shared';
 import { Area, DAYS, Day, HistoryItem, Hours, Listing, Match, SOCIALS, Social, areaText, directoryApi, errorBody, errorCode, errorKey } from '@/lib/gym-directory';
@@ -114,7 +115,7 @@ function History({ id, token, version, areas }: { id: string; token: string; ver
 export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: string | null; areas: Area[]; onOpen: (id: string) => void; onBack: () => void; onChanged: () => void }) {
   const { token, t } = useApp(); const tx = useText(); const toast = useToast();
   const [listing, setListing] = useState<Listing | null>(null); const [saved, setSaved] = useState<Draft>(draftOf(null)); const [draft, setDraft] = useState<Draft>(draftOf(null));
-  const [failed, setFailed] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [errors, setErrors] = useState<Record<string, string>>({}); const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [errors, setErrors] = useState<Record<string, string>>({}); const [error, setError] = useState<string | null>(null); const focusAfterRender = useFocusAfterRender();
   const [tab, setTab] = useState<'details' | 'history'>('details'); const [map, setMap] = useState(false);
   const [dialog, setDialog] = useState<'publish' | 'unpublish' | 'operating' | 'separate' | 'permission' | 'archive' | 'checked' | 'preview' | null>(null); const [compare, setCompare] = useState<Match | null>(null); const [found, setFound] = useState<Match[] | null>(null);
   const [stale, setStale] = useState(false); const [kept, setKept] = useState<Record<string, unknown> | null>(null);
@@ -155,14 +156,19 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
       }
       setFound(null);
     } catch (e) {
-      const code = errorCode(e); const body = errorBody(e) as { field?: string; reason?: string; matches?: Match[] };
+      const code = errorCode(e); const body = errorBody(e) as { field?: string; reason?: string; platform?: Social; matches?: Match[] };
       if (code === 'possible_duplicate') { setFound(body.matches ?? []); return; }
       setFound(null);
       if (code === 'listing_changed') setStale(true);
       else if (code === 'invalid_field' && body.field) {
         const known = ['required', 'too_long', 'retired_area'].includes(body.reason ?? '') ? `gd.err.field.${body.reason}` : ['publicPhone', 'publicEmail', 'publicWebsite', 'coordinates', 'operatingHours', 'socialLinks'].includes(body.field) ? `gd.err.field.${body.field}` : 'gd.err.field';
-        setErrors({ [body.field]: tx(known) }); setError(tx('gd.err.form'));
-        setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+        // Name the field (and, for social media, the site) in the message at the top too: "Some fields need attention"
+        // alone left the owner guessing on 17 Dec.
+        const site = body.field === 'socialLinks' && body.platform && (SOCIALS as readonly string[]).includes(body.platform) ? body.platform : null;
+        const label = site ? tx(`gd.social.${site}`) : LABEL[body.field] ? tx(LABEL[body.field]) : null;
+        setErrors({ [body.field]: site ? tx(site === 'whatsapp' ? 'gd.err.social.whatsapp' : 'gd.err.social.site', { site: tx(`gd.social.${site}`) }) : tx(known), ...(site ? { socialSite: site } : {}) });
+        setError(label ? tx('gd.err.form.field', { field: label }) : tx('gd.err.form'));
+        focusAfterRender(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]'));
       } else setError(tx(errorKey(e)));
     } finally { setBusy(false); }
   }
@@ -171,7 +177,7 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
     const missing = (['name', 'infoSource'] as const).filter(k => !draft[k].trim());
     if (missing.length) {
       setErrors(Object.fromEntries(missing.map(k => [k, tx('gd.err.field.required')]))); setError(tx('gd.err.form'));
-      setTimeout(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+      focusAfterRender(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]'));
       return;
     }
     save();
@@ -220,8 +226,8 @@ export function ListingEditor({ id, areas, onOpen, onBack, onChanged }: { id: st
         <Section title={tx('gd.contact')} hint={tx('gd.contact.hint')}><div className="space-y-4">{field('publicPhone', { type: 'tel' })}{field('publicEmail', { type: 'email', max: 160 })}{field('publicWebsite', { type: 'url', max: 300 })}</div></Section>
       </div>
       <Section title={tx('gd.social')} hint={tx('gd.social.hint')}>
-        <div className="grid gap-4 sm:grid-cols-2">{SOCIALS.map(k => <Field key={k} label={tx(`gd.social.${k}`)}><Input value={draft.social[k] ?? ''} maxLength={300} disabled={locked} aria-invalid={!!errors.socialLinks && !!draft.social[k]} onChange={e => set({ social: { ...draft.social, [k]: e.target.value } })} data-testid={`gd-social-${k}`} /></Field>)}</div>
-        {errors.socialLinks && <p role="alert" className="mt-2 text-sm text-[var(--color-error-700)]">{errors.socialLinks}</p>}
+        <div className="grid gap-4 sm:grid-cols-2">{SOCIALS.map(k => <Field key={k} label={tx(`gd.social.${k}`)}><Input value={draft.social[k] ?? ''} maxLength={300} disabled={locked} aria-invalid={!!errors.socialLinks && (errors.socialSite ? errors.socialSite === k : !!draft.social[k])} aria-describedby={errors.socialLinks && errors.socialSite === k ? 'gd-social-error' : undefined} onChange={e => set({ social: { ...draft.social, [k]: e.target.value } })} data-testid={`gd-social-${k}`} /></Field>)}</div>
+        {errors.socialLinks && <p role="alert" id="gd-social-error" className="mt-2 text-sm text-[var(--color-error-700)]" data-testid="gd-social-error">{errors.socialLinks}</p>}
       </Section>
       <Section title={tx('gd.hours')} hint={tx('gd.hours.hint')}><fieldset disabled={locked}><legend className="sr-only">{tx('gd.hours')}</legend><HoursFields value={draft.hours} onChange={hours => set({ hours })} error={errors.operatingHours} /></fieldset></Section>
       <Section title={tx('gd.source')}>

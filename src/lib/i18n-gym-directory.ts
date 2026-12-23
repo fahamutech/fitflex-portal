@@ -263,6 +263,9 @@ const en = {
   'gd.err.field.coordinates': 'Enter both numbers, or leave both empty.',
   'gd.err.field.operatingHours': 'Each open day needs an opening time before its closing time.',
   'gd.err.form': 'Some fields need attention.',
+  'gd.err.form.field': 'Check {field}, then save again.',
+  'gd.err.social.site': '{site}: use a link to the gym\'s own page, or @name with no spaces.',
+  'gd.err.social.whatsapp': 'WhatsApp: enter the number, for example 0712 345 678, or a wa.me link.',
 
   // Sections
   'gd.h.all': 'Everything',
@@ -405,7 +408,7 @@ const en = {
   'gd.missing.checked': 'a check of the details',
   'gd.missing.permission': 'the owner\'s answer',
   'gd.social': 'Social media',
-  'gd.social.hint': 'The gym\'s own pages. A full link, or @name.',
+  'gd.social.hint': 'The gym\'s own pages: a full link, or @name with no spaces. WhatsApp: the number, for example 0712 345 678.',
   'gd.social.instagram': 'Instagram',
   'gd.social.facebook': 'Facebook',
   'gd.social.tiktok': 'TikTok',
