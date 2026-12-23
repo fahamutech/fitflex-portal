@@ -1,7 +1,7 @@
 // Gym directory Phase 2 corrections, on a computer: who may do what, the owner's permission, the dashboard, the map, the
 // checking queue, archive, preview and search by ID. A REAL local backend on an isolated test database.
 import { expect, test } from '@playwright/test';
-import { REP, ROOT, STAFF, act, add, agreed, api, flagOn, get, name, offline, open, run, shot, signIn, sql } from './gym-directory.helpers';
+import { REP, ROOT, STAFF, act, add, agreed, api, flagOn, get, name, offline, open, run, shot, signIn, sql, digits } from './gym-directory.helpers';
 
 test.skip(!flagOn, 'needs the real backend');
 test.beforeEach(({ context }) => offline(context));
@@ -196,7 +196,7 @@ async function fillQuick(page: import('@playwright/test').Page, s: string) {
   quickN += 1; // each gym its own phone and address, or the earlier ones are (rightly) offered as duplicates
   await page.getByTestId('gd-q-name').fill(name(s)); await page.getByTestId('gd-q-region').selectOption('tzr-mjini-magharibi');
   await page.getByTestId('gd-q-area').fill('Mwanakwerekwe'); await page.getByTestId('gd-q-source').selectOption('visit');
-  await page.getByTestId('gd-q-phone').fill(`0712 ${run.replace(/\D/g, '').padEnd(3, '7').slice(0, 3)} 1${String(quickN).padStart(2, '0')}`); await page.getByTestId('gd-q-notes').fill('PRIVATE owner mobile');
+  await page.getByTestId('gd-q-phone').fill(`0712 ${digits.slice(3)} 1${String(quickN).padStart(2, '0')}`); await page.getByTestId('gd-q-notes').fill('PRIVATE owner mobile');
   await page.getByTestId('gd-q-location').fill(`Behind the market, stall ${quickN} ${run}`);
 }
 const stored = (page: import('@playwright/test').Page, who: string) => page.evaluate(k => localStorage.getItem(k), `${DRAFT}${who}`);

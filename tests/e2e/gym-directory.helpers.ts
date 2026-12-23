@@ -6,7 +6,9 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 export const flagOn = (process.env.GYM_DIRECTORY_FLAG ?? 'true') === 'true';
 export const API = process.env.FITFLEX_API_URL!;
 const SHOTS = process.env.GD_SHOTS || '';
-export const run = Math.random().toString(36).slice(2, 7);
+// Letters only: the directory search also matches phone numbers when the search text holds 4+ digits, so a tag with
+// digits (e.g. "p9i05" → "E2E p9i05 …" → "2905") could pull in another gym whose phone holds the same digits.
+export const run = Array.from({ length: 5 }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('');
 /** A run may follow another on the same database: its own phone numbers, or the earlier run's gyms would be duplicates. */
 export const digits = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
 export const phone = (n: number) => `071${n} ${digits.slice(0, 3)} ${digits.slice(3)}`;
