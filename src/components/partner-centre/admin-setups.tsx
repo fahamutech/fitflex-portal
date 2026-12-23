@@ -49,9 +49,9 @@ function Review({ s, canReview, onClose }: { s: BillingSetup; canReview: boolean
   const [reason, setReason] = useState('');
   const [done, setDone] = useState(false);
   const [note, setNote] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
-  const run = async (fn: () => Promise<{ jurisdiction?: { filed: boolean } } | object>, ok: (r: { jurisdiction?: { filed: boolean } }) => string) => {
+  const run = async (fn: () => Promise<{ jurisdiction?: { filed: boolean; reason?: string } } | object>, ok: (r: { jurisdiction?: { filed: boolean; reason?: string } }) => string) => {
     setNote(null);
-    try { const r = (await fn()) as { jurisdiction?: { filed: boolean } }; setDone(true); setNote({ tone: 'success', text: ok(r) }); } catch (e) { setNote({ tone: 'error', text: refusal(tp, has, e) }); }
+    try { const r = (await fn()) as { jurisdiction?: { filed: boolean; reason?: string } }; setDone(true); setNote({ tone: 'success', text: ok(r) }); } catch (e) { setNote({ tone: 'error', text: refusal(tp, has, e) }); }
   };
   const live = canReview && s.state === 'pending_review' && !done;
   return (
@@ -72,7 +72,7 @@ function Review({ s, canReview, onClose }: { s: BillingSetup; canReview: boolean
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>{tp('pcc.close')}</Button>
           {live && <Button variant="secondary" disabled={reason.trim().length < 5} onClick={() => void run(() => setupAdminApi.correction(token!, s.id, reason.trim()), () => tp('pcc.sadm.corrected'))} data-testid="pcc-sadm-correct">{tp('pcc.sadm.correct')}</Button>}
-          {live && <Button onClick={() => void run(() => setupAdminApi.approve(token!, s.id), r => tp(r.jurisdiction?.filed ? 'pcc.sadm.approvedFiled' : 'pcc.sadm.approved'))} data-testid="pcc-sadm-approve">{tp('pcc.sadm.approve')}</Button>}
+          {live && <Button onClick={() => void run(() => setupAdminApi.approve(token!, s.id), r => tp(r.jurisdiction?.filed ? 'pcc.sadm.approvedFiled' : r.jurisdiction?.reason === 'commercial_maker_required' ? 'pcc.sadm.approvedNeedsCommercial' : 'pcc.sadm.approved'))} data-testid="pcc-sadm-approve">{tp('pcc.sadm.approve')}</Button>}
         </DialogFooter>
       </div>
     </Dialog>

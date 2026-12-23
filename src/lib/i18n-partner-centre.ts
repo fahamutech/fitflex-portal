@@ -251,7 +251,7 @@ const en = {
   'pcc.sadm.note': 'Review the details partners send. Approving files a tax configuration request for a second person to approve; it changes nothing else.',
   'pcc.sadm.filter.submitted': 'To review', 'pcc.sadm.filter.correction_required': 'Correction asked', 'pcc.sadm.filter.approved': 'Approved',
   'pcc.sadm.approve': 'Approve', 'pcc.sadm.correct': 'Ask for a correction', 'pcc.sadm.reason': 'What should the partner correct? (shown to them)',
-  'pcc.sadm.approved': 'Approved.', 'pcc.sadm.approvedFiled': 'Approved. A tax configuration request is waiting for a second person.', 'pcc.sadm.corrected': 'Correction asked.',
+  'pcc.sadm.approved': 'Approved.', 'pcc.sadm.approvedFiled': 'Approved. A tax configuration request is waiting for a second person.', 'pcc.sadm.approvedNeedsCommercial': 'Approved. The requested tax configuration must be filed by someone with commercial configuration access.', 'pcc.sadm.corrected': 'Correction asked.',
   'pcc.sadm.readOnly': 'You can read billing details. Reviewing needs the partner billing permission.',
   'pcc.sadm.submitted': 'Sent', 'pcc.err.setup_not_under_review': 'This was already reviewed.', 'pcc.err.reviewer_must_differ': 'Someone else must review details you sent yourself.',
 };

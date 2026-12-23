@@ -60,7 +60,7 @@ export type SubscriptionAction = 'subscribe' | 'trial' | 'schedule_change' | 'cl
 export interface SubscriptionPreview {
   createsObligation: false; action: SubscriptionAction; selfServiceAvailable: boolean;
   current: { plan: PlanRef; isDefaultPlan: boolean; subscription: CentreSubscription | null };
-  rules: { proration: 'none'; refund: 'none'; benefitsBeforeVerifiedPayment: false; immediateCancellation: false; invoiceIssuedBy: 'fitflex_finance' };
+  rules: { proration: 'none'; refund: 'none'; benefitsBeforeVerifiedPayment: false; immediateCancellation: false; invoiceIssuedBy: 'fitflex_finance'; standardInvoicesIssuedAutomatically?: boolean };
   target?: { plan: PlanRef; billingPeriod: string };
   changes?: { key: string; name: string; nameSw: string | null; type: string; before: boolean | number | null; after: boolean | number | null; unlimited: boolean; keptBy: FeatureOrigin | null; status: FeatureStatus }[];
   addOnOverlap?: { addOnInstanceId: string; name: string; keptUntil: string | null }[];
