@@ -28,7 +28,8 @@ export function EnvironmentBanner() {
   return (
     <div ref={ref} data-testid="env-banner" data-env={FITFLEX_ENV}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-[var(--color-warning-50)] px-3 py-1 text-center text-xs font-semibold text-[var(--color-warning-700)] ring-1 ring-[var(--color-warning-200)] [overflow-wrap:anywhere]">
-      {text}
+      {/* At most two lines (large text, narrow phones) so it never takes the screen; the full text stays for screen readers. */}
+      <span className="line-clamp-2">{text}</span>
     </div>
   );
 }

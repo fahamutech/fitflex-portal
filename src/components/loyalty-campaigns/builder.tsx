@@ -222,11 +222,11 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
       </CardContent></Card>
 
       {/* D-R114: Back / Continue stay in reach at every width (sticky, above the environment strip); saving sits below. */}
-      <div className="sticky z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] px-4 py-3 sm:mx-0 sm:px-0"
+      <div className="sticky z-10 -mx-4 flex flex-nowrap items-center gap-3 border-t border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] px-4 py-3 sm:mx-0 sm:px-0"
         style={{ bottom: 'var(--env-banner-h, 0px)' }} data-testid="pc-actions">
-        {n > 0 && <Button variant="secondary" className="min-h-11 flex-1 sm:flex-none" onClick={() => void go(STEPS[n - 1])} data-testid="pc-prev">{tx('pc.b.prev')}</Button>}
-        {n < STEPS.length - 1 && <Button className="min-h-11 flex-1 sm:flex-none" onClick={() => void go(STEPS[n + 1])} loading={saving && STEPS[n + 1] === 'preview'} data-testid="pc-next">{tx('pc.b.next')}</Button>}
-        {step === 'preview' && id && <Button className="min-h-11 flex-1 sm:flex-none" onClick={() => onDone(id)} data-testid="pc-done">{tx('pc.b.continue')}</Button>}
+        {n > 0 && <Button variant="secondary" className="min-h-11 min-w-0 flex-1 whitespace-normal sm:flex-none" onClick={() => void go(STEPS[n - 1])} data-testid="pc-prev">{tx('pc.b.prev')}</Button>}
+        {n < STEPS.length - 1 && <Button className="min-h-11 min-w-0 flex-1 whitespace-normal sm:flex-none" onClick={() => void go(STEPS[n + 1])} loading={saving && STEPS[n + 1] === 'preview'} data-testid="pc-next">{tx('pc.b.next')}</Button>}
+        {step === 'preview' && id && <Button className="min-h-11 min-w-0 flex-1 whitespace-normal sm:flex-none" onClick={() => onDone(id)} data-testid="pc-done">{tx('pc.b.continue')}</Button>}
       </div>
       <div className="flex flex-wrap items-center gap-3" data-testid="pc-save-row">
         <Button variant="secondary" className="min-h-11" onClick={() => void save()} loading={saving} disabled={!dirty && !!id} data-testid="pc-save">{saving ? tx('pc.b.saving') : tx('pc.b.save')}</Button>
