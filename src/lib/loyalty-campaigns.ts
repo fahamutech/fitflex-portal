@@ -48,6 +48,18 @@ export type Inventory = {
   released: number; expired: number; voided: number; utilisation: number; ok?: boolean;
 };
 /** Statuses in which a change to the approved terms may be prepared (server: REVISABLE). */
+
+/** M7-1E closure preview (GET closure-preview). Writes nothing. */
+export type ClosureCards = { activeEnrolments: number; zeroProgress: number; welcomeCreditOnly: number; partialProgress: number; nearTarget: number;
+  completedAwaitingIssue: number; issuedOutstanding: number; underReview: number; redeemed: number; openCases: number; openCorrections: number };
+export type ClosurePreview = { campaignId: string; version: number; committed: number; asOf: string; freshUntil: string; canClose: boolean; outcome: string;
+  refusal: string | null; effects: string[]; earningEndsAt: string | null; cards: ClosureCards; reasonCategories: string[]; pauseRecommendedFor: string[];
+  otherExplanationMin: number; pauseAvailable: boolean; estimatedOutstandingCostTzs: number | null };
+export type CancelPreview = { campaignId: string; version: number; committed: number; canCancel: boolean; outcome: 'cancelled_now' | 'closing' | 'use_close_enrolment' | 'not_allowed';
+  effects: string[]; alternative: string | null; inventory: Inventory; outstandingRewards: number; estimatedOutstandingCostTzs: number | null };
+export type InventoryPreview = { campaignId: string; version: number; existingInventory: number; additional: number; revisedInventory: number;
+  estimatedCostPerRewardTzs: number | null; existingMaxCostTzs: number | null; incrementalMaxCostTzs: number | null; revisedMaxCostTzs: number | null;
+  allowed: boolean; refusal: string | null };
 export const REVISABLE = ['scheduled', 'active', 'paused'];
 export type OverviewRow = {
   id: string; status: string; displayStatus: string; name: Bi | null; rewardName: Bi | null; objective?: string | null; startsAt: string; endsAt: string;
@@ -59,7 +71,7 @@ export type Settings = {
   gymId: string; enablement: { enabled: boolean; stampsEnabled: boolean; allowedCategories: string[] }; availableCategories: string[];
   features: { platformMembers: boolean; sponsoredMembers: boolean; welcomeCredits: boolean };
   limits: { stampsRequired: [number, number]; rewardValidityDays: [number, number]; estimatedCostTzs: [number, number]; inventoryTotal: [number, number]; maxCampaignDays: number; nameMax: number; descriptionMax: number; termsMax: number };
-  passDefaults: { visits: number; windowDays: number }; passWindows: number[]; welcomeMax: number; objectives: string[]; rewardTypes: string[];
+  passDefaults: { visits: number; windowDays: number }; passWindows: number[]; welcomeMax: number; objectives: string[]; rewardTypes: string[]; pauseReasonCategories?: string[];
   fixed: { rewardsPerMember: number; maxStampsPerDay: number; fundedBy: string; cashValue: boolean; transferable: boolean };
   you: { role: 'owner' | 'manager' | string; capabilities: string[] };
 };
@@ -170,6 +182,16 @@ export const campaignApi = {
   // M7-3a: withdraw what was sent to FitFlex (owner); start a change to approved terms (the first save carries the changes)
   withdraw: (token: string, gymId: string, id: string, version: number) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/withdraw`, token, { version }).then(r => r.campaign),
   revise: (token: string, gymId: string, id: string, body: object) => send<{ campaign: Campaign; changed: string[]; material: string[] }>('POST', `${one(gymId, id)}/revisions`, token, body),
+  // M7-3b operations (owner or manager per the server's capabilities; the server decides).
+  pause: (token: string, gymId: string, id: string, body: { version: number; reasonCategory: string; reason: string }) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/pause`, token, body).then(r => r.campaign),
+  resume: (token: string, gymId: string, id: string, version: number) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/resume`, token, { version }).then(r => r.campaign),
+  inventoryPreview: (token: string, gymId: string, id: string, inventoryTotal: number) => request<{ preview: InventoryPreview }>(`${one(gymId, id)}/inventory-preview?inventoryTotal=${encodeURIComponent(String(inventoryTotal))}`, {}, token).then(r => r.preview),
+  increaseInventory: (token: string, gymId: string, id: string, version: number, inventoryTotal: number) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/inventory`, token, { version, inventoryTotal }).then(r => r.campaign),
+  closurePreview: (token: string, gymId: string, id: string) => request<{ preview: ClosurePreview }>(`${one(gymId, id)}/closure-preview`, {}, token).then(r => r.preview),
+  closeEnrolment: (token: string, gymId: string, id: string, body: { version: number; previewCommitted: number; confirm: true; reasonCategory: string; reason: string; pauseConsidered?: boolean }) =>
+    send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/close-enrolment`, token, body).then(r => r.campaign),
+  cancelPreview: (token: string, gymId: string, id: string) => request<{ preview: CancelPreview }>(`${one(gymId, id)}/cancel-preview`, {}, token).then(r => r.preview),
+  cancel: (token: string, gymId: string, id: string, body: { version: number; reason: string; previewCommitted: number }) => send<{ campaign: Campaign }>('POST', `${one(gymId, id)}/cancel`, token, body).then(r => r.campaign),
   memberPreview: (token: string, gymId: string, id: string) => send<{ preview: MemberPreview }>('POST', `${one(gymId, id)}/member-preview`, token, {}).then(r => r.preview),
   history: (token: string, gymId: string, id: string) => request<{ history: HistoryEntry[] }>(`${one(gymId, id)}/history`, {}, token).then(r => r.history),
   handover: (token: string, gymId: string, id: string) => request<{ handover: Handover }>(`${one(gymId, id)}/handover`, {}, token).then(r => r.handover),
