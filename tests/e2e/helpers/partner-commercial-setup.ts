@@ -29,6 +29,8 @@ export default async function setup() {
           'DELETE FROM "PartnerUsageOverageAuthorization"', 'DELETE FROM "PartnerUsageBudget"', 'DELETE FROM "PartnerUsageAllowance"', 'DELETE FROM "PartnerUsageRateVersion"', 'DELETE FROM "PartnerUsageSourceCursor"',
           `DELETE FROM "PartnerUsageMeterVersion" WHERE "approvedBy" IS DISTINCT FROM 'migration_review'`, 'DELETE FROM "PartnerUsageMeter" m WHERE NOT EXISTS (SELECT 1 FROM "PartnerUsageMeterVersion" v WHERE v."meterId" = m.id)',
           'DELETE FROM "PartnerUnappliedCase"',
+          // P6 billing enquiries (they point at accounts); skipped against a backend checkout that predates them.
+          `DO $$ BEGIN IF to_regclass('"PartnerBillingEnquiry"') IS NOT NULL THEN DELETE FROM "PartnerBillingEnquiryMessage"; DELETE FROM "PartnerBillingEnquiry"; END IF; END $$`,
           // P5c provider payments (they point at invoices and accounts); skipped against a backend checkout that predates them.
           `DO $$ BEGIN IF to_regclass('"PartnerProviderCase"') IS NOT NULL THEN DELETE FROM "PartnerProviderCase"; DELETE FROM "PartnerProviderEvent"; DELETE FROM "PartnerPaymentAttempt"; END IF; END $$`,
           // P4 billing tables first (they point at subscriptions, accounts and plan versions).
