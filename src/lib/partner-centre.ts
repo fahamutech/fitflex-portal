@@ -33,10 +33,20 @@ export interface CentreMoney {
   underReview: { count: number; tzs: number }; outcomeUnknown: number; paidNotApplied: { count: number; tzs: number }; nextRenewalAt: string | null;
 }
 export interface CentreOverview {
-  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true };
+  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true; billingOwnerNotDesignated?: true; billingAuthority?: string };
+  billingSetup?: { state: SetupState; taxConfigured: boolean };
   plan: PlanRef; isDefaultPlan: boolean; entitlementCounts: Partial<Record<FeatureStatus, number>>; protectedBenefits: boolean;
   sections: CentreSections; subscription?: CentreSubscription | null; money?: CentreMoney | null; recentNotices?: { id: string; template: string; createdAt: string }[];
 }
+/** P6.1 §6: business billing details the partner sends for finance review. */
+export type SetupState = 'not_started' | 'pending_review' | 'correction_required' | 'approved';
+export interface BillingSetup {
+  id: string; reference: string; state: SetupState; legalName: string; tradingName: string | null; tin: string | null; vrn: string | null; addressLine: string; region: string; country: 'TZ';
+  requestedJurisdiction: string | null; submittedAt: string; reviewedAt: string | null; correctionReason: string | null; isTest: true;
+  partner?: { name?: string } | null; status?: string;
+}
+export interface BillingSetupView { state: SetupState; current: BillingSetup | null; approved: BillingSetup | null; taxConfigured: boolean; jurisdictions: string[]; operationalAccess: 'unchanged'; canSubmit: boolean }
+export type BillingSetupInput = { legalName: string; tradingName?: string; tin?: string; vrn?: string; addressLine: string; region: string; requestedJurisdiction?: string | null };
 export interface CatalogueEntry extends PlanRef {
   current: boolean; sellable: boolean; action: 'current' | 'subscribe' | 'schedule_downgrade' | 'cancel_to_default' | 'none';
   reason: 'not_priced' | 'not_offered' | 'request_pending' | null; trialDays: number;
@@ -74,7 +84,7 @@ export type EnquiryRelated = 'invoice' | 'payment_attempt' | 'payment_notice' | 
 export interface Enquiry {
   id: string; reference: string; category: EnquiryCategory; relatedType: EnquiryRelated | null; relatedId: string | null; status: 'open' | 'answered' | 'closed';
   createdAt: string; updatedAt: string; closedAt: string | null; messages?: { id: string; author: 'partner' | 'fitflex'; authorId?: string; body: string; createdAt: string }[];
-  billingAccountId?: string; createdBy?: string; partner?: { name?: string; subjectType?: string } | null;
+  billingAccountId?: string; createdBy?: string; partner?: { name?: string; subjectType?: string } | null; queue?: 'finance' | 'support';
 }
 
 // ── Existing partner routes the centre brings together ──────────────────────
@@ -109,7 +119,7 @@ export interface PaymentReceipt {
 }
 export interface AddOnOffer {
   addOn: { id: string; key: string; name: string; nameSw: string | null; description: string | null; family: string };
-  version: { id: string; kind: string; billingModel: string; billingPeriod: string | null; minQuantity: number; maxQuantity: number | null; implementationStatus: string; durationDays: number | null };
+  version: { id: string; kind: string; billingModel: string; billingPeriod: string | null; minQuantity: number; maxQuantity: number | null; durationDays: number | null };
   prices: { billingPeriod: string; priceTzs: number }[]; forSale: boolean; eligible: boolean; reason: string | null; heldQuantity: number;
 }
 export interface AddOnHeld {
@@ -144,6 +154,8 @@ export const centreApi = {
   openEnquiry: (token: string, body: { category: EnquiryCategory; message: string; relatedType?: EnquiryRelated; relatedId?: string }) =>
     request<{ enquiry: Enquiry }>('/partner/centre/enquiries', post(body), token),
   replyEnquiry: (token: string, id: string, message: string) => request<{ enquiry: Enquiry }>(`/partner/centre/enquiries/${seg(id)}/messages`, post({ message }), token),
+  billingSetup: (token: string) => request<BillingSetupView>('/partner/centre/billing-setup', {}, token),
+  submitBillingSetup: (token: string, body: BillingSetupInput) => request<{ setup: BillingSetup }>('/partner/centre/billing-setup', post(body), token),
 
   // Existing partner routes (P4–P5c.1).
   invoices: (token: string) => request<{ creditTzs: number; invoices: PartnerInvoice[] }>('/partner/billing/invoices', {}, token),
@@ -177,6 +189,13 @@ export const enquiryAdminApi = {
   get: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}`, {}, token),
   reply: (token: string, id: string, message: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/reply`, post({ message }), token),
   close: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/close`, post(), token),
+};
+
+/** FitFlex finance: partner billing details (partner_billing reviews; partner_finance_view reads). */
+export const setupAdminApi = {
+  list: (token: string, status = 'submitted') => request<{ setups: BillingSetup[] }>(`/admin/partner-billing/setups${qs({ status })}`, {}, token),
+  approve: (token: string, id: string) => request<{ setup: BillingSetup; jurisdiction: { filed: boolean; reason?: string } }>(`/admin/partner-billing/setups/${seg(id)}/approve`, post(), token),
+  correction: (token: string, id: string, reason: string) => request<{ setup: BillingSetup }>(`/admin/partner-billing/setups/${seg(id)}/correction`, post({ reason }), token),
 };
 
 /** A key for one checkout click: stays the same if that click is retried, so AzamPay is never asked twice. */

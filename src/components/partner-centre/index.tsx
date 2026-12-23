@@ -78,6 +78,7 @@ function OverviewTab({ ov, go }: { ov: CentreOverview; go: (k: TabKey) => void }
         </CardContent>
       </Card>
       {!owner && <Alert tone="info">{tp('pcc.ov.staffOnly')}</Alert>}
+      {owner && ov.viewer.billingOwnerNotDesignated && <Alert tone="info"><span data-testid="pcc-not-designated">{tp('pcc.auth.notDesignated')}</span></Alert>}
       {owner && sub?.status === 'payment_pending' && (
         <Alert tone="warning"><strong>{tp('pcc.ov.pending')}</strong> {sub.invoice?.status === 'awaiting_issue' ? tp('pcc.ov.awaitingIssue') : tp('pcc.ov.issued')}</Alert>
       )}

@@ -27,11 +27,11 @@ export function AdminEnquiriesView() {
         <Load load={() => enquiryAdminApi.list(token!, status)} deps={[token, status, n]}>
           {(d) => d.enquiries.length === 0 ? <Small>{tp('pcc.none')}</Small> : (
             <Table aria-label={tp('pcc.adm.title')}>
-              <THead><Tr><Th>{tp('pcc.bill.number')}</Th><Th>{tp('pcc.adm.partner')}</Th><Th>{tp('pcc.help.category')}</Th><Th>{tp('pcc.adm.updated')}</Th><Th>{tp('pcc.bill.status')}</Th><Th><span className="sr-only">{tp('pcc.bill.open')}</span></Th></Tr></THead>
+              <THead><Tr><Th>{tp('pcc.bill.number')}</Th><Th>{tp('pcc.adm.partner')}</Th><Th>{tp('pcc.adm.queue')}</Th><Th>{tp('pcc.help.category')}</Th><Th>{tp('pcc.adm.updated')}</Th><Th>{tp('pcc.bill.status')}</Th><Th><span className="sr-only">{tp('pcc.bill.open')}</span></Th></Tr></THead>
               <TBody>
                 {d.enquiries.map(e => (
                   <Tr key={e.id} data-testid={`pcc-adm-enq-${e.reference}`}>
-                    <Td>{e.reference}</Td><Td>{e.partner?.name ?? '—'}</Td><Td>{tp(`pcc.help.cat.${e.category}`)}</Td><Td>{day(e.updatedAt, locale)}</Td>
+                    <Td>{e.reference}</Td><Td>{e.partner?.name ?? '—'}</Td><Td>{e.queue ? <Badge tone={e.queue === 'finance' ? 'warning' : 'gray'}>{tp(`pcc.adm.queue.${e.queue}`)}</Badge> : '—'}</Td><Td>{tp(`pcc.help.cat.${e.category}`)}</Td><Td>{day(e.updatedAt, locale)}</Td>
                     <Td><Badge tone={TONE[e.status]}>{tp(`pcc.help.status.${e.status}`)}</Badge></Td>
                     <Td><Button size="sm" variant="ghost" onClick={() => setOpen(e.id)}>{tp('pcc.bill.open')}</Button></Td>
                   </Tr>

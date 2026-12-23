@@ -20,9 +20,10 @@ import { CostsView } from './sections-costs';
 import { ProviderPaymentsView } from './sections-provider';
 import { IntelligenceView, LookupView } from './sections-intelligence';
 import { AdminEnquiriesView } from '../partner-centre/admin-enquiries';
+import { AdminSetupsView } from '../partner-centre/admin-setups';
 import { day, dayTime, Loadable, PartnerPicker, row, tableHead, td, th, tzs, useCom, versionChoices, Tc } from './common';
 
-const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'provider', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'intelligence', 'lookup', 'enquiries', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
+const VIEWS = ['overview', 'charges', 'invoices', 'payments', 'provider', 'reconciliation', 'subscriptions', 'addons', 'usage', 'costs', 'intelligence', 'lookup', 'enquiries', 'setups', 'credits', 'receivables', 'approvals', 'history', 'reports'] as const;
 type View = typeof VIEWS[number];
 type Tone = 'success' | 'warning' | 'gray' | 'danger' | 'info' | 'brand';
 const TONE: Record<string, Tone> = {
@@ -98,7 +99,7 @@ export function RevenueSection() {
   const lookupOnly = lookup && !FINANCE_VIEW_SCOPES.some(s => hasPermission(s));
   const [view, setView] = useState<View>(lookupOnly ? 'lookup' : 'overview');
   if (!token) return null;
-  const shown = (k: View) => (lookupOnly ? k === 'lookup' : (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN) && (k !== 'provider' || PARTNER_PROVIDER_PAYMENTS_ADMIN) && (k !== 'intelligence' || PARTNER_INTELLIGENCE_ADMIN) && (k !== 'lookup' || lookup) && (k !== 'enquiries' || PARTNER_COMMERCIAL_CENTRE));
+  const shown = (k: View) => (lookupOnly ? k === 'lookup' : (k !== 'addons' || PARTNER_ADDONS_ADMIN) && (k !== 'usage' || PARTNER_USAGE_ADMIN) && (k !== 'costs' || PARTNER_COSTS_ADMIN) && (k !== 'provider' || PARTNER_PROVIDER_PAYMENTS_ADMIN) && (k !== 'intelligence' || PARTNER_INTELLIGENCE_ADMIN) && (k !== 'lookup' || lookup) && (k !== 'enquiries' || PARTNER_COMMERCIAL_CENTRE) && (k !== 'setups' || PARTNER_COMMERCIAL_CENTRE));
   return (
     <div className="space-y-4">
       <Alert tone="warning"><span data-testid="rev-test-banner"><strong>{tc('rev.banner.title')}</strong> {tc('rev.banner.body')}</span></Alert>
@@ -122,6 +123,7 @@ export function RevenueSection() {
         {view === 'intelligence' && PARTNER_INTELLIGENCE_ADMIN && <IntelligenceView />}
         {view === 'lookup' && lookup && <LookupView />}
         {view === 'enquiries' && PARTNER_COMMERCIAL_CENTRE && <AdminEnquiriesView />}
+        {view === 'setups' && PARTNER_COMMERCIAL_CENTRE && <AdminSetupsView />}
       </div>
     </div>
   );

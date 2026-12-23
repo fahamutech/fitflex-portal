@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import {
   centreApi, newCheckoutKey, STATUS_BACKOFF_MS, type CentreOverview, type InvoiceDetail, type PartnerInvoice, type PaymentAttempt, type PaymentReceipt,
 } from './types';
+import { BillingSetupCard } from './billing-setup';
 import { Button, Load, PayStateBadge, SectionTitle, Small, UNRESOLVED, day, payStateOf, refusal, tzs, usePcc } from './common';
 
 const INVOICE_TONE: Record<string, 'success' | 'warning' | 'gray' | 'info'> = { issued: 'info', partially_paid: 'warning', paid: 'success', void: 'gray' };
@@ -37,6 +38,7 @@ export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: (
   return (
     <div className="space-y-4" data-testid="pcc-billing">
       <Alert tone="info">{tp('pcc.bill.held')}</Alert>
+      <BillingSetupCard onChanged={onChanged} />
       <Card>
         <CardContent className="pt-5">
           <SectionTitle>{tp('pcc.bill.invoices')}</SectionTitle>

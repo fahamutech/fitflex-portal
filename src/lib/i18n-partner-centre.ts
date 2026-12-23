@@ -24,7 +24,11 @@ const en = {
   'pcc.err.nothing_to_resume': 'There is nothing to resume.',
   'pcc.err.invoice_already_issued': 'FitFlex has already issued the invoice, so the request cannot be withdrawn here. Send an enquiry instead.',
   'pcc.err.reason_required': 'Please give a short reason (at least 5 characters).',
-  'pcc.err.too_many_open_enquiries': 'You have 5 open enquiries. Wait for an answer before opening another.',
+  'pcc.err.too_many_open_enquiries': 'You have {max} open questions. Wait for an answer before opening another. Payment and invoice problems can still be reported.',
+  'pcc.err.too_many_open_financial_enquiries': 'You have {max} open payment questions. FitFlex finance will answer those first.',
+  'pcc.err.duplicate_enquiry': 'You already asked this in {reference}. Add to that conversation instead.',
+  'pcc.err.billing_owner_not_designated': 'FitFlex has not yet recorded who pays for this gym, so plans and add-ons cannot be bought here. Your gym keeps everything it has now. Ask FitFlex to set the billing owner.',
+  'pcc.err.setup_under_review': 'Your billing details are being reviewed. You can change them if FitFlex asks for a correction.',
   'pcc.err.enquiry_closed': 'This enquiry is closed. Open a new one if you need more help.',
   'pcc.err.attempt_in_progress': 'A payment for this invoice is already in progress. Wait for it to finish.',
   'pcc.err.previous_payment_unresolved': 'We do not know yet whether your last payment went through. Do not pay again: FitFlex will confirm it.',
@@ -228,6 +232,28 @@ const en = {
   'pcc.adm.partner': 'Partner', 'pcc.adm.updated': 'Updated', 'pcc.adm.reply': 'Reply as FitFlex', 'pcc.adm.close': 'Close enquiry', 'pcc.adm.replied': 'Reply sent.', 'pcc.adm.closed': 'Enquiry closed.',
   'pcc.adm.readOnly': 'You can read enquiries. Replying needs the partner billing permission.',
   'pcc.adm.filter.open': 'Waiting', 'pcc.adm.filter.answered': 'Answered', 'pcc.adm.filter.closed': 'Closed',
+  'pcc.adm.queue.finance': 'Finance', 'pcc.adm.queue.support': 'Support', 'pcc.adm.queue': 'Queue',
+  // P6.1 §3: billing authority
+  'pcc.auth.notDesignated': 'FitFlex has not yet recorded who pays for this gym. Until it does, plans and add-ons cannot be bought here. Your gym keeps all its current access, plans and benefits.',
+  'pcc.cat.notDesignated': 'Plans cannot be chosen until FitFlex records this gym\'s billing owner. You can still see your own invoices and ask FitFlex.',
+  // P6.1 §6: billing details (setup)
+  'pcc.setup.title': 'Billing details', 'pcc.setup.intro': 'FitFlex finance needs your business details before it can bill you. This never changes what your account can do today.',
+  'pcc.setup.state.not_started': 'Not sent', 'pcc.setup.state.pending_review': 'Being reviewed', 'pcc.setup.state.correction_required': 'Correction needed', 'pcc.setup.state.approved': 'Approved',
+  'pcc.setup.legalName': 'Legal name', 'pcc.setup.tradingName': 'Trading name (optional)', 'pcc.setup.tin': 'TIN (9 digits, if registered)', 'pcc.setup.vrn': 'VRN (if VAT registered)',
+  'pcc.setup.address': 'Address', 'pcc.setup.region': 'Region', 'pcc.setup.jurisdiction': 'Tax configuration', 'pcc.setup.notSure': 'Not sure: let FitFlex decide',
+  'pcc.setup.jurisdictionHelp': 'Only configurations FitFlex has approved are listed. FitFlex never decides this from your location.',
+  'pcc.setup.send': 'Send for review', 'pcc.setup.resend': 'Send corrected details', 'pcc.setup.sent': 'Sent. FitFlex finance will review it.',
+  'pcc.setup.correction': 'FitFlex asked for a correction', 'pcc.setup.reference': 'Reference', 'pcc.setup.taxConfigured': 'A tax configuration applies to your account.',
+  'pcc.setup.taxNotConfigured': 'No tax configuration applies yet. FitFlex finance sets it after review, with a second person approving.',
+  'pcc.setup.edit': 'Change details',
+  // Admin: billing setups (Revenue → Billing details)
+  'rev.tab.setups': 'Billing details', 'pcc.sadm.title': 'Partner billing details',
+  'pcc.sadm.note': 'Review the details partners send. Approving files a tax configuration request for a second person to approve; it changes nothing else.',
+  'pcc.sadm.filter.submitted': 'To review', 'pcc.sadm.filter.correction_required': 'Correction asked', 'pcc.sadm.filter.approved': 'Approved',
+  'pcc.sadm.approve': 'Approve', 'pcc.sadm.correct': 'Ask for a correction', 'pcc.sadm.reason': 'What should the partner correct? (shown to them)',
+  'pcc.sadm.approved': 'Approved.', 'pcc.sadm.approvedFiled': 'Approved. A tax configuration request is waiting for a second person.', 'pcc.sadm.corrected': 'Correction asked.',
+  'pcc.sadm.readOnly': 'You can read billing details. Reviewing needs the partner billing permission.',
+  'pcc.sadm.submitted': 'Sent', 'pcc.err.setup_not_under_review': 'This was already reviewed.', 'pcc.err.reviewer_must_differ': 'Someone else must review details you sent yourself.',
 };
 
 export const partnerCentreMessages = { en, sw: en };

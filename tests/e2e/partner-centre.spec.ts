@@ -83,6 +83,9 @@ test.describe('Partner Plans & billing (P6)', () => {
     await api('uat_checker', 'POST', `/admin/partner-commercial/requests/${req.request.id}/decision`, { decision: 'approve' });
     await approved('plan_price_set', { planVersionId: draft.version.id, billingPeriod: 'monthly', priceTzs: 25000 });
     plan.versionId = draft.version.id;
+    // P6.1 §3: a gym owner buys only as the gym's explicitly designated billing owner (two-person request).
+    const bo = await api('uat_maker', 'POST', '/admin/partner-commercial/requests', { kind: 'billing_owner_set', payload: { gymId: ids.gym, ownerUserId: ids.owner, commitmentsReviewed: true }, reason: 'P6.1 e2e TEST billing owner' });
+    await api('uat_checker', 'POST', `/admin/partner-commercial/requests/${bo.request.id}/decision`, { decision: 'approve' });
     // A TEST gym add-on for the TEST capability (gym.e2e_extra), published and priced by a maker and a checker.
     const ao = await api('uat_maker', 'POST', '/admin/partner-addons/catalogue', { key: addOn.key, name: addOn.name, partnerTypes: ['gym'] });
     const av = await api('uat_maker', 'POST', `/admin/partner-addons/catalogue/${ao.addOn.id}/versions`, { kind: 'boolean_feature', grants: { features: { 'gym.e2e_extra': true } }, mergeMethod: 'grant', billingModel: 'recurring', billingPeriod: 'monthly' });
@@ -189,6 +192,31 @@ test.describe('Partner Plans & billing (P6)', () => {
     await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('uat_billing');
     const after = await withDb(db => db('PartnerInvoice as i').join('PartnerBillingAccount as a', 'a.id', 'i.billingAccountId').where('a.subjectId', ids.owner).whereNot('i.status', 'void').first('i.status', 'i.paidTzs', 'i.totalTzs'));
     expect(after).toEqual(before);
+  });
+
+  test('P6.1: the owner sends billing details; finance asks for a correction; the reason is shown; nothing else changes', async ({ page, browser }) => {
+    await open(page, ids.owner, '/owner/billing?tab=billing');
+    await expect(page.getByTestId('pcc-setup')).toBeVisible();
+    await expect(page.getByTestId('pcc-setup-state')).toHaveText('Not sent');
+    await page.getByTestId('pcc-setup-legal').fill(`P6 Test Gym ${run} Ltd`);
+    await page.getByTestId('pcc-setup-address').fill('Plot 1, Test Street');
+    await page.getByTestId('pcc-setup-region').fill('Dar es Salaam');
+    await page.getByTestId('pcc-setup-send').click();
+    await expect(page.getByTestId('pcc-setup-state')).toHaveText('Being reviewed');
+    await shot(page, '07b-owner-billing-details');
+    const fin = await browser.newPage();
+    await open(fin, 'uat_billing', '/admin/commercial#revenue');
+    await fin.locator('#rev-tab-setups').click();
+    const row = fin.locator('[data-testid^="pcc-sadm-SET-"]').filter({ hasText: `P6 Test Gym ${run} Ltd` });
+    await row.getByRole('button').click();
+    await fin.getByTestId('pcc-sadm-reason').fill('Use the name exactly as on the TIN certificate.');
+    await fin.getByTestId('pcc-sadm-correct').click();
+    await expect(fin.getByText('Correction asked.')).toBeVisible();
+    await shot(fin, '07c-admin-billing-details');
+    await fin.close();
+    await page.reload();
+    await expect(page.getByTestId('pcc-setup-state')).toHaveText('Correction needed');
+    await expect(page.getByTestId('pcc-setup-correction')).toContainText('Use the name exactly as on the TIN certificate.');
   });
 
   test('an eligible add-on is ordered after a preview; it waits for payment and is not active', async ({ page }) => {
