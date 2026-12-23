@@ -22,6 +22,7 @@ const run = Math.random().toString(36).slice(2, 7);
 const ids = { gym: `uat_p6_gym_${run}`, owner: `uat_p6_owner_${run}`, staff: `uat_p6_staff_${run}` };
 const own: Record<string, Session> = {};
 const plan: { key: string; versionId?: string } = { key: `p6e2e_${run}` };
+const addOn = { key: `e2e.centre.${run}`, name: `P6 Test Add-on ${run}` };
 
 const need = () => createRequire(path.join(process.env.FITFLEX_FUNCTIONS_DIR!, 'package.json'));
 async function withDb<T>(fn: (db: any) => Promise<T>): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -79,6 +80,11 @@ test.describe('Partner Plans & billing (P6)', () => {
     await api('uat_checker', 'POST', `/admin/partner-commercial/requests/${req.request.id}/decision`, { decision: 'approve' });
     await approved('plan_price_set', { planVersionId: draft.version.id, billingPeriod: 'monthly', priceTzs: 25000 });
     plan.versionId = draft.version.id;
+    // A TEST gym add-on for the TEST capability (gym.e2e_extra), published and priced by a maker and a checker.
+    const ao = await api('uat_maker', 'POST', '/admin/partner-addons/catalogue', { key: addOn.key, name: addOn.name, partnerTypes: ['gym'] });
+    const av = await api('uat_maker', 'POST', `/admin/partner-addons/catalogue/${ao.addOn.id}/versions`, { kind: 'boolean_feature', grants: { features: { 'gym.e2e_extra': true } }, mergeMethod: 'grant', billingModel: 'recurring', billingPeriod: 'monthly' });
+    await approved('addon_version_publish', { versionId: av.version.id });
+    await approved('addon_price_set', { addOnVersionId: av.version.id, billingPeriod: 'monthly', priceTzs: 5000 });
   });
 
   test('the owner sees the Free plan, what it includes and the TEST banner', async ({ page }) => {
@@ -180,6 +186,22 @@ test.describe('Partner Plans & billing (P6)', () => {
     await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('uat_billing');
     const after = await withDb(db => db('PartnerInvoice as i').join('PartnerBillingAccount as a', 'a.id', 'i.billingAccountId').where('a.subjectId', ids.owner).whereNot('i.status', 'void').first('i.status', 'i.paidTzs', 'i.totalTzs'));
     expect(after).toEqual(before);
+  });
+
+  test('an eligible add-on is ordered after a preview; it waits for payment and is not active', async ({ page }) => {
+    await open(page, ids.owner, '/owner/billing?tab=addons');
+    await page.getByTestId(`pcc-ao-order-${addOn.key}`).click();
+    await expect(page.getByTestId('pcc-ao-estimate')).toContainText('TZS 5,900');
+    await expect(page.getByText('Nothing starts and nothing is charged until FitFlex issues the invoice')).toBeVisible();
+    await shot(page, '07a-owner-addon-preview');
+    // The preview wrote nothing.
+    const held = () => withDb(db => db('PartnerAddOnInstance as i').join('PartnerBillingAccount as a', 'a.id', 'i.billingAccountId').join('PartnerAddOn as o', 'o.id', 'i.addOnId').where({ 'a.subjectId': ids.owner, 'o.key': addOn.key }).select('i.status'));
+    expect(await held()).toEqual([]);
+    await page.getByTestId('pcc-ao-confirm').click();
+    await expect(page.getByText('Ordered. FitFlex will issue the invoice')).toBeVisible();
+    await expect(page.getByTestId('pcc-addons-mine')).toContainText(addOn.name);
+    expect((await held()).map((r: { status: string }) => r.status)).toEqual(['payment_pending']);
+    await shot(page, '07b-owner-addon-ordered');
   });
 
   test('gym staff see what the plan includes, and nothing about money, plans or enquiries', async ({ page }) => {

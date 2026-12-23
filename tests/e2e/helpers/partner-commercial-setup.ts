@@ -57,6 +57,8 @@ export default async function setup() {
     await db('PartnerFeature').insert([
       { key: 'trainer.e2e_slots', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'limit', limitKind: 'stock', unit: 'slots', nameEn: 'Test slots (e2e)', defaultAccess: 'excluded', defaultLimit: 3, availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
       { key: 'trainer.e2e_extra', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+      // P6 centre run: a TEST gym capability the Free plan does not give, so a gym owner can order an add-on for it.
+      { key: 'gym.e2e_extra', partnerTypes: ['gym'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e, gym)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
     ]).onConflict('key').ignore();
     const now = new Date();
     for (const [id, gymName] of [['uat_gym_arena', 'Arena Fitness (test)'], ['uat_gym_coast', 'Coast Gym (test)'], ['uat_gym_shared', 'Shared Studio (test)']]) {

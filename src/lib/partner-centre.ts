@@ -160,6 +160,9 @@ export const centreApi = {
   attempt: (token: string, id: string) => request<{ attempt: PaymentAttempt }>(`/partner/billing/payment-attempts/${seg(id)}`, {}, token),
   receipt: (token: string, id: string) => request<PaymentReceipt>(`/partner/billing/payment-attempts/${seg(id)}/receipt`, {}, token),
   addOnOffers: (token: string) => request<{ selfServiceOrdering: boolean; addOns: AddOnOffer[] }>('/partner/addons', {}, token),
+  addOnPreview: (token: string, items: { addOnVersionId: string; quantity?: number; billingPeriod?: string }[]) => request<unknown>('/partner/addons/preview', post({ items }), token),
+  /** Order intent for the caller's own account (PARTNER_ADDONS_SELF_SERVICE). Never active before a verified payment. */
+  addOnOrder: (token: string, body: { addOnVersionId: string; quantity?: number; billingPeriod?: string }) => request<unknown>('/partner/addons/orders', post(body), token),
   addOnsMine: (token: string) => request<{ addOns: AddOnHeld[] }>('/partner/addons/mine', {}, token),
   addOnCancel: (token: string, id: string, reason: string) => request<unknown>(`/partner/addons/${seg(id)}/cancel`, post({ reason }), token),
   addOnResume: (token: string, id: string) => request<unknown>(`/partner/addons/${seg(id)}/resume`, post(), token),

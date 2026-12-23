@@ -87,6 +87,8 @@ if (flagOn) {
       // P6: the partner "Plans & billing" centre and partner self-service plan changes (test accounts only). Partner checkout is
       // on so the centre shows payments, but with no AzamPay credentials and initiation off no prompt can ever start.
       PARTNER_COMMERCIAL_CENTRE: 'on', PARTNER_SUBSCRIPTION_SELF_SERVICE: 'on', PARTNER_BILLING_PROVIDER_CHECKOUT: 'on',
+      // P6: partner add-on ordering from the centre (test accounts only; live it stays off).
+      PARTNER_ADDONS_SELF_SERVICE: 'on',
       // P5b.1: collection reads through a read-only source identity and writes through an insert-only store identity, on
       // allowlisted databases only. Removal of ended runs stays a two-person request (switch on here, test data only).
       ...observationIdentities(databaseURL), PARTNER_OBSERVATION_REMOVAL: 'on',
