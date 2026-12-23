@@ -57,7 +57,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
 import { GYM_DIRECTORY, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
@@ -305,7 +305,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/approvals',     labelKey: 'admin.nav.approvals',      icon: ShieldCheck,     groupKey: 'nav.group.operations', aclScope: 'approvals' },
   { href: '/admin/settings',      labelKey: 'admin.nav.settings',       icon: Settings,        groupKey: 'nav.group.system',   aclScope: 'settings' },
   // Commercial Management Centre (partner plans P2): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Charging and enforcement are off.
-  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve', ...(PARTNER_BILLING_ADMIN ? ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve'] : []), ...(PARTNER_BILLING_LOOKUP_ADMIN ? ['partner_billing_lookup'] : [])] }] : []),
+  ...(PARTNER_COMMERCIAL_ADMIN ? [{ href: '/admin/commercial', labelKey: 'admin.nav.commercial', icon: Handshake, groupKey: 'nav.group.system', aclScope: 'partner_plans', aclAny: ['partner_commercial', 'partner_commercial_approve', ...(PARTNER_BILLING_ADMIN ? ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve'] : []), ...(PARTNER_BILLING_LOOKUP_ADMIN ? ['partner_billing_lookup'] : []), ...(PARTNER_PROVIDER_PAYMENTS_ADMIN ? ['partner_billing_reconcile'] : [])] }] : []),
   { href: '/admin/users',         labelKey: 'admin.nav.users',          icon: UserCog,         groupKey: 'nav.group.system',   aclScope: 'users' },
   { href: '/admin/audit',         labelKey: 'auditLog.nav',             icon: ScrollText,      groupKey: 'nav.group.system',   aclScope: 'audit' },
 ];

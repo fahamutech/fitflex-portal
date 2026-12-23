@@ -29,6 +29,8 @@ export default async function setup() {
           'DELETE FROM "PartnerUsageOverageAuthorization"', 'DELETE FROM "PartnerUsageBudget"', 'DELETE FROM "PartnerUsageAllowance"', 'DELETE FROM "PartnerUsageRateVersion"', 'DELETE FROM "PartnerUsageSourceCursor"',
           `DELETE FROM "PartnerUsageMeterVersion" WHERE "approvedBy" IS DISTINCT FROM 'migration_review'`, 'DELETE FROM "PartnerUsageMeter" m WHERE NOT EXISTS (SELECT 1 FROM "PartnerUsageMeterVersion" v WHERE v."meterId" = m.id)',
           'DELETE FROM "PartnerUnappliedCase"',
+          // P5c provider payments (they point at invoices and accounts); skipped against a backend checkout that predates them.
+          `DO $$ BEGIN IF to_regclass('"PartnerProviderCase"') IS NOT NULL THEN DELETE FROM "PartnerProviderCase"; DELETE FROM "PartnerProviderEvent"; DELETE FROM "PartnerPaymentAttempt"; END IF; END $$`,
           // P4 billing tables first (they point at subscriptions, accounts and plan versions).
           `DELETE FROM "PaymentRequest" WHERE "partnerNoticeId" IS NOT NULL`, 'DELETE FROM "PartnerSubscriptionAgreement"', 'DELETE FROM "PartnerBillingNotification"', 'DELETE FROM "PartnerBillingEvent"',
           'DELETE FROM "PartnerFinancialAdjustment"', 'DELETE FROM "PartnerCreditEntry"', 'DELETE FROM "PartnerCreditNote"', 'DELETE FROM "PartnerPaymentAllocation"', 'DELETE FROM "PartnerPaymentNotice"',
@@ -73,6 +75,8 @@ export default async function setup() {
       u('uat_fin_reader', 'admin', 'Finance Read-only (test)', { portalUser: true, aclPermissions: ['partner_finance_view'] }),
       // P5b (BL-50): the finance-only billing-account lookup and nothing else.
       u('uat_lookup', 'admin', 'Billing Lookup (test)', { portalUser: true, aclPermissions: ['partner_billing_lookup'] }),
+      // P5c: proposes how a held provider payment is closed; a finance approver (uat_fin_checker) decides.
+      u('uat_reconciler', 'admin', 'Provider Reconciler (test)', { portalUser: true, aclPermissions: ['partner_billing_reconcile'] }),
     ];
     const partners = [
       u('uat_owner_a', 'gym_operator', 'Asha Owner (test)', { gymIds: ['uat_gym_arena', 'uat_gym_shared'], createdAt: new Date('2026-08-01T00:00:00Z') }),

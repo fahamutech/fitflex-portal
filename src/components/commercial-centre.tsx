@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api';
 import { commercialApi, Overview } from '@/lib/partner-commercial';
 import { Alert, Button, PageHeader, Spinner, TabPanel, Tabs } from '@/components/shared';
 import { useApp } from '../../app/providers';
-import { PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN } from '@/lib/flags';
+import { PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN } from '@/lib/flags';
 import { useCom } from './commercial/common';
 import { FeaturesSection, OverviewSection, PlansSection } from './commercial/sections-config';
 import { InsightsSection, RulesSection } from './commercial/sections-insights';
@@ -18,7 +18,7 @@ import { ApprovalsSection, ArrangementsSection, CohortsSection, HistorySection, 
 
 const TABS = ['overview', 'insights', 'plans', 'features', 'partners', 'cohorts', 'arrangements', 'overrides', 'rules', 'approvals', 'simulator', 'history', 'revenue'] as const;
 /** Who sees the Revenue section (partner billing P4): any finance permission, or the people who prepare and approve its configuration. */
-const REVENUE_SCOPES = ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve', 'partner_commercial', 'partner_commercial_approve'];
+const REVENUE_SCOPES = ['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve', 'partner_commercial', 'partner_commercial_approve', ...(PARTNER_PROVIDER_PAYMENTS_ADMIN ? ['partner_billing_reconcile'] : [])];
 type Tab = typeof TABS[number];
 const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 
