@@ -54,6 +54,9 @@ const tab = (page: Page, key: string) => page.locator(`#pcc-tab-${key}`).click()
 test.describe('Partner Plans & billing (P6)', () => {
   test.skip(!flagOn, 'needs the flag-on build and a real backend');
   test.describe.configure({ mode: 'serial' });
+  // The MOCKED tests pass some calls through (route.fetch). One can still be in flight when a test ends; drop the routes
+  // so it is not reported as an error outside any test.
+  test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
   test.beforeAll(async () => {
     // A gym, its owner and one staff member for this run (TEST rows on the isolated database the config checked).
