@@ -12,6 +12,10 @@ import {
 import { Button, Load, PayStateBadge, SectionTitle, Small, UNRESOLVED, day, payStateOf, refusal, tzs, usePcc } from './common';
 
 const INVOICE_TONE: Record<string, 'success' | 'warning' | 'gray' | 'info'> = { issued: 'info', partially_paid: 'warning', paid: 'success', void: 'gray' };
+const INVOICE_FILTERS = ['all', 'open', 'paid', 'void'] as const;
+type InvoiceFilter = typeof INVOICE_FILTERS[number];
+/** Open = still to pay (issued or partly paid, with a balance); paid; cancelled (void). */
+const inFilter = (i: PartnerInvoice, f: InvoiceFilter) => f === 'all' || (f === 'open' ? ['issued', 'partially_paid'].includes(i.status) && i.balanceTzs > 0 : i.status === f);
 const MANUAL_METHODS = ['mobile_money', 'bank_transfer', 'cash_deposit', 'cheque', 'other'] as const;
 
 export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: () => void }) {
@@ -23,6 +27,7 @@ export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: (
   const payments = !!ov.sections.providerCheckout;
   // Invoices with a payment whose outcome is not settled yet: no "Pay" for those (security review M-1; as on mobile).
   const [unresolved, setUnresolved] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<InvoiceFilter>('all');
   useEffect(() => {
     if (!payments || !token) { setUnresolved(new Set()); return; }
     let live = true;
@@ -39,11 +44,16 @@ export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: (
             {(d) => (
               <>
                 {d.creditTzs > 0 && <p className="mb-2 text-sm" data-testid="pcc-credit-line"><strong>{tp('pcc.bill.creditTitle')}:</strong> {tp('pcc.bill.creditBody', { amount: tzs(d.creditTzs, locale) })}</p>}
-                {d.invoices.length === 0 ? <Small>{tp('pcc.none')}</Small> : (
+                <div role="group" aria-label={tp('pcc.bill.filter')} className="mb-2 flex flex-wrap gap-1" data-testid="pcc-inv-filter">
+                  {INVOICE_FILTERS.map(f => (
+                    <Button key={f} size="sm" variant={filter === f ? 'primary' : 'ghost'} aria-pressed={filter === f} onClick={() => setFilter(f)} data-testid={`pcc-inv-filter-${f}`}>{tp(`pcc.bill.filter.${f}`)}</Button>
+                  ))}
+                </div>
+                {d.invoices.filter(i => inFilter(i, filter)).length === 0 ? <Small>{tp('pcc.none')}</Small> : (
                   <Table aria-label={tp('pcc.bill.invoices')}>
                     <THead><Tr><Th>{tp('pcc.bill.number')}</Th><Th>{tp('pcc.bill.issued')}</Th><Th>{tp('pcc.bill.due')}</Th><Th>{tp('pcc.bill.total')}</Th><Th>{tp('pcc.bill.balance')}</Th><Th>{tp('pcc.bill.status')}</Th><Th><span className="sr-only">{tp('pcc.bill.open')}</span></Th></Tr></THead>
                     <TBody>
-                      {d.invoices.map(i => (
+                      {d.invoices.filter(i => inFilter(i, filter)).map(i => (
                         <Tr key={i.id} data-testid={`pcc-inv-${i.number ?? i.id}`}>
                           <Td>{i.number ?? '—'}</Td><Td>{day(i.issuedAt, locale)}</Td><Td>{day(i.dueAt, locale)}</Td><Td>{tzs(i.totalTzs, locale)}</Td><Td>{tzs(i.balanceTzs, locale)}</Td>
                           <Td><Badge tone={INVOICE_TONE[i.status] ?? 'gray'}>{tp(`pcc.bill.inv.${i.status}`)}</Badge>{i.overdue && <> <Badge tone="danger">{tp('pcc.bill.overdue')}</Badge></>}</Td>
