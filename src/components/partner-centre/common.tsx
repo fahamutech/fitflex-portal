@@ -29,7 +29,7 @@ export const named = (o: { name: string; nameSw?: string | null }, locale: strin
 export function refusal(tp: Tp, has: (k: string) => boolean, err: unknown): string {
   if (!(err instanceof ApiError)) return tp('pcc.err.generic');
   const b = (err.body ?? {}) as { error?: string; retryAfterSeconds?: number; field?: string };
-  if (err.status === 429) return tp('pcc.err.rate_limited', { seconds: b.retryAfterSeconds ?? 60 });
+  if (err.status === 429) return tp(b.error && has(`pcc.err.${b.error}`) ? `pcc.err.${b.error}` : 'pcc.err.rate_limited', { seconds: b.retryAfterSeconds ?? 60 });
   if (err.status === 403) return tp('pcc.err.forbidden');
   if (b.error && has(`pcc.err.${b.error}`)) return tp(`pcc.err.${b.error}`);
   if (b.error) return tp('pcc.err.code', { code: b.field ? `${b.error} (${b.field})` : b.error });

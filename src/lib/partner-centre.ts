@@ -33,7 +33,7 @@ export interface CentreMoney {
   underReview: { count: number; tzs: number }; outcomeUnknown: number; paidNotApplied: { count: number; tzs: number }; nextRenewalAt: string | null;
 }
 export interface CentreOverview {
-  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string };
+  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true };
   plan: PlanRef; isDefaultPlan: boolean; entitlementCounts: Partial<Record<FeatureStatus, number>>; protectedBenefits: boolean;
   sections: CentreSections; subscription?: CentreSubscription | null; money?: CentreMoney | null; recentNotices?: { id: string; template: string; createdAt: string }[];
 }

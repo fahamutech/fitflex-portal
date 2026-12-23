@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Card, CardContent, Field, Input, Select, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
+import { ApiError } from '@/lib/api';
 import {
   centreApi, newCheckoutKey, STATUS_BACKOFF_MS, type CentreOverview, type InvoiceDetail, type PartnerInvoice, type PaymentAttempt, type PaymentReceipt,
 } from './types';
@@ -20,6 +21,14 @@ export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: (
   const [n, setN] = useState(0);
   const refresh = () => { setN(x => x + 1); onChanged(); };
   const payments = !!ov.sections.providerCheckout;
+  // Invoices with a payment whose outcome is not settled yet: no "Pay" for those (security review M-1; as on mobile).
+  const [unresolved, setUnresolved] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!payments || !token) { setUnresolved(new Set()); return; }
+    let live = true;
+    centreApi.payments(token).then(r => { if (live) setUnresolved(new Set(r.attempts.filter(a => UNRESOLVED.has(payStateOf(a))).map(a => a.invoiceId))); }, () => undefined);
+    return () => { live = false; };
+  }, [payments, token, n]);
   return (
     <div className="space-y-4" data-testid="pcc-billing">
       <Alert tone="info">{tp('pcc.bill.held')}</Alert>
@@ -40,7 +49,9 @@ export function BillingTab({ ov, onChanged }: { ov: CentreOverview; onChanged: (
                           <Td><Badge tone={INVOICE_TONE[i.status] ?? 'gray'}>{tp(`pcc.bill.inv.${i.status}`)}</Badge>{i.overdue && <> <Badge tone="danger">{tp('pcc.bill.overdue')}</Badge></>}</Td>
                           <Td className="whitespace-nowrap">
                             <Button size="sm" variant="ghost" onClick={() => setOpen(i.id)}>{tp('pcc.bill.open')}</Button>
-                            {i.balanceTzs > 0 && ['issued', 'partially_paid'].includes(i.status) && <Button size="sm" onClick={() => setPaying(i)} data-testid={`pcc-pay-${i.number ?? i.id}`}>{tp('pcc.bill.pay')}</Button>}
+                            {i.balanceTzs > 0 && ['issued', 'partially_paid'].includes(i.status) && !i.lapsedAt && (unresolved.has(i.id)
+                              ? <span data-testid={`pcc-dont-pay-${i.number ?? i.id}`}><Small>{tp('pcc.bill.dontPayAgain')}</Small></span>
+                              : <Button size="sm" onClick={() => setPaying(i)} data-testid={`pcc-pay-${i.number ?? i.id}`}>{tp('pcc.bill.pay')}</Button>)}
                           </Td>
                         </Tr>
                       ))}
@@ -121,7 +132,7 @@ function PayDialog({ invoice, providerCheckout, onClose, onChanged }: { invoice:
                   )}
                   {!pushOn && providerCheckout && <Small>{tp('pcc.bill.pushOff')}</Small>}
                   {chosen === 'push' && pushOn && push.method === 'mobile_money_push'
-                    ? <PushForm invoice={invoice} operators={push.operators} sandbox={push.environment === 'sandbox'} onStarted={(a) => { setAttempt(a); onChanged(); }} />
+                    ? <PushForm invoice={invoice} operators={push.operators} sandbox={push.environment === 'sandbox'} onStarted={(a) => { setAttempt(a); onChanged(); }} onUnknown={onChanged} />
                     : <ManualForm invoice={invoice} onSent={() => { onChanged(); onClose(); }} />}
                 </>
               );
@@ -134,21 +145,28 @@ function PayDialog({ invoice, providerCheckout, onClose, onChanged }: { invoice:
   );
 }
 
-function PushForm({ invoice, operators, sandbox, onStarted }: { invoice: PartnerInvoice; operators: string[]; sandbox: boolean; onStarted: (a: PaymentAttempt) => void }) {
+function PushForm({ invoice, operators, sandbox, onStarted, onUnknown }: { invoice: PartnerInvoice; operators: string[]; sandbox: boolean; onStarted: (a: PaymentAttempt) => void; onUnknown: () => void }) {
   const { token, tp, has } = usePcc();
   const [phone, setPhone] = useState('');
   const [operator, setOperator] = useState(operators[0] ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unknown, setUnknown] = useState(false);
   // One key per click; a retry of the same click (network drop) sends the same key, so AzamPay is never asked twice.
   const key = useRef(newCheckoutKey());
   const send = async () => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setUnknown(false);
     try {
       const r = await centreApi.checkout(token!, invoice.id, { phone: phone.trim(), operator: operator || undefined }, key.current);
       setPhone(''); // the number is not kept on this page once sent
       onStarted(r.attempt);
-    } catch (e) { setError(refusal(tp, has, e)); key.current = newCheckoutKey(); } finally { setBusy(false); }
+    } catch (e) {
+      // Security review M-2: no answer from the server (network drop, timeout) or a server fault means the prompt may
+      // have gone out. Say "no answer yet, do not pay again", keep the same key, and refresh the payments list. Only a
+      // refusal (4xx) is a clear "not started", and only then does the next click get a new key.
+      if (!(e instanceof ApiError) || e.status >= 500) { setPhone(''); setUnknown(true); onUnknown(); }
+      else { setError(refusal(tp, has, e)); key.current = newCheckoutKey(); }
+    } finally { setBusy(false); }
   };
   return (
     <div className="space-y-3">
@@ -159,8 +177,9 @@ function PushForm({ invoice, operators, sandbox, onStarted }: { invoice: Partner
       {operators.length > 1 && (
         <Field label={tp('pcc.bill.operator')}><Select value={operator} onChange={e => setOperator(e.target.value)} data-testid="pcc-operator">{operators.map(o => <option key={o} value={o}>{o}</option>)}</Select></Field>
       )}
+      {unknown && <div data-testid="pcc-push-unknown"><Alert tone="warning">{tp('pcc.pay.outcome_unknown.d')}</Alert></div>}
       {error && <Alert tone="error">{error}</Alert>}
-      <Button onClick={send} loading={busy} disabled={phone.trim().length < 9} data-testid="pcc-send-push">{tp('pcc.bill.send')}</Button>
+      <Button onClick={send} loading={busy} disabled={unknown || phone.trim().length < 9} data-testid="pcc-send-push">{tp('pcc.bill.send')}</Button>
     </div>
   );
 }

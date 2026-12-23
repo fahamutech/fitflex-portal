@@ -51,7 +51,7 @@ export function PlanTab({ ov, onChanged }: { ov: CentreOverview; onChanged: () =
             {sub && <SubscriptionLine sub={sub} />}
             {sub && selfService && <SubscriptionButtons sub={sub} open={(action) => setConfirm({ action })} />}
             <Small>{tp('pcc.cat.rules')}</Small>
-            {!selfService && <Alert tone="info">{tp('pcc.cat.selfServiceOff')}</Alert>}
+            {!selfService && <Alert tone="info">{tp(ov.viewer.gymBilledToAnotherOwner ? 'pcc.cat.billedElsewhere' : 'pcc.cat.selfServiceOff')}</Alert>}
             <Load load={() => centreApi.plans(token!)} deps={[token, done]} testId="pcc-catalogue">
               {(cat) => (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

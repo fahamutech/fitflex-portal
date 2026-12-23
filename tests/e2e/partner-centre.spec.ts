@@ -249,5 +249,27 @@ test.describe('Partner Plans & billing (P6)', () => {
     await expect(page.getByTestId('pcc-attempt-pbkmock12')).not.toContainText('Did not go through');
     await shot(page, '10-mocked-payment-states');
   });
+
+  test('MOCKED: an invoice with a payment that has no answer offers no "Pay"; a checkout with no answer is never "did not work"', async ({ page }) => {
+    // Mocked responses (route interception); not provider evidence. Security review M-1 and M-2.
+    const inv = (id: string, number: string) => ({ id, number, status: 'issued', currency: 'TZS', subtotalTzs: 25000, discountTzs: 0, netTzs: 25000, taxTzs: 4500, totalTzs: 29500, paidTzs: 0, creditedTzs: 0, balanceTzs: 29500, periodStart: null, periodEnd: null, issuedAt: new Date().toISOString(), dueAt: null, lapsedAt: null, overdue: false, documentNotice: 'TEST', isFiscalReceipt: false });
+    await page.route('**/partner/billing/invoices', r => r.fulfill({ json: { isTestData: true, creditTzs: 0, invoices: [inv('inv_a', 'TEST-MOCK-A'), inv('inv_b', 'TEST-MOCK-B')] } }));
+    await page.route('**/partner/billing/payments*', r => r.fulfill({ json: { isTestData: true, currency: 'TZS', outstandingTzs: 59000, outstanding: [], accountCreditTzs: 0, paidNotApplied: [], attempts: [
+      { id: 'x1', reference: 'pbkmockx1', invoiceId: 'inv_a', invoiceNumber: 'TEST-MOCK-A', amountTzs: 29500, operator: 'Airtel', phoneLast3: '123', status: 'expired', stage: 'expired', failureReason: null, createdAt: new Date().toISOString(), expiresAt: null, verifiedAt: null, allocatedAt: null, reconciliation: 'outcome_unknown' },
+    ] } }));
+    await page.route('**/partner/billing/payment-methods', r => r.fulfill({ json: { methods: [{ method: 'mobile_money_push', available: true, operators: ['Airtel'], environment: 'sandbox', wholeBalanceOnly: true }, { method: 'manual_notice', available: true, verifiedBy: 'two_people', wholeBalanceOnly: false }] } }));
+    await page.route('**/partner/billing/invoices/inv_b/checkout', r => r.abort('timedout'));
+    await page.route('**/partner/centre', r => r.fetch().then(res => res.json()).then(j => r.fulfill({ json: { ...j, sections: { ...j.sections, providerCheckout: true } } })));
+    await open(page, ids.owner, '/owner/billing?tab=billing');
+    await expect(page.getByTestId('pcc-dont-pay-TEST-MOCK-A')).toBeVisible();
+    await expect(page.getByTestId('pcc-pay-TEST-MOCK-A')).toHaveCount(0);
+    await page.getByTestId('pcc-pay-TEST-MOCK-B').click();
+    await page.getByTestId('pcc-phone').fill('0712345678');
+    await page.getByTestId('pcc-send-push').click();
+    await expect(page.getByTestId('pcc-push-unknown')).toBeVisible();
+    await expect(page.getByText('That did not work')).toHaveCount(0);
+    await expect(page.getByTestId('pcc-send-push')).toBeDisabled();
+    await shot(page, '11-mocked-no-answer');
+  });
 });
 
