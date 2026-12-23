@@ -29,6 +29,8 @@ export default async function setup() {
           'DELETE FROM "PartnerUsageOverageAuthorization"', 'DELETE FROM "PartnerUsageBudget"', 'DELETE FROM "PartnerUsageAllowance"', 'DELETE FROM "PartnerUsageRateVersion"', 'DELETE FROM "PartnerUsageSourceCursor"',
           `DELETE FROM "PartnerUsageMeterVersion" WHERE "approvedBy" IS DISTINCT FROM 'migration_review'`, 'DELETE FROM "PartnerUsageMeter" m WHERE NOT EXISTS (SELECT 1 FROM "PartnerUsageMeterVersion" v WHERE v."meterId" = m.id)',
           'DELETE FROM "PartnerUnappliedCase"',
+          // P6 billing enquiries (they point at accounts); skipped against a backend checkout that predates them.
+          `DO $$ BEGIN IF to_regclass('"PartnerBillingEnquiry"') IS NOT NULL THEN DELETE FROM "PartnerBillingEnquiryMessage"; DELETE FROM "PartnerBillingEnquiry"; END IF; END $$`,
           // P5c provider payments (they point at invoices and accounts); skipped against a backend checkout that predates them.
           `DO $$ BEGIN IF to_regclass('"PartnerProviderCase"') IS NOT NULL THEN DELETE FROM "PartnerProviderCase"; DELETE FROM "PartnerProviderEvent"; DELETE FROM "PartnerPaymentAttempt"; END IF; END $$`,
           // P4 billing tables first (they point at subscriptions, accounts and plan versions).
@@ -55,6 +57,8 @@ export default async function setup() {
     await db('PartnerFeature').insert([
       { key: 'trainer.e2e_slots', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'limit', limitKind: 'stock', unit: 'slots', nameEn: 'Test slots (e2e)', defaultAccess: 'excluded', defaultLimit: 3, availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
       { key: 'trainer.e2e_extra', partnerTypes: ['trainer'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
+      // P6 centre run: a TEST gym capability the Free plan does not give, so a gym owner can order an add-on for it.
+      { key: 'gym.e2e_extra', partnerTypes: ['gym'], category: 'capacity', entitlementType: 'boolean', nameEn: 'Test extra capability (e2e, gym)', defaultAccess: 'excluded', availability: 'implemented', status: 'active', createdBy: 'e2e_setup' },
     ]).onConflict('key').ignore();
     const now = new Date();
     for (const [id, gymName] of [['uat_gym_arena', 'Arena Fitness (test)'], ['uat_gym_coast', 'Coast Gym (test)'], ['uat_gym_shared', 'Shared Studio (test)']]) {

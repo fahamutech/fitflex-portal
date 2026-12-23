@@ -84,6 +84,11 @@ if (flagOn) {
       // P5c: provider payment admin views and reconciliation on this isolated test database. No AzamPay credentials are
       // given, so nothing can be initiated and no provider is called; held cases are seeded by the spec as TEST rows.
       PARTNER_BILLING_PROVIDER: 'on', PARTNER_BILLING_PROVIDER_ADMIN: 'on', PARTNER_BILLING_PROVIDER_RECONCILE: 'on',
+      // P6: the partner "Plans & billing" centre and partner self-service plan changes (test accounts only). Partner checkout is
+      // on so the centre shows payments, but with no AzamPay credentials and initiation off no prompt can ever start.
+      PARTNER_COMMERCIAL_CENTRE: 'on', PARTNER_SUBSCRIPTION_SELF_SERVICE: 'on', PARTNER_BILLING_PROVIDER_CHECKOUT: 'on',
+      // P6: partner add-on ordering from the centre (test accounts only; live it stays off).
+      PARTNER_ADDONS_SELF_SERVICE: 'on',
       // P5b.1: collection reads through a read-only source identity and writes through an insert-only store identity, on
       // allowlisted databases only. Removal of ended runs stays a two-person request (switch on here, test data only).
       ...observationIdentities(databaseURL), PARTNER_OBSERVATION_REMOVAL: 'on',
@@ -99,7 +104,7 @@ process.env.FITFLEX_API_URL = apiURL;
 export default defineConfig({
   testDir: './tests/e2e',
   // The commercial centre first, then its Revenue section (partner billing).
-  testMatch: flagOn ? /partner-(commercial|billing|addons|usage|costs|intelligence|provider)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
+  testMatch: flagOn ? /partner-(commercial|billing|addons|usage|costs|intelligence|provider|centre)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,
   globalSetup: flagOn ? './tests/e2e/helpers/partner-commercial-setup.ts' : undefined,
   timeout: 120_000,
   expect: { timeout: 20_000 },
@@ -110,7 +115,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_USAGE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_COSTS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_INTELLIGENCE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING_LOOKUP=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_PROVIDER_PAYMENTS=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_PARTNER_COMMERCIAL=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_ADDONS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_USAGE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_COSTS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_INTELLIGENCE=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_BILLING_LOOKUP=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_PROVIDER_PAYMENTS=${flagOn ? 'true' : 'false'} NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE=${flagOn ? 'true' : 'false'} NEXT_DIST_DIR=.next-dev-partner-commercial-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: !process.env.CI, timeout: 120_000,
     },
   ] as never,
@@ -122,5 +127,6 @@ export default defineConfig({
     ...(flagOn ? [{ name: 'costs', testMatch: /partner-costs\.spec\.ts$/, dependencies: ['usage'], use: { ...devices['Desktop Chrome'] } }] : []),
     ...(flagOn ? [{ name: 'intelligence', testMatch: /partner-intelligence\.spec\.ts$/, dependencies: ['costs'], use: { ...devices['Desktop Chrome'] } }] : []),
     ...(flagOn ? [{ name: 'provider', testMatch: /partner-provider\.spec\.ts$/, dependencies: ['intelligence'], use: { ...devices['Desktop Chrome'] } }] : []),
+    ...(flagOn ? [{ name: 'centre', testMatch: /partner-centre\.spec\.ts$/, dependencies: ['provider'], use: { ...devices['Desktop Chrome'] } }] : []),
   ],
 });

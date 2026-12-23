@@ -262,10 +262,9 @@ test.describe('flag on', () => {
     await page.getByTestId('pc-submit-confirm').click();
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'with_fitflex');
     c = await cur();
-    // F-1: the reviewer who asked for changes is credited with the editable copy, so a second reviewer approves.
-    const self = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, adminC(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
-    expect(self.status).toBe(403);
-    const ok = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, admin2C(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
+    // F-1 / D-R112 (functions#490): a reviewer who asked for changes never becomes the author of the editable copy, so the
+    // same independent reviewer may approve the corrected submission (genuine self-approval stays refused in the backend specs).
+    const ok = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, adminC(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     await page.reload();
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'approved');
