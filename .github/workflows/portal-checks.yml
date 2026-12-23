@@ -309,6 +309,28 @@ jobs:
           LOYALTY_PARTNER_FLAG: 'false'
         run: npx playwright test --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner-off --reporter=list
 
+      # FitFlex Rewards M7-2/M7-3 partner campaigns (founder D-R113, 2026-12-23): real backend on its own throw-away
+      # database, synthetic seed, a reward-code key for this run only. No production host, secret or deploy.
+      - name: Run e2e (partner campaigns, flag on)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_loyalty_campaigns
+          LOYALTY_CAMPAIGNS_FLAG: 'true'
+        run: |
+          if ! grep -q "/handover" "$FITFLEX_FUNCTIONS_DIR/functions/loyalty-campaigns.mjs" 2>/dev/null; then
+            echo "::error::The backend under test has no M7-1 partner campaign routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
+          npx playwright test --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns --reporter=list
+
+      - name: Run e2e (partner campaigns, flag off)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          LOYALTY_CAMPAIGNS_FLAG: 'false'
+        run: npx playwright test --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns-off --reporter=list
+
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v4
