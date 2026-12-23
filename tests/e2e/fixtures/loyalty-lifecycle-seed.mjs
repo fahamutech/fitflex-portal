@@ -59,7 +59,7 @@ async function gym(name, allowedCategories = ['direct', 'platform_pass']) {
 }
 
 // The pilot allows one live campaign per gym, so each lifecycle state has its own synthetic gym, all of one owner.
-const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'cancelled', 'scheduled'];
+const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'cancelled', 'scheduled', 'pass', 'pending', 'passPending', 'term'];
 const G = {};
 for (const k of KEYS) G[k] = await gym(`${k} gym (e2e ${run})`);
 const gymL = G.active;
@@ -73,6 +73,10 @@ const plain = await user('gym_staff', { gymId: gymL, gymIds: all, aclPermissions
 const otherOwner = await user('gym_operator', { gymIds: [gymX], displayName: 'Fatuma Other Owner (e2e)' });
 const reviewer = await user('admin', { portalUser: true, aclPermissions: ['loyalty'], displayName: 'Rehema Reviewer (e2e)' });
 const reviewer2 = await user('admin', { portalUser: true, aclPermissions: ['loyalty'], displayName: 'Saidi Second Reviewer (e2e)' });
+// M7-4: an administrator connected to the `pending` gym (decides nothing there), one without `loyalty`, and a third reviewer.
+const affiliated = await user('admin', { portalUser: true, aclPermissions: ['loyalty'], gymIds: [G.pending], displayName: 'Tumaini Affiliated Reviewer (e2e)' });
+const noLoyalty = await user('admin', { portalUser: true, aclPermissions: ['users'], displayName: 'Upendo No Rewards Admin (e2e)' });
+const reviewer3 = await user('admin', { portalUser: true, aclPermissions: ['loyalty'], displayName: 'Vumilia Third Reviewer (e2e)' });
 
 // One clock for every service; moved forward to start campaigns and record visits.
 const startDay = R.eatDay(new Date(Date.now() + DAY));
@@ -95,12 +99,25 @@ async function approved(key, name, { days = 30, inventoryTotal = 10, stampsRequi
   let c = must(await svc.createDraft({ actor: O, gymId: G[key], body: {
     name: bi(name, `${name} (SW)`), description: bi('A stamp for every visit', 'Muhuri kwa kila ziara'), rewardName: bi('Gym towel', 'Taulo ya gym'),
     rewardDescription: bi('One FitFlex towel', 'Taulo moja ya FitFlex'), terms: bi('One reward per member. Not transferable. No cash value.', 'Zawadi moja kwa kila mwanachama.'),
-    stampsRequired, rewardValidityDays: 30, inventoryTotal, estimatedCostTzs: cost, startsAt: startDay, endsAt: lastDay, eligibleCategories: categories, welcomeCredits: 0, passWindowDays: 30, objective: 'attendance' } }), 'create').campaign;
+    stampsRequired, rewardValidityDays: 30, inventoryTotal, estimatedCostTzs: cost, startsAt: startDay, endsAt: lastDay, eligibleCategories: categories, welcomeCredits: 0, passWindowDays: 30, objective: 'attendance',
+    ...(categories.includes('platform_pass') ? { passVisitsRequired: 2 } : {}) } }), 'create').campaign;
   c = must(await svc.submit({ actor: O, gymId: G[key], campaignId: c.id, body: { version: c.version } }), 'submit').campaign;
-  c = must(await svc.approve({ actor: A1, campaignId: c.id, body: { version: c.version } }), 'approve').campaign;
+  // D-R101: terms reaching FitFlex Pass visitors need the reviewer's exposure acknowledgement (it sets the reviewed stock ceiling).
+  const ack = categories.includes('platform_pass') ? { passExposureAcknowledged: true, passExposureNote: 'e2e: Pass reach reviewed for this stock' } : {};
+  c = must(await svc.approve({ actor: A1, campaignId: c.id, body: { version: c.version, ...ack } }), 'approve').campaign;
   return c;
 }
 const row = id => db('LoyaltyCampaign').where({ id }).first();
+async function submitted(key, name, { inventoryTotal = 10, stampsRequired = 5, cost = 5000, categories = ['direct'], welcomeCredits = 0 } = {}) {
+  now = new Date();
+  const lastDay = R.eatDay(new Date(+T0 + 29 * DAY + 12 * HOUR));
+  let c = must(await svc.createDraft({ actor: O, gymId: G[key], body: {
+    name: bi(name, `${name} (SW)`), description: bi('Come in and collect stamps', 'Njoo ukusanye mihuri'), rewardName: bi('Free smoothie', 'Smoothie ya bure'),
+    rewardDescription: bi('One smoothie at the bar', 'Smoothie moja kwenye baa'), terms: bi('One reward per member. No cash value.', 'Zawadi moja kwa kila mwanachama. Haina thamani ya pesa.'),
+    stampsRequired, rewardValidityDays: 30, inventoryTotal, estimatedCostTzs: cost, startsAt: startDay, endsAt: lastDay, eligibleCategories: categories, welcomeCredits, passWindowDays: 30, objective: 'new_customers',
+    ...(categories.includes('platform_pass') ? { passVisitsRequired: 2 } : {}) } }), 'create').campaign;
+  return must(await svc.submit({ actor: O, gymId: G[key], campaignId: c.id, body: { version: c.version } }), 'submit').campaign;
+}
 async function member(g = gymL) {
   const u = await user('member');
   await db('Subscription').insert({ id: uid('sub'), memberId: u, type: 'direct_sub', tier: 'standard', status: 'active', startedAt: new Date(+T0 - 5 * DAY), cycleStartedAt: new Date(+T0 - 5 * DAY),
@@ -128,17 +145,23 @@ C.revision = (await approved('revision', 'Morning visits', { stampsRequired: 5, 
 // running with a revision FitFlex sent back with required changes
 C.revRejected = (await approved('revRejected', 'Weekend challenge', { stampsRequired: 4, inventoryTotal: 8, cost: 3000 })).id;
 // running, members committed — for pause/resume, inventory increase and closure
-C.ops = (await approved('ops', 'Ten visits this month', { stampsRequired: 10, inventoryTotal: 5, cost: 8000 })).id;
+C.ops = (await approved('ops', 'Ten visits this month', { stampsRequired: 10, inventoryTotal: 3, cost: 8000 })).id; // 3 members join: all stock committed
+C.pass = (await approved('pass', 'Pass visitors club', { stampsRequired: 4, inventoryTotal: 12, cost: 3000, categories: ['direct', 'platform_pass'] })).id;
 // running, suspended by FitFlex (partners cannot resume)
 C.suspended = (await approved('suspended', 'Evening classes', { stampsRequired: 6, inventoryTotal: 6, cost: 2000 })).id;
 // running, enrolment already closed
 C.closed = (await approved('closed', 'Holiday stamps', { stampsRequired: 4, inventoryTotal: 6, cost: 2500 })).id;
 // cancelled before it started (ended view)
+C.term = (await approved('term', 'Strong in December', { stampsRequired: 5, inventoryTotal: 10, cost: 7000 })).id; // M7-4 termination
 C.cancelled = (await approved('cancelled', 'Old idea', { stampsRequired: 3, inventoryTotal: 5, cost: 1000 })).id;
 must(await svc.cancel({ actor: O, gymId: G.cancelled, campaignId: C.cancelled, body: { version: (await row(C.cancelled)).version, reason: 'We changed our plans for this month' } }), 'cancel');
 await startAll();
 // scheduled (not started), nothing committed → can be cancelled. Created after the start run so it stays scheduled.
 C.scheduled = (await approved('scheduled', 'New year starter', { stampsRequired: 3, inventoryTotal: 10, cost: 1000 })).id;
+
+// M7-4: first-time campaigns waiting for FitFlex (direct; and one reaching Pass visitors)
+C.pending = (await submitted('pending', 'Bring a friend month', { stampsRequired: 4, inventoryTotal: 15, cost: 4500, welcomeCredits: 1 })).id;
+C.passPending = (await submitted('passPending', 'Pass to member', { stampsRequired: 4, inventoryTotal: 9, cost: 3500, categories: ['direct', 'platform_pass'] })).id;
 
 const M = {};
 // active: zero, partial, complete
@@ -154,6 +177,11 @@ must(await red.issueEnrolment(eDone), 'issue');
 for (let i = 0; i < 3; i += 1) {
   const u = await member(G.ops); now = new Date(+T0 + 3 * HOUR); await join(C.ops, u);
   if (i === 0) await stamp(u, new Date(+T0 + 1 * DAY + 8 * HOUR), G.ops);
+}
+// term: two members, one with progress (M7-4 termination impact)
+for (let i = 0; i < 2; i += 1) {
+  const u = await member(G.term); now = new Date(+T0 + 3 * HOUR); await join(C.term, u);
+  if (i === 0) await stamp(u, new Date(+T0 + 1 * DAY + 7 * HOUR), G.term);
 }
 // closed: one member, then the owner closes enrolment
 { const u = await member(G.closed); now = new Date(+T0 + 3 * HOUR); await join(C.closed, u); }
@@ -183,6 +211,6 @@ now = new Date(+T0 + 6 * HOUR);
 now = new Date();
 
 console.log = real;
-console.log(JSON.stringify({ run, G, gymL, gymX, owner, manager, redeemer, both, plain, otherOwner, reviewer, reviewer2, C, M }));
+console.log(JSON.stringify({ run, G, gymL, gymX, owner, manager, redeemer, both, plain, otherOwner, reviewer, reviewer2, reviewer3, affiliated, noLoyalty, C, M }));
 await db.destroy();
 process.exit(0);

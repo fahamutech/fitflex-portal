@@ -6,8 +6,9 @@ import { campaignApi, editableTerms, formatTzs, stageOf, STAGES, type Campaign, 
 import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, StatusBadge, useTx } from './common';
 import { MemberPreviewPanel } from './preview';
 import { StatusExplainer, TermsPanel } from './lifecycle';
+import { Operations } from './operations';
 
-const TABS = ['overview', 'preview', 'history'] as const;
+const TABS = ['overview', 'manage', 'preview', 'history'] as const;
 const KNOWN_STATUS = ['draft', 'rejected', 'pending_approval', 'scheduled', 'active', 'paused', 'closing', 'completed', 'cancelled', 'approved', 'withdrawn', 'superseded'];
 type Tab = typeof TABS[number];
 
@@ -83,7 +84,7 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
       {msg && <Alert tone={msg.tone}><span data-testid="pc-d-msg">{msg.text}</span></Alert>}
       {err && <Alert tone="error">{err}</Alert>}
 
-      <Tabs label={tx('pc.d.stage')} idBase="pcd" value={tab} onChange={k => setTab(k)} items={TABS.map(k => ({ key: k, label: tx(k === 'overview' ? 'pc.d.stage' : `pc.d.${k}`) }))} />
+      <Tabs label={tx('pc.d.stage')} idBase="pcd" value={tab} onChange={k => setTab(k)} items={TABS.filter(k => k !== 'manage' || !!c.currentTerms).map(k => ({ key: k, label: tx(k === 'overview' ? 'pc.d.stage' : `pc.d.${k}`) }))} />
       <TabPanel idBase="pcd" tabKey="overview" active={tab === 'overview'}>
         <div className="space-y-4">
           {showChanges && <Alert tone="warning"><div data-testid="pc-changes">
@@ -141,6 +142,10 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
           <p className="text-xs text-[var(--color-fg-quaternary)]">{tx('pc.d.cancelHint')}</p>
         </div>
       </TabPanel>
+      {/* M7-3b: running the campaign (stock, pause, closing, cancelling), once terms have been approved. */}
+      {c.currentTerms && <TabPanel idBase="pcd" tabKey="manage" active={tab === 'manage'}>
+        {tab === 'manage' && <Operations c={c} settings={settings} tx={tx} onChanged={load} />}
+      </TabPanel>}
       <TabPanel idBase="pcd" tabKey="preview" active={tab === 'preview'}>
         {tab === 'preview' && <MemberPreviewPanel gymId={gymId} campaignId={c.id} version={c.version} />}
       </TabPanel>

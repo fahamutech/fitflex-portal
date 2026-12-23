@@ -38,8 +38,31 @@ export function Dashboard({ gymId, settings, onNew, onOpen }: { gymId: string; s
   if (err && !ov) return <Alert tone="error"><span data-testid="pc-dash-error">{err}</span> <Button size="sm" variant="secondary" className="ms-3" onClick={() => void load()}>{tx('pc.retry')}</Button></Alert>;
   if (!ov) return <div className="grid gap-4 sm:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>;
   const rows = ov.campaigns;
+  // M7-3 item 27: ended campaigns (completed, cancelled) are kept as records, apart from the current ones.
+  const ENDED = ['completed', 'cancelled'];
+  const current = rows.filter(r => !ENDED.includes(r.status)); const ended = rows.filter(r => ENDED.includes(r.status));
   const role = settings.you.role === 'owner' ? 'owner' : 'manager';
 
+  const renderList = (list: typeof rows) => (
+      <ul className="grid gap-3 md:grid-cols-2">
+              {list.map(r => (
+                <li key={r.id}><Card data-testid="pc-row" data-id={r.id}><CardContent className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-semibold">{pickBi(r.name, locale) || '—'}</h3>
+                      <p className="truncate text-sm text-[var(--color-fg-tertiary)]">{pickBi(r.rewardName, locale)}</p>
+                    </div>
+                    <StatusBadge status={r.displayStatus} tx={tx} />
+                  </div>
+                  <p className="text-sm">{tx('pc.dash.dates', { start: fmtDay(r.startsAt, locale), end: fmtLastDay(r.endsAt, locale) })}</p>
+                  {r.inventory && ['scheduled', 'active', 'paused', 'closing'].includes(r.status) && <p className="text-sm text-[var(--color-fg-tertiary)]">
+                    {tx('pc.dash.members.count', { count: r.activeMembers })} · {tx('pc.dash.inventory', { committed: r.inventory.committed, total: r.inventory.total })}</p>}
+                  {r.attention.length > 0 && <div className="flex flex-wrap gap-1.5">{r.attention.map(a => <Badge key={a} tone={WARN_ATT.has(a) ? 'warning' : 'info'}>{tx(`pc.att.${a}`)}</Badge>)}</div>}
+                  <Button size="sm" variant="secondary" onClick={() => onOpen(r.id)} aria-label={`${tx('pc.dash.open')}: ${pickBi(r.name, locale)}`}>{tx('pc.dash.open')}</Button>
+                </CardContent></Card></li>
+              ))}
+            </ul>
+  );
   return (
     <div className="space-y-6" data-testid="pc-dashboard">
       <p className="text-sm text-[var(--color-fg-tertiary)]" data-testid="pc-role">{tx(`pc.you.${role}`)}</p>
@@ -85,27 +108,15 @@ export function Dashboard({ gymId, settings, onNew, onOpen }: { gymId: string; s
           </section>
           <section aria-labelledby="pc-list-h" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="pc-list-h" className="text-lg font-semibold">{tx('pc.dash.list')}</h2>
+              <h2 id="pc-list-h" className="text-lg font-semibold">{tx('pc.o.current.title')}</h2>
               {canCreate && <Button onClick={onNew} data-testid="pc-new">{tx('pc.new')}</Button>}
             </div>
-            <ul className="grid gap-3 md:grid-cols-2">
-              {rows.map(r => (
-                <li key={r.id}><Card data-testid="pc-row" data-id={r.id}><CardContent className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate font-semibold">{pickBi(r.name, locale) || '—'}</h3>
-                      <p className="truncate text-sm text-[var(--color-fg-tertiary)]">{pickBi(r.rewardName, locale)}</p>
-                    </div>
-                    <StatusBadge status={r.displayStatus} tx={tx} />
-                  </div>
-                  <p className="text-sm">{tx('pc.dash.dates', { start: fmtDay(r.startsAt, locale), end: fmtLastDay(r.endsAt, locale) })}</p>
-                  {r.inventory && ['scheduled', 'active', 'paused', 'closing'].includes(r.status) && <p className="text-sm text-[var(--color-fg-tertiary)]">
-                    {tx('pc.dash.members.count', { count: r.activeMembers })} · {tx('pc.dash.inventory', { committed: r.inventory.committed, total: r.inventory.total })}</p>}
-                  {r.attention.length > 0 && <div className="flex flex-wrap gap-1.5">{r.attention.map(a => <Badge key={a} tone={WARN_ATT.has(a) ? 'warning' : 'info'}>{tx(`pc.att.${a}`)}</Badge>)}</div>}
-                  <Button size="sm" variant="secondary" onClick={() => onOpen(r.id)} aria-label={`${tx('pc.dash.open')}: ${pickBi(r.name, locale)}`}>{tx('pc.dash.open')}</Button>
-                </CardContent></Card></li>
-              ))}
-            </ul>
+            {current.length === 0 ? <p className="text-sm text-[var(--color-fg-quaternary)]" data-testid="pc-current-none">{tx('pc.o.current.none')}</p> : renderList(current)}
+          </section>
+          <section aria-labelledby="pc-ended-h" className="space-y-2" data-testid="pc-ended">
+            <h2 id="pc-ended-h" className="text-lg font-semibold">{tx('pc.o.ended.title')}</h2>
+            {ended.length === 0 ? <p className="text-sm text-[var(--color-fg-quaternary)]">{tx('pc.o.ended.none')}</p>
+              : <details data-testid="pc-ended-list"><summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">{tx('pc.o.ended.count', { count: ended.length })}</summary>{renderList(ended)}</details>}
           </section>
         </>
       )}
