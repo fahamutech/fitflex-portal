@@ -250,6 +250,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
+  // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
+  ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
   ...(LOYALTY_REDEMPTION_CASES ? [{ href: '/admin/loyalty-cases', labelKey: 'admin.nav.loyaltyCases', icon: Scale, groupKey: 'nav.group.trust', aclScope: 'loyalty', aclAny: ['loyalty_redemption_admin'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
@@ -326,7 +328,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
-  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
+  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
   ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
@@ -967,7 +969,7 @@ export function Shell({ children }: { children: ReactNode }) {
       if (matchedItem?.aclScope && !scopesOf(matchedItem).some(hasPermission)) {
         const firstAllowed = ADMIN_NAV.find(i => !i.aclScope || scopesOf(i).some(hasPermission));
         const to = firstAllowed?.href ?? '/admin';
-        return to === path ? null : to;
+          return to === path ? null : to;
       }
     }
     return null;
