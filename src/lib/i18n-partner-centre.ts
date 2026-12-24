@@ -25,7 +25,7 @@ const en = {
   'pcc.err.invoice_already_issued': 'FitFlex has already issued the invoice, so the request cannot be withdrawn here. Send an enquiry instead.',
   'pcc.err.reason_required': 'Please give a short reason (at least 5 characters).',
   'pcc.err.too_many_open_enquiries': 'You have {max} open questions. Wait for an answer before opening another. Payment and invoice problems can still be reported.',
-  'pcc.err.too_many_open_financial_enquiries': 'You have {max} open payment questions. FitFlex finance will answer those first.',
+  'pcc.err.too_many_open_financial_enquiries': 'You have {max} open payment questions. To report a new payment problem, open it from the invoice or payment it is about, or add to one of your open questions.',
   'pcc.err.duplicate_enquiry': 'You already asked this in {reference}. Add to that conversation instead.',
   'pcc.err.billing_owner_not_designated': 'FitFlex has not yet recorded who pays for this gym, so plans and add-ons cannot be bought here. Your gym keeps everything it has now. Ask FitFlex to set the billing owner.',
   'pcc.err.setup_under_review': 'Your billing details are being reviewed. You can change them if FitFlex asks for a correction.',
