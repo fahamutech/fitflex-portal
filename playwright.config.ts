@@ -85,6 +85,7 @@ export default defineConfig({
   // Run by their own playwright.*.config.ts: a build flag is fixed when the portal starts, and each spec here needs its own value.
   testIgnore: [
     /events-[a-z0-9-]+\.spec\.ts$/,
+    /assistant-knowledge\.spec\.ts$/,
     /partner-media\.spec\.ts$/,
     /web-checkin\.spec\.ts$/,
     /web-gym-profile\.spec\.ts$/,
