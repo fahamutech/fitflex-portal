@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, Input, Select, Spinner, Textarea } from '@/components/shared';
-import { formatTzs } from '@/lib/loyalty-campaigns';
+import { formatTzs, REJECTION_CATEGORIES } from '@/lib/loyalty-campaigns';
 import {
   adminCampaignApi, HOLD_KINDS, type AdminCampaign, type AdminHistoryEntry, type AdminTerms, type Commitment, type RequiredChange,
 } from '@/lib/loyalty-admin-campaigns';
@@ -194,7 +194,7 @@ function Decision({ c, tx, me, onDone }: { c: AdminCampaign; tx: Tx; me: string;
   const open = c.openTerms!;
   const [mode, setMode] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState(''); const [note, setNote] = useState(''); const [ack, setAck] = useState(false); const [ackNote, setAckNote] = useState('');
-  const [changes, setChanges] = useState<RequiredChange[]>([{ field: '', message: '' }]);
+  const [changes, setChanges] = useState<RequiredChange[]>([{ field: '', message: '' }]); const [category, setCategory] = useState('');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   const mine = [open.createdBy, open.submittedBy, c.createdBy].includes(me);
   const pass = reachesPass(open);
@@ -208,13 +208,14 @@ function Decision({ c, tx, me, onDone }: { c: AdminCampaign; tx: Tx; me: string;
         await onDone(tx('ac.d.approved'));
       } else {
         const rc = changes.filter(x => x.message.trim()).map(x => ({ ...(x.field ? { field: x.field } : {}), message: x.message.trim() }));
-        await adminCampaignApi.reject(token, c.id, { version: c.version, reason: reason.trim(), ...(rc.length ? { requiredChanges: rc } : {}), ...(note.trim() ? { internalNote: note.trim() } : {}) });
+        await adminCampaignApi.reject(token, c.id, { version: c.version, reasonCategory: category, reason: reason.trim(), requiredChanges: rc, ...(note.trim() ? { internalNote: note.trim() } : {}) });
         await onDone(tx('ac.d.rejected'));
       }
     } catch (e) { const x = explainA(e, tx); setMsg(x.message); if (x.code === 'version_conflict') await onDone(x.message, 'error'); }
     finally { setBusy(false); }
   };
-  const ready = mode === 'approve' ? (!pass || (ack && ackNote.trim().length >= 3)) : reason.trim().length >= 3 && changes.every(x => !x.message.trim() || x.message.trim().length >= 3);
+  const ready = mode === 'approve' ? (!pass || (ack && ackNote.trim().length >= 3)) // D-R129: a category, a real explanation and at least one change the gym can act on.
+    : !!category && reason.trim().length >= 10 && changes.some(x => x.message.trim().length >= 3) && changes.every(x => !x.message.trim() || x.message.trim().length >= 3);
   return (
     <Section title={tx('ac.sec.decide')} id="ac-decide">
       {mine && <Alert tone="warning"><span data-testid="ac-self">{tx('ac.d.self')}</span></Alert>}
@@ -224,16 +225,22 @@ function Decision({ c, tx, me, onDone }: { c: AdminCampaign; tx: Tx; me: string;
         <Button variant={mode === 'reject' ? 'primary' : 'secondary'} onClick={() => setMode('reject')} data-testid="ac-reject-open">{tx('ac.d.reject')}</Button>
       </div>
       {mode && <div className="space-y-3">
-        <Field label={tx(mode === 'approve' ? 'ac.d.reason.gym.optional' : 'ac.d.reason.gym')} required={mode === 'reject'}>
+        {mode === 'reject' && <div className="w-full sm:w-80"><Field label={tx('ac.d.category')} required>
+          <Select value={category} onChange={e => setCategory(e.target.value)} data-testid="ac-reject-category">
+            <option value="">{tx('ac.d.category.pick')}</option>{REJECTION_CATEGORIES.map(k => <option key={k} value={k}>{tx(`ac.d.cat.${k}`)}</option>)}
+          </Select>
+        </Field></div>}
+        <Field label={tx(mode === 'approve' ? 'ac.d.reason.gym.optional' : 'ac.d.reason.gym')} required={mode === 'reject'} hint={mode === 'reject' ? tx('ac.d.reason.hint') : undefined}>
           <Textarea rows={2} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} data-testid="ac-reason" />
         </Field>
         {mode === 'reject' && <fieldset className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-secondary)] p-3" data-testid="ac-changes">
           <legend className="px-1 text-sm font-medium">{tx('ac.d.changes')}</legend>
+          <p className="text-xs text-[var(--color-fg-tertiary)]">{tx('ac.d.changes.hint')}</p>
           {changes.map((ch, i) => (
             <div key={i} className="flex flex-wrap items-end gap-2">
               <div className="w-full sm:w-48"><Field label={tx('ac.d.change.field')}>
                 <Select value={ch.field ?? ''} onChange={e => setChanges(cs => cs.map((x, j) => (j === i ? { ...x, field: e.target.value } : x)))} data-testid={`ac-change-field-${i}`}>
-                  <option value="">—</option>{CHANGE_FIELDS.map(([f, k]) => <option key={f} value={f}>{tx(k)}</option>)}
+                  <option value="">{tx('ac.d.change.general')}</option>{CHANGE_FIELDS.map(([f, k]) => <option key={f} value={f}>{tx(k)}</option>)}
                 </Select>
               </Field></div>
               <div className="min-w-0 flex-1"><Field label={tx('ac.d.change.message')}>

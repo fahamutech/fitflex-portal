@@ -252,6 +252,20 @@ const en = {
   'ac.e.feature_disabled': 'Reward campaigns are switched off on this server.',
   'ac.e.generic': 'Something went wrong. Please try again.',
   'ac.e.network': "We couldn't reach FitFlex. Check your connection and try again.",
+  // M7-5 defect closure — D-R129 rejection contract
+  'ac.d.category': 'Reason category (shown to the gym)',
+  'ac.d.category.pick': 'Choose a category',
+  'ac.d.reason.hint': 'At least 10 characters. Write it for the gym: say what is wrong and why.',
+  'ac.d.change.general': 'Whole campaign (general)',
+  'ac.d.changes.hint': 'Add at least one change the gym can act on. Choose a field, or leave it as the whole campaign.',
+  'ac.d.cat.information_unclear': 'Information is unclear or incomplete',
+  'ac.d.cat.reward_details': 'Reward details',
+  'ac.d.cat.eligibility_rules': 'Who can take part',
+  'ac.d.cat.dates_duration': 'Dates or duration',
+  'ac.d.cat.stock_or_cost': 'Number of rewards or cost',
+  'ac.d.cat.content_or_image': 'Wording or image',
+  'ac.d.cat.policy_compliance': 'FitFlex Rewards rules',
+  'ac.d.cat.other': 'Other',
 };
 
 const sw: Record<keyof typeof en, string> = {
@@ -497,6 +511,20 @@ const sw: Record<keyof typeof en, string> = {
   'ac.e.feature_disabled': 'Kampeni za zawadi zimezimwa kwenye seva hii.',
   'ac.e.generic': 'Kuna tatizo. Tafadhali jaribu tena.',
   'ac.e.network': 'Hatukuweza kufikia FitFlex. Angalia muunganisho wako na ujaribu tena.',
+  // M7-5 defect closure — D-R129 rejection contract (Swahili: DRAFT pending native review)
+  'ac.d.category': 'Aina ya sababu (inaonyeshwa kwa gym)',
+  'ac.d.category.pick': 'Chagua aina',
+  'ac.d.reason.hint': 'Angalau herufi 10. Iandike kwa ajili ya gym: eleza tatizo na sababu yake.',
+  'ac.d.change.general': 'Kampeni nzima (jumla)',
+  'ac.d.changes.hint': 'Ongeza angalau badiliko moja ambalo gym inaweza kulifanyia kazi. Chagua sehemu, au acha iwe kampeni nzima.',
+  'ac.d.cat.information_unclear': 'Taarifa haziko wazi au hazijakamilika',
+  'ac.d.cat.reward_details': 'Maelezo ya zawadi',
+  'ac.d.cat.eligibility_rules': 'Nani anaweza kushiriki',
+  'ac.d.cat.dates_duration': 'Tarehe au muda',
+  'ac.d.cat.stock_or_cost': 'Idadi ya zawadi au gharama',
+  'ac.d.cat.content_or_image': 'Maneno au picha',
+  'ac.d.cat.policy_compliance': 'Kanuni za FitFlex Rewards',
+  'ac.d.cat.other': 'Nyingine',
 };
 
 export const loyaltyAdminCampaignMessages = { en, sw };
