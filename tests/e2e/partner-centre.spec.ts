@@ -283,6 +283,26 @@ test.describe('Partner Plans & billing (P6)', () => {
     // Not confirmed: the mocked pack does not exist on the server (the backend OD-1 spec covers ordering a real pack).
   });
 
+  test('P7.0 L-1: billing details from an owner with no billing authority cannot be approved; nothing changes', async ({ browser }) => {
+    // An owner whose only gym has no designated billing owner (a partly designated owner may be approved: usage-only authority).
+    const g = `uat_p70_g3_${run}`; const o = `uat_p70_nobo_${run}`; const now = new Date();
+    await withDb(async (db) => {
+      await db('Gym').insert({ id: g, name: `P7 Test Gym C ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }).onConflict('id').ignore();
+      await db('User').insert({ id: o, userType: 'gym_operator', displayName: `P7 Owner C ${run} (test)`, email: `${o}@example.test`, accountStatus: 'active', gymId: g, gymIds: [g], updatedAt: now }).onConflict('id').ignore();
+    });
+    own[o] = { token: need()('jsonwebtoken').sign({ sub: o, userType: 'gym_operator' }, process.env.PC_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: o, userType: 'gym_operator', gymIds: [g] } };
+    const sent = await api(o, 'POST', '/partner/centre/billing-setup', { legalName: `P7 Test Owner ${run} Ltd`, addressLine: 'Plot 2, Test Street', region: 'Dar es Salaam' });
+    const fin = await browser.newPage();
+    await open(fin, 'uat_billing', '/admin/commercial#revenue');
+    await fin.locator('#rev-tab-setups').click();
+    await fin.locator('[data-testid^="pcc-sadm-SET-"]').filter({ hasText: `P7 Test Owner ${run} Ltd` }).getByRole('button').click();
+    await fin.getByTestId('pcc-sadm-approve').click();
+    await expect(fin.getByTestId('pcc-sadm-review')).toContainText('not the designated billing owner');
+    await fin.close();
+    const after = await api(o, 'GET', '/partner/centre/billing-setup');
+    expect(after.state).toBe(sent.state ?? 'pending_review');
+  });
+
   test('gym staff see what the plan includes, and nothing about money, plans or enquiries', async ({ page }) => {
     await open(page, ids.staff, '/owner/billing');
     await expect(page.getByTestId('pcc-centre')).toBeVisible();

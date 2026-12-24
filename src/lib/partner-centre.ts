@@ -213,6 +213,8 @@ export const setupAdminApi = {
   list: (token: string, status = 'submitted') => request<{ setups: BillingSetup[] }>(`/admin/partner-billing/setups${qs({ status })}`, {}, token),
   approve: (token: string, id: string) => request<{ setup: BillingSetup; jurisdiction: { filed: boolean; reason?: string } }>(`/admin/partner-billing/setups/${seg(id)}/approve`, post(), token),
   correction: (token: string, id: string, reason: string) => request<{ setup: BillingSetup }>(`/admin/partner-billing/setups/${seg(id)}/correction`, post({ reason }), token),
+  /** P7.0 L-3: file (or link) the requested tax configuration of an approved setup; repeating it never files twice. */
+  fileJurisdiction: (token: string, id: string) => request<{ setup: BillingSetup; jurisdiction: { filed: boolean; reason?: string; alreadyFiled?: boolean; linked?: boolean } }>(`/admin/partner-billing/setups/${seg(id)}/file-jurisdiction`, post(), token),
 };
 
 /** A key for one checkout click: stays the same if that click is retried, so AzamPay is never asked twice. */

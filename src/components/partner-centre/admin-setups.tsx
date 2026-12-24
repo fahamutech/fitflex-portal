@@ -20,7 +20,7 @@ export function AdminSetupsView() {
     <div className="space-y-3" data-testid="pcc-admin-setups">
       <Alert tone="info">{tp('pcc.sadm.note')}</Alert>
       {!canReview && <Small>{tp('pcc.sadm.readOnly')}</Small>}
-      <Segmented value={status} onChange={setStatus} options={[['submitted', tp('pcc.sadm.filter.submitted')], ['correction_required', tp('pcc.sadm.filter.correction_required')], ['approved', tp('pcc.sadm.filter.approved')]]} />
+      <Segmented value={status} onChange={setStatus} options={[['submitted', tp('pcc.sadm.filter.submitted')], ['correction_required', tp('pcc.sadm.filter.correction_required')], ['approved', tp('pcc.sadm.filter.approved')], ['needs_filing', tp('pcc.sadm.filter.needs_filing')]]} />
       <Card><CardContent className="pt-5">
         <Load load={() => setupAdminApi.list(token!, status)} deps={[token, status, n]}>
           {(d) => d.setups.length === 0 ? <Small>{tp('pcc.none')}</Small> : (
@@ -54,6 +54,11 @@ function Review({ s, canReview, onClose }: { s: BillingSetup; canReview: boolean
     try { const r = (await fn()) as { jurisdiction?: { filed: boolean; reason?: string } }; setDone(true); setNote({ tone: 'success', text: ok(r) }); } catch (e) { setNote({ tone: 'error', text: refusal(tp, has, e) }); }
   };
   const live = canReview && s.state === 'pending_review' && !done;
+  // P7.0 L-3: an approved setup whose requested tax configuration was not filed can be filed (or linked) here.
+  const fileable = canReview && s.state === 'approved' && Boolean(s.requestedJurisdiction) && !done;
+  type Filed = { jurisdiction?: { filed: boolean; reason?: string; alreadyFiled?: boolean; linked?: boolean } };
+  const filedText = (r: Filed) => tp(r.jurisdiction?.alreadyFiled ? 'pcc.sadm.alreadyFiled' : r.jurisdiction?.filed ? 'pcc.sadm.filed'
+    : r.jurisdiction?.reason === 'commercial_maker_required' ? 'pcc.sadm.approvedNeedsCommercial' : r.jurisdiction?.reason === 'already_applies' ? 'pcc.sadm.alreadyApplies' : 'pcc.sadm.nothingToFile');
   return (
     <Dialog open onClose={onClose} title={tp('pcc.sadm.title')} size="lg" sheetOnMobile testId="pcc-sadm-review">
       <div className="space-y-2 text-sm">
@@ -72,6 +77,7 @@ function Review({ s, canReview, onClose }: { s: BillingSetup; canReview: boolean
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>{tp('pcc.close')}</Button>
           {live && <Button variant="secondary" disabled={reason.trim().length < 5} onClick={() => void run(() => setupAdminApi.correction(token!, s.id, reason.trim()), () => tp('pcc.sadm.corrected'))} data-testid="pcc-sadm-correct">{tp('pcc.sadm.correct')}</Button>}
+          {fileable && <Button variant="secondary" onClick={() => void run(() => setupAdminApi.fileJurisdiction(token!, s.id), r => filedText(r as Filed))} data-testid="pcc-sadm-file">{tp('pcc.sadm.file')}</Button>}
           {live && <Button onClick={() => void run(() => setupAdminApi.approve(token!, s.id), r => tp(r.jurisdiction?.filed ? 'pcc.sadm.approvedFiled' : r.jurisdiction?.reason === 'commercial_maker_required' ? 'pcc.sadm.approvedNeedsCommercial' : 'pcc.sadm.approved'))} data-testid="pcc-sadm-approve">{tp('pcc.sadm.approve')}</Button>}
         </DialogFooter>
       </div>

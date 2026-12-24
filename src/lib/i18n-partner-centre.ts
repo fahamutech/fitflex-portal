@@ -273,6 +273,11 @@ const en = {
   'pcc.adm.pri.source.staff': 'set by FitFlex', 'pcc.adm.pri.source.category': 'suggested by the category', 'pcc.adm.pri.source.default': 'default',
   'pcc.adm.pri.label': 'Priority', 'pcc.adm.pri.reason': 'Why (kept in the history)', 'pcc.adm.pri.set': 'Change priority', 'pcc.adm.pri.saved': 'Priority changed. The history keeps the earlier one.',
   'pcc.err.invalid_priority': 'Choose one of the listed priorities.',
+  // P7.0 closure L-1 / L-3: approval needs billing authority; a missed tax filing can be filed again without duplicates.
+  'pcc.sadm.filter.needs_filing': 'Tax filing missing', 'pcc.sadm.file': 'File the tax configuration request',
+  'pcc.sadm.filed': 'Filed. A tax configuration request is waiting for a second person.', 'pcc.sadm.alreadyFiled': 'Already filed. Nothing new was created.',
+  'pcc.sadm.alreadyApplies': 'This tax configuration already applies to the account.', 'pcc.sadm.nothingToFile': 'There is nothing to file for these details.',
+  'pcc.err.billing_authority_required': 'This owner is not the designated billing owner of their gym(s). FitFlex must record the billing owner before these details can be approved. Nothing was changed.',
 };
 
 export const partnerCentreMessages = { en, sw: en };
