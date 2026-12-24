@@ -25,15 +25,21 @@ export interface CentreSubscription {
   invoice: { id: string | null; status: string } | null;
 }
 export interface CentreSections {
-  entitlements: boolean; plans?: boolean; subscriptionActions?: boolean; billing?: boolean; addOns?: boolean; addOnOrdering?: boolean;
+  entitlements: boolean; plans?: boolean; subscriptionActions?: boolean; billing?: boolean; addOns?: boolean; addOnOrdering?: boolean; usagePackOrdering?: boolean;
   usage?: boolean; payments?: boolean; providerCheckout?: boolean; enquiries?: boolean; notices?: boolean;
 }
 export interface CentreMoney {
   currency: 'TZS'; payableNowTzs: number; openInvoices: number; overdueInvoices: number; nextDueAt: string | null; accountCreditTzs: number; creditIsCash: false;
   underReview: { count: number; tzs: number }; outcomeUnknown: number; paidNotApplied: { count: number; tzs: number }; nextRenewalAt: string | null;
 }
+export interface UsageScope {
+  eligibleGyms: { id: string; name: string | null }[];
+  excludedGyms: { id: string; name: string | null; reason: 'billing_owner_not_designated' | 'billed_to_another_owner' | string }[];
+}
 export interface CentreOverview {
-  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true; billingOwnerNotDesignated?: true; billingAuthority?: string };
+  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true; billingOwnerNotDesignated?: true; billingAuthority?: string;
+    /** P7.0 closure §3 (OD-1): set only for a partly designated owner; server-decided. */
+    usagePurchasingOnly?: true; usageScope?: UsageScope };
   billingSetup?: { state: SetupState; taxConfigured: boolean };
   plan: PlanRef; isDefaultPlan: boolean; entitlementCounts: Partial<Record<FeatureStatus, number>>; protectedBenefits: boolean;
   sections: CentreSections; subscription?: CentreSubscription | null; money?: CentreMoney | null; recentNotices?: { id: string; template: string; createdAt: string }[];
@@ -121,6 +127,8 @@ export interface AddOnOffer {
   addOn: { id: string; key: string; name: string; nameSw: string | null; description: string | null; family: string };
   version: { id: string; kind: string; billingModel: string; billingPeriod: string | null; minQuantity: number; maxQuantity: number | null; durationDays: number | null };
   prices: { billingPeriod: string; priceTzs: number }[]; forSale: boolean; eligible: boolean; reason: string | null; heldQuantity: number;
+  /** P7.0 closure §3: a prepaid usage pack that grants nothing account-wide. */
+  usageOnly?: boolean;
 }
 export interface AddOnHeld {
   id: string; addOnId: string; status: string; source: string; quantity: number; billingPeriod: string | null; currentPeriodEnd: string | null; graceEndsAt: string | null;

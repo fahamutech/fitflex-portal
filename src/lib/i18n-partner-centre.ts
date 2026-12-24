@@ -254,6 +254,16 @@ const en = {
   'pcc.sadm.approved': 'Approved.', 'pcc.sadm.approvedFiled': 'Approved. A tax configuration request is waiting for a second person.', 'pcc.sadm.approvedNeedsCommercial': 'Approved. The requested tax configuration must be filed by someone with commercial configuration access.', 'pcc.sadm.corrected': 'Correction asked.',
   'pcc.sadm.readOnly': 'You can read billing details. Reviewing needs the partner billing permission.',
   'pcc.sadm.submitted': 'Sent', 'pcc.err.setup_not_under_review': 'This was already reviewed.', 'pcc.err.reviewer_must_differ': 'Someone else must review details you sent yourself.',
+  // P7.0 closure §3 (OD-1): a partly designated owner buys usage packs only, at the gyms the server names.
+  'pcc.ao.usageOnlyBadge': 'Usage pack: used only at the gyms you are billing owner for',
+  'pcc.ao.accountWideBadge': 'Account-wide: applies to every gym on this account',
+  'pcc.ao.needsAllGyms': 'Needs you to be the billing owner of every gym on this account',
+  'pcc.ao.scopeTitle': 'Where usage packs apply',
+  'pcc.ao.scopeIntro': 'You are the billing owner of some of your gyms, not all. You can buy prepaid usage packs: they are used only at the gyms listed under "Used at". Plans and account-wide add-ons need a billing owner for every gym; FitFlex records that decision.',
+  'pcc.ao.scopeEligible': 'Used at', 'pcc.ao.scopeExcluded': 'Not covered',
+  'pcc.ao.scopeReason.billing_owner_not_designated': 'no billing owner decided yet', 'pcc.ao.scopeReason.billed_to_another_owner': 'billed to another owner',
+  'pcc.ao.scopeConfirm': 'Before you confirm: this pack is used only at {gyms}. It is not used at {excluded}. Your plan, protected benefits and commitments do not change.',
+  'pcc.ao.scopeNone': 'none', 'pcc.ao.unnamedGym': 'a gym',
 };
 
 export const partnerCentreMessages = { en, sw: en };

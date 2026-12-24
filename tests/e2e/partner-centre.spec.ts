@@ -235,6 +235,44 @@ test.describe('Partner Plans & billing (P6)', () => {
     await shot(page, '07b-owner-addon-ordered');
   });
 
+  test('P7.0 OD-1: a partly designated owner sees which gyms a usage pack covers; account-wide add-ons cannot be ordered (pack offer MOCKED)', async ({ page }) => {
+    // REAL backend: an owner of two TEST gyms, designated billing owner at one only; the server names the scope.
+    const g1 = `uat_p70_g1_${run}`; const g2 = `uat_p70_g2_${run}`; const o = `uat_p70_owner_${run}`;
+    const now = new Date();
+    await withDb(async (db) => {
+      await db('Gym').insert([{ id: g1, name: `P7 Test Gym A ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }, { id: g2, name: `P7 Test Gym B ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }]).onConflict('id').ignore();
+      await db('User').insert({ id: o, userType: 'gym_operator', displayName: `P7 Owner ${run} (test)`, email: `${o}@example.test`, accountStatus: 'active', gymId: g1, gymIds: [g1, g2], updatedAt: now }).onConflict('id').ignore();
+    });
+    const jwt = need()('jsonwebtoken');
+    own[o] = { token: jwt.sign({ sub: o, userType: 'gym_operator' }, process.env.PC_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: o, userType: 'gym_operator', gymIds: [g1, g2] } };
+    const bo = await api('uat_maker', 'POST', '/admin/partner-commercial/requests', { kind: 'billing_owner_set', payload: { gymId: g1, ownerUserId: o, commitmentsReviewed: true }, reason: 'P7.0 e2e TEST designation' });
+    await api('uat_checker', 'POST', `/admin/partner-commercial/requests/${bo.request.id}/decision`, { decision: 'approve' });
+    const ov = await api(o, 'GET', '/partner/centre');
+    expect(ov.viewer.usagePurchasingOnly).toBe(true);
+    expect(ov.viewer.usageScope.excludedGyms.map((g: { id: string }) => g.id)).toEqual([g2]);
+    // MOCKED (labelled): one usage-only pack added to the real offers; a priced pack needs usage meters set up first.
+    await page.route('**/partner/addons', r => r.fetch().then(res => res.json()).then(j => r.fulfill({ json: { ...j, addOns: [...j.addOns, {
+      addOn: { id: 'mock_pack', key: 'mock.pack', name: 'MOCK usage pack (test)', nameSw: null, description: null, family: 'usage' },
+      version: { id: 'mock_pack_v', kind: 'consumption_pack', billingModel: 'one_time', billingPeriod: null, minQuantity: 1, maxQuantity: 1, durationDays: 30 },
+      prices: [{ billingPeriod: 'one_time', priceTzs: 10000 }], forSale: true, eligible: true, reason: null, heldQuantity: 0, usageOnly: true }] } })));
+    await page.route('**/partner/addons/preview', r => r.fulfill({ json: { items: [{ ok: true }], entitlements: [], pricing: { tax: { rateBps: 1800 }, estimatedInvoice: { totalTzs: 11800, taxTzs: 1800 } } } }));
+    await open(page, o, '/owner/billing?tab=addons');
+    const card = page.getByTestId('pcc-usage-scope');
+    await expect(card).toBeVisible();
+    await expect(page.getByTestId(`pcc-usage-eligible-${g1}`)).toContainText(`P7 Test Gym A ${run}`);
+    await expect(page.getByTestId(`pcc-usage-excluded-${g2}`)).toContainText(`P7 Test Gym B ${run}`);
+    await expect(page.getByTestId(`pcc-usage-excluded-${g2}`)).toContainText('no billing owner decided yet');
+    // The real account-wide add-on: labelled, and no order button for this owner.
+    await expect(page.getByTestId(`pcc-ao-scope-${addOn.key}`)).toContainText('Account-wide');
+    await expect(page.getByTestId(`pcc-ao-order-${addOn.key}`)).toHaveCount(0);
+    await expect(page.getByTestId('pcc-ao-scope-mock.pack')).toContainText('Usage pack');
+    await page.getByTestId('pcc-ao-order-mock.pack').click();
+    await expect(page.getByTestId('pcc-ao-usage-scope')).toContainText(`P7 Test Gym A ${run}`);
+    await expect(page.getByTestId('pcc-ao-usage-scope')).toContainText(`It is not used at P7 Test Gym B ${run}`);
+    await shot(page, '13-owner-od1-usage-scope');
+    // Not confirmed: the mocked pack does not exist on the server (the backend OD-1 spec covers ordering a real pack).
+  });
+
   test('gym staff see what the plan includes, and nothing about money, plans or enquiries', async ({ page }) => {
     await open(page, ids.staff, '/owner/billing');
     await expect(page.getByTestId('pcc-centre')).toBeVisible();
