@@ -158,7 +158,7 @@ const en = {
   'pcc.bill.phone': 'Mobile number', 'pcc.bill.phoneHint': 'The number that will get the payment prompt. We keep only the last three digits.',
   'pcc.bill.operator': 'Network', 'pcc.bill.send': 'Send payment prompt', 'pcc.bill.pushOff': 'Mobile-money prompts are not available right now. Use "I have already paid".',
   'pcc.bill.sandbox': 'AzamPay SANDBOX: no real money moves.',
-  'pcc.bill.manual.amount': 'Amount you paid (TZS)', 'pcc.bill.manual.method': 'How you paid', 'pcc.bill.manual.reference': 'Payment reference', 'pcc.bill.manual.paidOn': 'Date paid',
+  'pcc.bill.manual.amount': 'Amount you paid (TSh)', 'pcc.bill.manual.method': 'How you paid', 'pcc.bill.manual.reference': 'Payment reference', 'pcc.bill.manual.paidOn': 'Date paid',
   'pcc.bill.manual.send': 'Send to FitFlex', 'pcc.bill.manual.note': 'FitFlex checks it, then a second person approves it. Nothing changes until then.',
   'pcc.bill.manual.sent': 'Sent. FitFlex will check your payment.',
   'pcc.bill.manual.m.mobile_money': 'Mobile money', 'pcc.bill.manual.m.bank_transfer': 'Bank transfer', 'pcc.bill.manual.m.cash_deposit': 'Cash deposit', 'pcc.bill.manual.m.cheque': 'Cheque', 'pcc.bill.manual.m.other': 'Other',
@@ -254,6 +254,30 @@ const en = {
   'pcc.sadm.approved': 'Approved.', 'pcc.sadm.approvedFiled': 'Approved. A tax configuration request is waiting for a second person.', 'pcc.sadm.approvedNeedsCommercial': 'Approved. The requested tax configuration must be filed by someone with commercial configuration access.', 'pcc.sadm.corrected': 'Correction asked.',
   'pcc.sadm.readOnly': 'You can read billing details. Reviewing needs the partner billing permission.',
   'pcc.sadm.submitted': 'Sent', 'pcc.err.setup_not_under_review': 'This was already reviewed.', 'pcc.err.reviewer_must_differ': 'Someone else must review details you sent yourself.',
+  // P7.0 closure §3 (OD-1): a partly designated owner buys usage packs only, at the gyms the server names.
+  'pcc.ao.usageOnlyBadge': 'Usage pack: used only at the gyms you are billing owner for',
+  'pcc.ao.accountWideBadge': 'Account-wide: applies to every gym on this account',
+  'pcc.ao.needsAllGyms': 'Needs you to be the billing owner of every gym on this account',
+  'pcc.ao.scopeTitle': 'Where usage packs apply',
+  'pcc.ao.scopeIntro': 'You are the billing owner of some of your gyms, not all. You can buy prepaid usage packs: they are used only at the gyms listed under "Used at". Plans and account-wide add-ons need a billing owner for every gym; FitFlex records that decision.',
+  'pcc.ao.scopeEligible': 'Used at', 'pcc.ao.scopeExcluded': 'Not covered',
+  'pcc.ao.scopeReason.billing_owner_not_designated': 'no billing owner decided yet', 'pcc.ao.scopeReason.billed_to_another_owner': 'billed to another owner',
+  'pcc.ao.scopeConfirm': 'Before you confirm: this pack is used only at {gyms}. It is not used at {excluded}. Your plan, protected benefits and commitments do not change.',
+  'pcc.ao.scopeNone': 'none', 'pcc.ao.unnamedGym': 'a gym',
+  // P7.0 closure §6: FitFlex's internal enquiry priority and response target (staff only, never shown to partners).
+  'pcc.adm.target': 'Internal target', 'pcc.adm.target.due': 'due {date}', 'pcc.adm.target.default': 'standard target',
+  'pcc.adm.target.days': '{n} working day(s)', 'pcc.adm.target.hours': '{n} hour(s)',
+  'pcc.adm.target.due_state': 'Due', 'pcc.adm.target.overdue': 'Overdue', 'pcc.adm.target.met': 'Answered in time', 'pcc.adm.target.missed': 'Answered late', 'pcc.adm.target.closed_without_reply': 'Closed without a reply',
+  'pcc.adm.pri.internal': 'Internal to FitFlex: the partner never sees this priority or target, and it is not a promise to them.',
+  'pcc.adm.pri.standard': 'Standard', 'pcc.adm.pri.duplicate_charge': 'Duplicate charge', 'pcc.adm.pri.unauthorised_charge': 'Possibly unauthorised charge', 'pcc.adm.pri.paid_not_applied': 'Paid, not applied',
+  'pcc.adm.pri.source.staff': 'set by FitFlex', 'pcc.adm.pri.source.category': 'suggested by the category', 'pcc.adm.pri.source.default': 'default',
+  'pcc.adm.pri.label': 'Priority', 'pcc.adm.pri.reason': 'Why (kept in the history)', 'pcc.adm.pri.set': 'Change priority', 'pcc.adm.pri.saved': 'Priority changed. The history keeps the earlier one.',
+  'pcc.err.invalid_priority': 'Choose one of the listed priorities.',
+  // P7.0 closure L-1 / L-3: approval needs billing authority; a missed tax filing can be filed again without duplicates.
+  'pcc.sadm.filter.needs_filing': 'Tax filing missing', 'pcc.sadm.file': 'File the tax configuration request',
+  'pcc.sadm.filed': 'Filed. A tax configuration request is waiting for a second person.', 'pcc.sadm.alreadyFiled': 'Already filed. Nothing new was created.',
+  'pcc.sadm.alreadyApplies': 'This tax configuration already applies to the account.', 'pcc.sadm.nothingToFile': 'There is nothing to file for these details.',
+  'pcc.err.billing_authority_required': 'This owner is not the designated billing owner of their gym(s). FitFlex must record the billing owner before these details can be approved. Nothing was changed.',
 };
 
 export const partnerCentreMessages = { en, sw: en };

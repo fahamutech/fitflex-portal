@@ -7,11 +7,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Card, CardContent, Field, Input, Select, Textarea } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { centreApi, type AddOnHeld, type AddOnOffer } from './types';
-import { Button, Load, SectionTitle, Small, day, named, refusal, tzs, usePcc } from './common';
+import type { UsageScope } from '@/lib/partner-centre';
+import { Button, Load, SectionTitle, Small, day, named, refusal, tzs, usePcc, type Tp } from './common';
 
 const TONE: Record<string, 'success' | 'warning' | 'gray' | 'info'> = { active: 'success', grace: 'warning', payment_pending: 'warning', scheduled: 'info', cancelled: 'gray', expired: 'gray' };
 
-export function AddOnsTab() {
+/** `usageScope`: set by the server only for a partly designated owner (OD-1): usage packs only, at the gyms it names. */
+export function AddOnsTab({ usageScope }: { usageScope?: UsageScope } = {}) {
   const { token, tp, has, locale } = usePcc();
   const [n, setN] = useState(0);
   const [cancel, setCancel] = useState<AddOnHeld | null>(null);
@@ -59,16 +61,19 @@ export function AddOnsTab() {
             {(d) => (
               <>
                 {!d.selfServiceOrdering && <div className="mb-2"><Alert tone="info">{tp('pcc.ao.orderOff')}</Alert></div>}
+                {d.selfServiceOrdering && usageScope && <UsageScopeCard scope={usageScope} />}
                 {d.addOns.length === 0 ? <Small>{tp('pcc.none')}</Small> : (
                   <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {d.addOns.map(o => (
                       <li key={o.version.id} className="rounded-[var(--radius-md)] border border-[var(--color-border-secondary)] p-3 text-sm">
                         <strong>{named(o.addOn, locale)}</strong>
                         {o.addOn.description && <p className="text-[var(--color-fg-secondary)]">{o.addOn.description}</p>}
+                        <div className="my-1" data-testid={`pcc-ao-scope-${o.addOn.key}`}><Badge tone={o.usageOnly ? 'info' : 'gray'}>{tp(o.usageOnly ? 'pcc.ao.usageOnlyBadge' : 'pcc.ao.accountWideBadge')}</Badge></div>
                         {o.prices.map(p => <p key={p.billingPeriod}>{tp('pcc.ao.price', { price: tzs(p.priceTzs, locale), period: p.billingPeriod === 'one_time' ? tp('pcc.ao.oneTime') : tp(`pcc.period.${p.billingPeriod}`).toLowerCase() })}</p>)}
                         {!o.forSale && <Small>{tp('pcc.ao.notForSale')}</Small>}
                         {o.forSale && !o.eligible && <Small>{tp('pcc.ao.notEligible')}</Small>}
-                        {d.selfServiceOrdering && o.forSale && o.eligible && o.prices.length > 0 && (
+                        {d.selfServiceOrdering && usageScope && !o.usageOnly && o.forSale && <Small>{tp('pcc.ao.needsAllGyms')}</Small>}
+                        {d.selfServiceOrdering && (!usageScope || o.usageOnly) && o.forSale && o.eligible && o.prices.length > 0 && (
                           <div className="mt-2"><Button size="sm" onClick={() => setOrder(o)} data-testid={`pcc-ao-order-${o.addOn.key}`}>{tp('pcc.ao.choose')}</Button></div>
                         )}
                       </li>
@@ -80,7 +85,7 @@ export function AddOnsTab() {
           </Load>
         </CardContent>
       </Card>
-      {order && <OrderDialog o={order} onClose={() => setOrder(null)} onDone={() => { setOrder(null); setMsg(tp('pcc.ao.ordered')); setN(x => x + 1); }} />}
+      {order && <OrderDialog o={order} scope={usageScope} onClose={() => setOrder(null)} onDone={() => { setOrder(null); setMsg(tp('pcc.ao.ordered')); setN(x => x + 1); }} />}
       {cancel && <CancelDialog a={cancel} onClose={() => setCancel(null)} onDone={() => { setCancel(null); setN(x => x + 1); }} />}
     </div>
   );
@@ -116,7 +121,7 @@ type AddOnPreview = {
 };
 
 /** Check before ordering: the server's preview (writes nothing), then the order. The amount is never typed. */
-function OrderDialog({ o, onClose, onDone }: { o: AddOnOffer; onClose: () => void; onDone: () => void }) {
+function OrderDialog({ o, scope, onClose, onDone }: { o: AddOnOffer; scope?: UsageScope; onClose: () => void; onDone: () => void }) {
   const { token, tp, has, locale } = usePcc();
   const periods = o.prices.map(p => p.billingPeriod);
   const [period, setPeriod] = useState(periods[0]);
@@ -156,6 +161,7 @@ function OrderDialog({ o, onClose, onDone }: { o: AddOnOffer; onClose: () => voi
         {pv && first?.ok && !setupNeeded && <p data-testid="pcc-ao-estimate">{tp('pcc.pv.estimate')}: <strong>{tzs(pv.pricing.estimatedInvoice.totalTzs, locale)}</strong></p>}
         {setupNeeded && <div data-testid="pcc-ao-setup"><Alert tone="info">{tp('pcc.pv.accountSetup')}</Alert></div>}
         <Small>{tp('pcc.ao.orderNote')}</Small>
+        {scope && <div data-testid="pcc-ao-usage-scope"><Alert tone="info">{tp('pcc.ao.scopeConfirm', { gyms: gymList(scope.eligibleGyms, tp), excluded: gymList(scope.excludedGyms, tp) })}</Alert></div>}
         {error && <Alert tone="error">{error}</Alert>}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>{tp('pcc.back')}</Button>
@@ -163,5 +169,34 @@ function OrderDialog({ o, onClose, onDone }: { o: AddOnOffer; onClose: () => voi
         </DialogFooter>
       </div>
     </Dialog>
+  );
+}
+
+
+const gymName = (g: { name: string | null }, tp: Tp) => (g.name && g.name.trim() ? g.name : tp('pcc.ao.unnamedGym'));
+const gymList = (gyms: { name: string | null }[], tp: Tp) => (gyms.length ? gyms.map(g => gymName(g, tp)).join(', ') : tp('pcc.ao.scopeNone'));
+
+/** OD-1 (P7.0 closure §3): the gyms a usage-only purchase covers and those it does not, with why, as the server names them. */
+function UsageScopeCard({ scope }: { scope: UsageScope }) {
+  const { tp, has } = usePcc();
+  return (
+    <div className="mb-3 rounded-[var(--radius-md)] border border-[var(--color-border-secondary)] p-3 text-sm" data-testid="pcc-usage-scope">
+      <strong>{tp('pcc.ao.scopeTitle')}</strong>
+      <p className="text-[var(--color-fg-secondary)]">{tp('pcc.ao.scopeIntro')}</p>
+      <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+        <div>
+          <p className="font-medium">{tp('pcc.ao.scopeEligible')}</p>
+          {scope.eligibleGyms.length === 0 ? <Small>{tp('pcc.ao.scopeNone')}</Small> : (
+            <ul className="list-disc pl-5">{scope.eligibleGyms.map(g => <li key={g.id} data-testid={`pcc-usage-eligible-${g.id}`}>{gymName(g, tp)}</li>)}</ul>
+          )}
+        </div>
+        <div>
+          <p className="font-medium">{tp('pcc.ao.scopeExcluded')}</p>
+          {scope.excludedGyms.length === 0 ? <Small>{tp('pcc.ao.scopeNone')}</Small> : (
+            <ul className="list-disc pl-5">{scope.excludedGyms.map(g => <li key={g.id} data-testid={`pcc-usage-excluded-${g.id}`}>{gymName(g, tp)}: {has(`pcc.ao.scopeReason.${g.reason}`) ? tp(`pcc.ao.scopeReason.${g.reason}`) : g.reason}</li>)}</ul>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

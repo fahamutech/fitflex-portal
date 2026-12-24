@@ -104,7 +104,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await shot(page, '01-owner-overview');
     await tab(page, 'plan');
     await expect(page.getByTestId('pcc-entitlements')).toBeVisible();
-    await expect(page.getByTestId(`pcc-planCard-${plan.key}`)).toContainText('TZS 25,000');
+    await expect(page.getByTestId(`pcc-planCard-${plan.key}`)).toContainText('TSh 25,000');
     await shot(page, '02-owner-plan');
   });
 
@@ -123,7 +123,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await page.getByTestId(`pcc-choose-${plan.key}`).click();
     await expect(page.getByTestId('pcc-preview')).toBeVisible();
     await expect(page.getByTestId('pcc-pv-effective')).toContainText('Starts once FitFlex confirms your payment');
-    await expect(page.getByTestId('pcc-pv-estimate')).toContainText('TZS 29,500');
+    await expect(page.getByTestId('pcc-pv-estimate')).toContainText('TSh 29,500');
     await shot(page, '03-owner-preview');
     // Nothing was written by the preview.
     expect(await withDb(db => db('PartnerSubscription as s').join('PartnerBillingAccount as a', 'a.id', 's.billingAccountId').where('a.subjectId', ids.owner).count({ c: '*' }).first()).then((r: { c: string }) => Number(r.c))).toBe(0);
@@ -178,7 +178,16 @@ test.describe('Partner Plans & billing (P6)', () => {
     await open(fin, 'uat_billing', '/admin/commercial#revenue');
     await expect(fin.getByTestId('rev-test-banner')).toBeVisible();
     await fin.locator('#rev-tab-enquiries').click();
+    // P7.0 closure §6: the internal target (standard: one working day) is visible to FitFlex only; staff can raise it.
+    await expect(fin.getByTestId(`pcc-adm-target-${ref}`)).toContainText('Standard');
     await fin.getByTestId(`pcc-adm-enq-${ref}`).getByRole('button').click();
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('1 working day(s)');
+    await fin.getByTestId('pcc-adm-pri-select').selectOption('duplicate_charge');
+    await fin.getByTestId('pcc-adm-pri-reason').fill('Bank slip shows two debits (TEST)');
+    await fin.getByTestId('pcc-adm-pri-set').click();
+    await expect(fin.getByText('Priority changed.')).toBeVisible();
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('Duplicate charge');
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('set by FitFlex');
     await fin.getByTestId('pcc-adm-reply').fill('The line includes the TEST tax. Nothing to pay beyond the balance shown.');
     await fin.getByTestId('pcc-adm-send').click();
     await expect(fin.getByText('Reply sent.')).toBeVisible();
@@ -190,6 +199,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await page.getByRole('button', { name: 'Open' }).first().click();
     await expect(page.getByTestId('pcc-enquiry-thread')).toContainText('FitFlex');
     await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('uat_billing');
+    await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('Duplicate charge');
     const after = await withDb(db => db('PartnerInvoice as i').join('PartnerBillingAccount as a', 'a.id', 'i.billingAccountId').where('a.subjectId', ids.owner).whereNot('i.status', 'void').first('i.status', 'i.paidTzs', 'i.totalTzs'));
     expect(after).toEqual(before);
   });
@@ -222,7 +232,7 @@ test.describe('Partner Plans & billing (P6)', () => {
   test('an eligible add-on is ordered after a preview; it waits for payment and is not active', async ({ page }) => {
     await open(page, ids.owner, '/owner/billing?tab=addons');
     await page.getByTestId(`pcc-ao-order-${addOn.key}`).click();
-    await expect(page.getByTestId('pcc-ao-estimate')).toContainText('TZS 5,900');
+    await expect(page.getByTestId('pcc-ao-estimate')).toContainText('TSh 5,900');
     await expect(page.getByText('Nothing starts and nothing is charged until FitFlex issues the invoice')).toBeVisible();
     await shot(page, '07a-owner-addon-preview');
     // The preview wrote nothing.
@@ -233,6 +243,64 @@ test.describe('Partner Plans & billing (P6)', () => {
     await expect(page.getByTestId('pcc-addons-mine')).toContainText(addOn.name);
     expect((await held()).map((r: { status: string }) => r.status)).toEqual(['payment_pending']);
     await shot(page, '07b-owner-addon-ordered');
+  });
+
+  test('P7.0 OD-1: a partly designated owner sees which gyms a usage pack covers; account-wide add-ons cannot be ordered (pack offer MOCKED)', async ({ page }) => {
+    // REAL backend: an owner of two TEST gyms, designated billing owner at one only; the server names the scope.
+    const g1 = `uat_p70_g1_${run}`; const g2 = `uat_p70_g2_${run}`; const o = `uat_p70_owner_${run}`;
+    const now = new Date();
+    await withDb(async (db) => {
+      await db('Gym').insert([{ id: g1, name: `P7 Test Gym A ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }, { id: g2, name: `P7 Test Gym B ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }]).onConflict('id').ignore();
+      await db('User').insert({ id: o, userType: 'gym_operator', displayName: `P7 Owner ${run} (test)`, email: `${o}@example.test`, accountStatus: 'active', gymId: g1, gymIds: [g1, g2], updatedAt: now }).onConflict('id').ignore();
+    });
+    const jwt = need()('jsonwebtoken');
+    own[o] = { token: jwt.sign({ sub: o, userType: 'gym_operator' }, process.env.PC_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: o, userType: 'gym_operator', gymIds: [g1, g2] } };
+    const bo = await api('uat_maker', 'POST', '/admin/partner-commercial/requests', { kind: 'billing_owner_set', payload: { gymId: g1, ownerUserId: o, commitmentsReviewed: true }, reason: 'P7.0 e2e TEST designation' });
+    await api('uat_checker', 'POST', `/admin/partner-commercial/requests/${bo.request.id}/decision`, { decision: 'approve' });
+    const ov = await api(o, 'GET', '/partner/centre');
+    expect(ov.viewer.usagePurchasingOnly).toBe(true);
+    expect(ov.viewer.usageScope.excludedGyms.map((g: { id: string }) => g.id)).toEqual([g2]);
+    // MOCKED (labelled): one usage-only pack added to the real offers; a priced pack needs usage meters set up first.
+    await page.route('**/partner/addons', r => r.fetch().then(res => res.json()).then(j => r.fulfill({ json: { ...j, addOns: [...j.addOns, {
+      addOn: { id: 'mock_pack', key: 'mock.pack', name: 'MOCK usage pack (test)', nameSw: null, description: null, family: 'usage' },
+      version: { id: 'mock_pack_v', kind: 'consumption_pack', billingModel: 'one_time', billingPeriod: null, minQuantity: 1, maxQuantity: 1, durationDays: 30 },
+      prices: [{ billingPeriod: 'one_time', priceTzs: 10000 }], forSale: true, eligible: true, reason: null, heldQuantity: 0, usageOnly: true }] } })));
+    await page.route('**/partner/addons/preview', r => r.fulfill({ json: { items: [{ ok: true }], entitlements: [], pricing: { tax: { rateBps: 1800 }, estimatedInvoice: { totalTzs: 11800, taxTzs: 1800 } } } }));
+    await open(page, o, '/owner/billing?tab=addons');
+    const card = page.getByTestId('pcc-usage-scope');
+    await expect(card).toBeVisible();
+    await expect(page.getByTestId(`pcc-usage-eligible-${g1}`)).toContainText(`P7 Test Gym A ${run}`);
+    await expect(page.getByTestId(`pcc-usage-excluded-${g2}`)).toContainText(`P7 Test Gym B ${run}`);
+    await expect(page.getByTestId(`pcc-usage-excluded-${g2}`)).toContainText('no billing owner decided yet');
+    // The real account-wide add-on: labelled, and no order button for this owner.
+    await expect(page.getByTestId(`pcc-ao-scope-${addOn.key}`)).toContainText('Account-wide');
+    await expect(page.getByTestId(`pcc-ao-order-${addOn.key}`)).toHaveCount(0);
+    await expect(page.getByTestId('pcc-ao-scope-mock.pack')).toContainText('Usage pack');
+    await page.getByTestId('pcc-ao-order-mock.pack').click();
+    await expect(page.getByTestId('pcc-ao-usage-scope')).toContainText(`P7 Test Gym A ${run}`);
+    await expect(page.getByTestId('pcc-ao-usage-scope')).toContainText(`It is not used at P7 Test Gym B ${run}`);
+    await shot(page, '13-owner-od1-usage-scope');
+    // Not confirmed: the mocked pack does not exist on the server (the backend OD-1 spec covers ordering a real pack).
+  });
+
+  test('P7.0 L-1: billing details from an owner with no billing authority cannot be approved; nothing changes', async ({ browser }) => {
+    // An owner whose only gym has no designated billing owner (a partly designated owner may be approved: usage-only authority).
+    const g = `uat_p70_g3_${run}`; const o = `uat_p70_nobo_${run}`; const now = new Date();
+    await withDb(async (db) => {
+      await db('Gym').insert({ id: g, name: `P7 Test Gym C ${run}`, tier: 'standard', location: 'Dar es Salaam', updatedAt: now }).onConflict('id').ignore();
+      await db('User').insert({ id: o, userType: 'gym_operator', displayName: `P7 Owner C ${run} (test)`, email: `${o}@example.test`, accountStatus: 'active', gymId: g, gymIds: [g], updatedAt: now }).onConflict('id').ignore();
+    });
+    own[o] = { token: need()('jsonwebtoken').sign({ sub: o, userType: 'gym_operator' }, process.env.PC_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' }), user: { id: o, userType: 'gym_operator', gymIds: [g] } };
+    const sent = await api(o, 'POST', '/partner/centre/billing-setup', { legalName: `P7 Test Owner ${run} Ltd`, addressLine: 'Plot 2, Test Street', region: 'Dar es Salaam' });
+    const fin = await browser.newPage();
+    await open(fin, 'uat_billing', '/admin/commercial#revenue');
+    await fin.locator('#rev-tab-setups').click();
+    await fin.locator('[data-testid^="pcc-sadm-SET-"]').filter({ hasText: `P7 Test Owner ${run} Ltd` }).getByRole('button').click();
+    await fin.getByTestId('pcc-sadm-approve').click();
+    await expect(fin.getByTestId('pcc-sadm-review')).toContainText('not the designated billing owner');
+    await fin.close();
+    const after = await api(o, 'GET', '/partner/centre/billing-setup');
+    expect(after.state).toBe(sent.state ?? 'pending_review');
   });
 
   test('gym staff see what the plan includes, and nothing about money, plans or enquiries', async ({ page }) => {
