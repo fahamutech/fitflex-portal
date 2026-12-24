@@ -2,6 +2,7 @@
 // state are seeded through the backend's own services (tests/e2e/fixtures/loyalty-lifecycle-seed.mjs) on an isolated test
 // database; the screens run against the REAL backend. Nothing here touches a live system.
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { backendRequire } from './gym-directory.helpers';
@@ -10,7 +11,9 @@ const flagOn = (process.env.LOYALTY_CAMPAIGNS_FLAG ?? 'true') === 'true';
 const API = process.env.FITFLEX_API_URL!;
 const SHOTS = process.env.PC_SHOTS || '';
 type Claims = { sub: string; userType: string; portalUser?: boolean; aclPermissions?: string[]; gymId?: string; gymIds?: string[] };
-type Keys = 'active' | 'revision' | 'revRejected' | 'ops' | 'suspended' | 'closed' | 'cancelled' | 'scheduled';
+type Keys = 'active' | 'revision' | 'revRejected' | 'ops' | 'suspended' | 'closed' | 'cancelled' | 'scheduled' | 'closedPaused';
+/** The backend under test has the M7-5 defect contract (structured rejection feedback, one primary status). The screens also work without it. */
+const NEW_CONTRACT = Boolean(process.env.FITFLEX_FUNCTIONS_DIR) && fs.existsSync(path.join(process.env.FITFLEX_FUNCTIONS_DIR!, 'db/migrations/20270504090000-loyalty-rejection-feedback.cjs'));
 type Seed = { run: string; G: Record<Keys, string>; gymX: string; owner: string; manager: string; redeemer: string; both: string; plain: string; otherOwner: string;
   reviewer: string; reviewer2: string; C: Record<Keys, string> };
 let S: Seed;
@@ -63,6 +66,43 @@ test.describe('M7-3 lifecycle, flag on', () => {
     await expect(page.getByTestId('pc-l-close-cat')).toContainText('The reward supply is ending');
   });
 
+  test('D-R131: one primary status by precedence; everything else in effect is listed under it with what members can do', async ({ page }) => {
+    await signIn(page, ownerC());
+    // closed by the gym only
+    await openC(page, 'closed');
+    await expect(page.getByTestId('pc-l-status')).toHaveAttribute('data-primary', 'enrolment_closed');
+    await expect(page.getByTestId('pc-primary')).toHaveCount(2); // header badge + status heading: the same one status
+    for (const b of await page.getByTestId('pc-primary').all()) await expect(b).toHaveAttribute('data-status', 'enrolment_closed');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="enrolment"]')).toHaveAttribute('data-open', 'no');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="earning"]')).toHaveAttribute('data-open', 'yes');
+    // FitFlex hold
+    await openC(page, 'suspended');
+    await expect(page.getByTestId('pc-l-status')).toHaveAttribute('data-primary', 'fitflex_restricted');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="earning"]')).toHaveAttribute('data-open', 'no');
+    // closed AND paused by the gym: the pause is the primary status, the closure is listed under it, once each
+    await openC(page, 'closedPaused');
+    const st = page.getByTestId('pc-l-status');
+    await expect(st).toHaveAttribute('data-primary', 'gym_paused');
+    await expect(st).toHaveAttribute('data-restrictions', 'gym_paused,enrolment_closed');
+    await expect(page.getByTestId('pc-standing-primary')).toHaveCount(1);
+    await expect(page.getByTestId('pc-standing-primary')).toContainText('Paused by your gym');
+    await expect(page.getByTestId('pc-standing-also').locator('[data-restriction="enrolment_closed"]')).toContainText('Enrolment closed');
+    await expect(st).toContainText('Front desk is short this week');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="enrolment"]')).toHaveAttribute('data-open', 'no');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="earning"]')).toHaveAttribute('data-open', 'no');
+    await expect(page.getByTestId('pc-standing-ops').locator('[data-op="redemption"]')).toHaveAttribute('data-open', 'yes');
+    await noRawText(page);
+    await shot(page, 'l-en-status-closed-and-paused');
+    // the server's own answer agrees with what the screen worked out
+    const c = await detail('closedPaused');
+    if (NEW_CONTRACT) { expect(c.primaryStatus).toBe('gym_paused'); expect(c.restrictions).toEqual(['gym_paused', 'enrolment_closed']); }
+    // the dashboard shows the same one status, with no chip repeating it
+    await page.goto(`/owner/campaigns?g=${S.G.closedPaused}`);
+    const rowEl = page.locator(`[data-testid="pc-row"][data-id="${S.C.closedPaused}"]`);
+    await expect(rowEl.getByTestId('pc-primary')).toHaveAttribute('data-status', 'gym_paused');
+    await expect(rowEl.getByText('Paused by your gym')).toHaveCount(1);
+  });
+
   test('D-R116, items 3, 10, 11: approved terms beside the change, what members keep, a change with FitFlex', async ({ page }) => {
     await signIn(page, ownerC());
     await openC(page, 'revision');
@@ -111,6 +151,14 @@ test.describe('M7-3 lifecycle, flag on', () => {
     await expect(page.getByTestId('pc-l-rev-state')).toHaveAttribute('data-state', 'rejected');
     await expect(page.getByTestId('pc-l-rev-asked')).toContainText('Ask for at least 3 visits for a towel');
     await expect(page.getByText(/internal only/)).toHaveCount(0);
+    // D-R129: each change names its field in words and leads to it
+    const item = page.getByTestId('pc-l-rev-asked-item').first();
+    await expect(item).toHaveAttribute('data-field', 'stampsRequired');
+    await expect(item).not.toContainText('stampsRequired');
+    if (NEW_CONTRACT) {
+      await expect(page.getByTestId('pc-l-rev-asked-category')).toContainText('Reward details');
+      await expect(page.getByTestId('pc-l-rev-asked-explanation')).toContainText('Two stamps is too few for this reward');
+    }
     await expect(page.getByTestId('pc-l-revise')).toBeVisible();
     await noRawText(page);
     await shot(page, 'l-en-change-sent-back');

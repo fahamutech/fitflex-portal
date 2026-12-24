@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Button, Card, CardContent, Field, Input, Radio, Segmented, Select, Spinner, Textarea } from '@/components/shared';
 import {
-  blankForm, bodyOf, campaignApi, costPlan, editableTerms, formatTzs, formFrom, REVISABLE, sameForm, TEMPLATE_VALUES, TEMPLATES, unsaved,
+  blankForm, bodyOf, campaignApi, costPlan, editableTerms, fieldLabelKey, formatTzs, formFrom, rejectionOf, REVISABLE, sameForm, TEMPLATE_VALUES, TEMPLATES, unsaved,
   type Audience, type Bi, type Campaign, type FieldError, type Form, type Settings, type TemplateKey,
 } from '@/lib/loyalty-campaigns';
 import { explain, fieldError, fmtTime, useTx, type Tx } from './common';
@@ -23,8 +23,10 @@ const STEP_OF: Record<string, Step> = {
  * server's limits, the rarely changed Pass settings behind a "change" link. Every save goes to the server with the
  * version it was based on; a refused or failed save keeps the form in this browser for recovery.
  */
-export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }: {
+export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone, focusField = null }: {
   gymId: string; campaignId: string | null; settings: Settings; onBack: () => void; onSaved: (id: string) => void; onDone: (id: string) => void;
+  /** D-R129: the field a required change names; the builder opens its step and repeats what FitFlex asked. */
+  focusField?: string | null;
 }) {
   const { token, locale } = useApp(); const tx = useTx();
   const [id, setId] = useState<string | null>(campaignId);
@@ -32,7 +34,7 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
   const [form, setForm] = useState<Form | null>(campaignId ? null : blankForm(settings));
   const [server, setServer] = useState<Form | null>(null); // the form as the server last had it
   const [version, setVersion] = useState<number | null>(null);
-  const [step, setStep] = useState<Step>(campaignId ? 'basics' : 'start');
+  const [step, setStep] = useState<Step>((focusField && STEP_OF[focusField]) || (campaignId ? 'basics' : 'start'));
   const [fields, setFields] = useState<FieldError[]>([]);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'warning'; text: string } | null>(null);
   const [conflict, setConflict] = useState(false); const [saving, setSaving] = useState(false); const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -139,6 +141,10 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
   if (notEditable) return <div className="space-y-3"><Alert tone="warning">{tx('pc.b.notEditable')}</Alert><Button variant="secondary" onClick={onBack}>{tx('pc.back')}</Button></div>;
   if (!form) return <div className="p-8"><Spinner /></div>;
   const n = STEPS.indexOf(step);
+  // D-R129: what FitFlex asked for on the last rejected version, while it is newer than anything approved.
+  // (Plain value, not a hook: this runs after the early returns above.)
+  const lastRejected = [...(campaign?.termsVersions ?? [])].reverse().find(t => t.status === 'rejected');
+  const asked = lastRejected && lastRejected.version > (campaign?.currentTerms?.version ?? 0) ? rejectionOf(lastRejected)?.requiredChanges ?? [] : [];
   const fe = (p: string) => fieldError(fields, p, tx);
   const go = async (to: Step) => {
     if (to === 'preview' && (dirty || !id)) { const ok = await save(); if (!ok) return; }
@@ -199,6 +205,9 @@ export function Builder({ gymId, campaignId, settings, onBack, onSaved, onDone }
         <Button size="sm" onClick={() => id && void loadLatest(id)} data-testid="pc-conflict-load">{tx('pc.b.conflict.load')}</Button>
       </div></Alert>}
       {msg && <Alert tone={msg.tone}><span data-testid="pc-msg">{msg.text}</span></Alert>}
+      {asked.filter(r => STEP_OF[r.field ?? ''] === step || (!r.field && step === 'basics')).map((r, i) => (
+        <Alert key={i} tone="warning"><span data-testid="pc-asked" data-field={r.field ?? 'campaign'}>{tx('pc.rj.focus', { field: r.field ? tx(fieldLabelKey(r.field)) : tx('pc.rj.scope.campaign'), message: r.message })}</span></Alert>
+      ))}
 
       {/* scroll-margin keeps a focused field above the phone action bar when the on-screen keyboard opens */}
       <Card><CardContent className="space-y-5 p-4 sm:p-6 [&_input]:scroll-mb-40 [&_select]:scroll-mb-40 [&_textarea]:scroll-mb-40">

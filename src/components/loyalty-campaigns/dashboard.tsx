@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Stamp } from 'lucide-react';
 import { useApp } from '../../../app/providers';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, MetricCard, SkeletonCard } from '@/components/shared';
-import { campaignApi, type Notice, type Overview, type Settings } from '@/lib/loyalty-campaigns';
+import { campaignApi, standingOf, type Notice, type Overview, type OverviewRow, type Settings } from '@/lib/loyalty-campaigns';
 import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, StatusBadge, useTx } from './common';
+import { PrimaryBadge } from './feedback';
 
 const NOTICE_KINDS = ['handover_ready', 'handover_returned', 'manager_pause', 'inventory_low', 'inventory_critical', 'inventory_full', 'enrolment_closed', 'termination_under_review', 'campaign_terminated'];
 const WARN_ATT = new Set(['changes_requested', 'held_by_fitflex', 'inventory_critical', 'inventory_full']);
@@ -39,10 +40,18 @@ export function Dashboard({ gymId, settings, onNew, onOpen }: { gymId: string; s
   if (!ov) return <div className="grid gap-4 sm:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>;
   const rows = ov.campaigns;
   // M7-3 item 27: ended campaigns (completed, cancelled) are kept as records, apart from the current ones.
+  // D-R133: a campaign FitFlex ended is not a current campaign, whatever final checks are still running.
   const ENDED = ['completed', 'cancelled'];
-  const current = rows.filter(r => !ENDED.includes(r.status)); const ended = rows.filter(r => ENDED.includes(r.status));
+  const isEnded = (r: OverviewRow) => ENDED.includes(r.status) || !!r.terminated;
+  const current = rows.filter(r => !isEnded(r)); const ended = rows.filter(isEnded);
   const role = settings.you.role === 'owner' ? 'owner' : 'manager';
 
+  // D-R131 / D-R133: the badge carries the primary status once; an attention chip never repeats it.
+  const REPEATS: Record<string, string[]> = { terminated: ['closing', 'enrolment_closed', 'paused_by_gym', 'held_by_fitflex'], fitflex_restricted: ['held_by_fitflex'], gym_paused: ['paused_by_gym'], enrolment_closed: ['enrolment_closed'] };
+  const attentionOf = (r: OverviewRow) => {
+    const p = standingOf(r).primary;
+    return r.attention.filter(a => !(p && REPEATS[p]?.includes(a)) && !(a === 'closing' && r.displayStatus === 'closing'));
+  };
   const renderList = (list: typeof rows) => (
       <ul className="grid gap-3 md:grid-cols-2">
               {list.map(r => (
@@ -52,12 +61,13 @@ export function Dashboard({ gymId, settings, onNew, onOpen }: { gymId: string; s
                       <h3 className="truncate font-semibold">{pickBi(r.name, locale) || '—'}</h3>
                       <p className="truncate text-sm text-[var(--color-fg-tertiary)]">{pickBi(r.rewardName, locale)}</p>
                     </div>
-                    <StatusBadge status={r.displayStatus} tx={tx} />
+                    {(() => { const p = standingOf(r).primary; return p && p !== 'active' ? <PrimaryBadge status={p} tx={tx} /> : <StatusBadge status={r.displayStatus} tx={tx} />; })()}
                   </div>
                   <p className="text-sm">{tx('pc.dash.dates', { start: fmtDay(r.startsAt, locale), end: fmtLastDay(r.endsAt, locale) })}</p>
                   {r.inventory && ['scheduled', 'active', 'paused', 'closing'].includes(r.status) && <p className="text-sm text-[var(--color-fg-tertiary)]">
-                    {tx('pc.dash.members.count', { count: r.activeMembers })} · {tx('pc.dash.inventory', { committed: r.inventory.committed, total: r.inventory.total })}</p>}
-                  {r.attention.length > 0 && <div className="flex flex-wrap gap-1.5">{r.attention.map(a => <Badge key={a} tone={WARN_ATT.has(a) ? 'warning' : 'info'}>{tx(`pc.att.${a}`)}</Badge>)}</div>}
+                    {r.activeMembers === 1 ? tx('pc.dash.members.one') : tx('pc.dash.members.count', { count: r.activeMembers })} · {tx('pc.dash.inventory', { committed: r.inventory.committed, total: r.inventory.total })}</p>}
+                  {r.terminated && typeof r.outstandingCommitments === 'number' && r.outstandingCommitments > 0 && <p className="text-sm" data-testid="pc-row-owed">{tx('pc.dash.owed', { count: r.outstandingCommitments })}</p>}
+                  {attentionOf(r).length > 0 && <div className="flex flex-wrap gap-1.5">{attentionOf(r).map(a => <Badge key={a} tone={WARN_ATT.has(a) ? 'warning' : 'info'}>{tx(`pc.att.${a}`)}</Badge>)}</div>}
                   <Button size="sm" variant="secondary" onClick={() => onOpen(r.id)} aria-label={`${tx('pc.dash.open')}: ${pickBi(r.name, locale)}`}>{tx('pc.dash.open')}</Button>
                 </CardContent></Card></li>
               ))}
