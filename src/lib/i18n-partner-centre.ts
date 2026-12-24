@@ -158,7 +158,7 @@ const en = {
   'pcc.bill.phone': 'Mobile number', 'pcc.bill.phoneHint': 'The number that will get the payment prompt. We keep only the last three digits.',
   'pcc.bill.operator': 'Network', 'pcc.bill.send': 'Send payment prompt', 'pcc.bill.pushOff': 'Mobile-money prompts are not available right now. Use "I have already paid".',
   'pcc.bill.sandbox': 'AzamPay SANDBOX: no real money moves.',
-  'pcc.bill.manual.amount': 'Amount you paid (TZS)', 'pcc.bill.manual.method': 'How you paid', 'pcc.bill.manual.reference': 'Payment reference', 'pcc.bill.manual.paidOn': 'Date paid',
+  'pcc.bill.manual.amount': 'Amount you paid (TSh)', 'pcc.bill.manual.method': 'How you paid', 'pcc.bill.manual.reference': 'Payment reference', 'pcc.bill.manual.paidOn': 'Date paid',
   'pcc.bill.manual.send': 'Send to FitFlex', 'pcc.bill.manual.note': 'FitFlex checks it, then a second person approves it. Nothing changes until then.',
   'pcc.bill.manual.sent': 'Sent. FitFlex will check your payment.',
   'pcc.bill.manual.m.mobile_money': 'Mobile money', 'pcc.bill.manual.m.bank_transfer': 'Bank transfer', 'pcc.bill.manual.m.cash_deposit': 'Cash deposit', 'pcc.bill.manual.m.cheque': 'Cheque', 'pcc.bill.manual.m.other': 'Other',

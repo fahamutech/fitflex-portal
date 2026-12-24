@@ -104,7 +104,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await shot(page, '01-owner-overview');
     await tab(page, 'plan');
     await expect(page.getByTestId('pcc-entitlements')).toBeVisible();
-    await expect(page.getByTestId(`pcc-planCard-${plan.key}`)).toContainText('TZS 25,000');
+    await expect(page.getByTestId(`pcc-planCard-${plan.key}`)).toContainText('TSh 25,000');
     await shot(page, '02-owner-plan');
   });
 
@@ -123,7 +123,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await page.getByTestId(`pcc-choose-${plan.key}`).click();
     await expect(page.getByTestId('pcc-preview')).toBeVisible();
     await expect(page.getByTestId('pcc-pv-effective')).toContainText('Starts once FitFlex confirms your payment');
-    await expect(page.getByTestId('pcc-pv-estimate')).toContainText('TZS 29,500');
+    await expect(page.getByTestId('pcc-pv-estimate')).toContainText('TSh 29,500');
     await shot(page, '03-owner-preview');
     // Nothing was written by the preview.
     expect(await withDb(db => db('PartnerSubscription as s').join('PartnerBillingAccount as a', 'a.id', 's.billingAccountId').where('a.subjectId', ids.owner).count({ c: '*' }).first()).then((r: { c: string }) => Number(r.c))).toBe(0);
@@ -232,7 +232,7 @@ test.describe('Partner Plans & billing (P6)', () => {
   test('an eligible add-on is ordered after a preview; it waits for payment and is not active', async ({ page }) => {
     await open(page, ids.owner, '/owner/billing?tab=addons');
     await page.getByTestId(`pcc-ao-order-${addOn.key}`).click();
-    await expect(page.getByTestId('pcc-ao-estimate')).toContainText('TZS 5,900');
+    await expect(page.getByTestId('pcc-ao-estimate')).toContainText('TSh 5,900');
     await expect(page.getByText('Nothing starts and nothing is charged until FitFlex issues the invoice')).toBeVisible();
     await shot(page, '07a-owner-addon-preview');
     // The preview wrote nothing.
