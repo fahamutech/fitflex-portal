@@ -264,6 +264,15 @@ const en = {
   'pcc.ao.scopeReason.billing_owner_not_designated': 'no billing owner decided yet', 'pcc.ao.scopeReason.billed_to_another_owner': 'billed to another owner',
   'pcc.ao.scopeConfirm': 'Before you confirm: this pack is used only at {gyms}. It is not used at {excluded}. Your plan, protected benefits and commitments do not change.',
   'pcc.ao.scopeNone': 'none', 'pcc.ao.unnamedGym': 'a gym',
+  // P7.0 closure §6: FitFlex's internal enquiry priority and response target (staff only, never shown to partners).
+  'pcc.adm.target': 'Internal target', 'pcc.adm.target.due': 'due {date}', 'pcc.adm.target.default': 'standard target',
+  'pcc.adm.target.days': '{n} working day(s)', 'pcc.adm.target.hours': '{n} hour(s)',
+  'pcc.adm.target.due_state': 'Due', 'pcc.adm.target.overdue': 'Overdue', 'pcc.adm.target.met': 'Answered in time', 'pcc.adm.target.missed': 'Answered late', 'pcc.adm.target.closed_without_reply': 'Closed without a reply',
+  'pcc.adm.pri.internal': 'Internal to FitFlex: the partner never sees this priority or target, and it is not a promise to them.',
+  'pcc.adm.pri.standard': 'Standard', 'pcc.adm.pri.duplicate_charge': 'Duplicate charge', 'pcc.adm.pri.unauthorised_charge': 'Possibly unauthorised charge', 'pcc.adm.pri.paid_not_applied': 'Paid, not applied',
+  'pcc.adm.pri.source.staff': 'set by FitFlex', 'pcc.adm.pri.source.category': 'suggested by the category', 'pcc.adm.pri.source.default': 'default',
+  'pcc.adm.pri.label': 'Priority', 'pcc.adm.pri.reason': 'Why (kept in the history)', 'pcc.adm.pri.set': 'Change priority', 'pcc.adm.pri.saved': 'Priority changed. The history keeps the earlier one.',
+  'pcc.err.invalid_priority': 'Choose one of the listed priorities.',
 };
 
 export const partnerCentreMessages = { en, sw: en };

@@ -178,7 +178,16 @@ test.describe('Partner Plans & billing (P6)', () => {
     await open(fin, 'uat_billing', '/admin/commercial#revenue');
     await expect(fin.getByTestId('rev-test-banner')).toBeVisible();
     await fin.locator('#rev-tab-enquiries').click();
+    // P7.0 closure §6: the internal target (standard: one working day) is visible to FitFlex only; staff can raise it.
+    await expect(fin.getByTestId(`pcc-adm-target-${ref}`)).toContainText('Standard');
     await fin.getByTestId(`pcc-adm-enq-${ref}`).getByRole('button').click();
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('1 working day(s)');
+    await fin.getByTestId('pcc-adm-pri-select').selectOption('duplicate_charge');
+    await fin.getByTestId('pcc-adm-pri-reason').fill('Bank slip shows two debits (TEST)');
+    await fin.getByTestId('pcc-adm-pri-set').click();
+    await expect(fin.getByText('Priority changed.')).toBeVisible();
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('Duplicate charge');
+    await expect(fin.getByTestId('pcc-adm-priority')).toContainText('set by FitFlex');
     await fin.getByTestId('pcc-adm-reply').fill('The line includes the TEST tax. Nothing to pay beyond the balance shown.');
     await fin.getByTestId('pcc-adm-send').click();
     await expect(fin.getByText('Reply sent.')).toBeVisible();
@@ -190,6 +199,7 @@ test.describe('Partner Plans & billing (P6)', () => {
     await page.getByRole('button', { name: 'Open' }).first().click();
     await expect(page.getByTestId('pcc-enquiry-thread')).toContainText('FitFlex');
     await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('uat_billing');
+    await expect(page.getByTestId('pcc-enquiry-thread')).not.toContainText('Duplicate charge');
     const after = await withDb(db => db('PartnerInvoice as i').join('PartnerBillingAccount as a', 'a.id', 'i.billingAccountId').where('a.subjectId', ids.owner).whereNot('i.status', 'void').first('i.status', 'i.paidTzs', 'i.totalTzs'));
     expect(after).toEqual(before);
   });

@@ -91,6 +91,14 @@ export interface Enquiry {
   id: string; reference: string; category: EnquiryCategory; relatedType: EnquiryRelated | null; relatedId: string | null; status: 'open' | 'answered' | 'closed';
   createdAt: string; updatedAt: string; closedAt: string | null; messages?: { id: string; author: 'partner' | 'fitflex'; authorId?: string; body: string; createdAt: string }[];
   billingAccountId?: string; createdBy?: string; partner?: { name?: string; subjectType?: string } | null; queue?: 'finance' | 'support';
+  /** P7.0 closure §6: FitFlex staff only. An internal target, not a promise to the partner. */
+  internal?: EnquiryInternal;
+}
+export type EnquiryPriority = 'standard' | 'duplicate_charge' | 'unauthorised_charge' | 'paid_not_applied';
+export interface EnquiryInternal {
+  priority: EnquiryPriority; source: 'staff' | 'category' | 'default'; target: { amount: number; unit: 'working_days' | 'hours'; configured: boolean };
+  dueAt: string; respondedAt: string | null; state: 'due' | 'overdue' | 'met' | 'missed' | 'closed_without_reply'; internalOnly: true;
+  prioritySetBy: string | null; prioritySetAt: string | null;
 }
 
 // ── Existing partner routes the centre brings together ──────────────────────
@@ -197,6 +205,7 @@ export const enquiryAdminApi = {
   get: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}`, {}, token),
   reply: (token: string, id: string, message: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/reply`, post({ message }), token),
   close: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/close`, post(), token),
+  setPriority: (token: string, id: string, priority: EnquiryPriority, reason: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/priority`, post({ priority, reason }), token),
 };
 
 /** FitFlex finance: partner billing details (partner_billing reviews; partner_finance_view reads). */
