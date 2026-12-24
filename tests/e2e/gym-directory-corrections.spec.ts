@@ -138,16 +138,31 @@ test('social links, internal notes, search by ID, and a preview without anything
   await signIn(page); await page.goto('/admin/gym-directory?section=list');
   await page.getByTestId('gd-search').fill(l.id); await expect(page.getByTestId('gd-row')).toHaveCount(1);
   await page.getByTestId('gd-row').getByRole('button').first().click();
-  await page.getByTestId('gd-social-instagram').fill('https://example.com/gym');
-  await page.getByTestId('gd-save').click();
-  await expect(page.getByText("Use a link to the gym's own page on that site, or @name.")).toBeVisible();
+  // UAT 17 Dec: the refused box is the only one marked, and the messages name it (Facebook here, with a good Instagram).
   await page.getByTestId('gd-social-instagram').fill(`@e2e_${run}`);
+  await page.getByTestId('gd-social-facebook').fill('@Mfano Gym Mbweni');
+  await page.getByTestId('gd-save').click();
+  await expect(page.getByTestId('gd-social-error')).toHaveText("Facebook: use a link to the gym's own page, or @name with no spaces.");
+  await expect(page.getByText('Check Facebook, then save again.')).toBeVisible();
+  await expect(page.getByTestId('gd-social-facebook')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('gd-social-instagram')).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByTestId('gd-social-facebook')).toBeFocused();
+  await shot(page, '15a-social-error');
+  // A WhatsApp number as people write it is kept as its wa.me link.
+  await page.getByTestId('gd-social-facebook').fill('');
+  await page.getByTestId('gd-social-whatsapp').fill(`0712 ${digits.slice(0, 3)} ${digits.slice(3)}`);
   await page.getByTestId('gd-internalNotes').fill('Ask for the new manager');
   await page.getByTestId('gd-save').click();
   await expect(page.getByTestId('gd-social-instagram')).toHaveValue(new RegExp(`instagram\\.com/e2e_${run}`));
+  await expect(page.getByTestId('gd-social-whatsapp')).toHaveValue(`https://wa.me/255712${digits}`);
   await page.getByTestId('gd-preview-open').click();
   const preview = page.getByTestId('gd-preview');
-  await expect(preview).toContainText('Mlandege'); await expect(preview).toContainText('Instagram'); await expect(preview).toContainText('Information only');
+  await expect(preview).toContainText('Mlandege'); await expect(preview).toContainText('Information only');
+  // The addresses themselves, not just the site names.
+  const social = page.getByTestId('gd-preview-social');
+  await expect(social).toContainText(`Instagram: instagram.com/e2e_${run}`); await expect(social).toContainText(`WhatsApp: wa.me/255712${digits}`);
+  await expect(social.getByRole('link', { name: `instagram.com/e2e_${run}` })).toHaveAttribute('href', `https://www.instagram.com/e2e_${run}`);
+  await expect(social.getByRole('link').first()).toHaveAttribute('rel', 'noopener noreferrer nofollow');
   await expect(preview).not.toContainText(/Ask for the new manager|Visited by staff/);
   await shot(page, '15-preview');
 });
