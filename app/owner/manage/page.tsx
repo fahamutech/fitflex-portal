@@ -31,6 +31,7 @@ const STAFF_EDIT_ERROR_KEYS: Record<string, MessageKey> = {
   staff_not_found: 'ownerStaff.err.notFound',
   staff_not_at_your_gym: 'ownerStaff.err.otherGym',
   must_assign_to_at_least_one_owned_gym: 'om.staff.err.noGym',
+  staff_shared_with_other_owner: 'om.staff.err.sharedWithOtherOwner',
 };
 
 const EMPTY_MEMBER: MemberDraft = { displayName: '', email: '', phone: '', pin: '', plan: 'M' };
@@ -158,7 +159,15 @@ export default function OwnerManagePage() {
 
   async function addStaff(event: FormEvent) {
     event.preventDefault(); if (!token || !gymId) return; setBusy(true);
-    try { await api.ownerCreateStaff(token, { displayName: staffDraft.displayName, email: staffDraft.email, password: passwordForPin(staffDraft.pin), gymIds: [gymId], aclPermissions: [...BASE_STAFF_SCOPES, ...(staffDraft.canMessage ? ['communications'] : [])] }); setStaffDraft(EMPTY_STAFF); setMessage(saved); await load(); } catch { setMessage(failed); } finally { setBusy(false); }
+    try {
+      const created = await api.ownerCreateStaff(token, { displayName: staffDraft.displayName, email: staffDraft.email, password: passwordForPin(staffDraft.pin), gymIds: [gymId], aclPermissions: [...BASE_STAFF_SCOPES, ...(staffDraft.canMessage ? ['communications'] : [])] });
+      // FBS-1.0b B1: someone a change of owner released comes back on their own account; the PIN typed here is not used.
+      const reinstated = created?.staff?.reinstated === true;
+      setStaffDraft(EMPTY_STAFF); await load(); setMessage(reinstated ? fmt(t('om.staff.reinstated'), { name: staffName(created.staff) }) : saved);
+    } catch (err) {
+      const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
+      setMessage(code === 'email_already_in_use' ? t('om.staff.err.emailInUse') : failed);
+    } finally { setBusy(false); }
   }
 
   function openReset(s: any) { setResetNotice(null); setResetFor({ id: s.id, name: staffName(s) }); setResetPin(''); setResetError(null); }
@@ -219,7 +228,10 @@ export default function OwnerManagePage() {
     if (!token || !trainerRemove || rowBusy) return;
     setRowBusy(true); setRowError(null);
     try { await api.ownerRemoveTrainer(token, trainerRemove.id); setTrainerRemove(null); await load(); setMessage(saved); }
-    catch { setRowError(t('om.err.generic')); } finally { setRowBusy(false); }
+    catch (err) {
+      const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
+      setRowError(t(code === 'trainer_not_at_your_gym' ? 'om.err.trainer_not_at_your_gym' : 'om.err.generic'));
+    } finally { setRowBusy(false); }
   }
   const manageRows = OWNER_MEMBERS && isOwner;
 

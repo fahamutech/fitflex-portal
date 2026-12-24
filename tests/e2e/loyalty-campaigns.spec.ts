@@ -261,8 +261,8 @@ test.describe('flag on', () => {
     await page.getByTestId('pc-submit-confirm').click();
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'with_fitflex');
     c = await cur();
-    // F-1 fixed (fitflex-functions#490, D-R112): the reviewer who asked for changes is not the author of the corrected
-    // terms, so the same reviewer may approve the resubmission (D-R120).
+    // F-1 / D-R112 (functions#490): a reviewer who asked for changes never becomes the author of the editable copy, so the
+    // same independent reviewer may approve the corrected submission (genuine self-approval stays refused in the backend specs).
     const ok = await api('POST', `/admin/loyalty/campaigns/${C.main}/approve`, adminC(), { version: c.version, passExposureAcknowledged: true, passExposureNote: 'Pilot exposure reviewed (synthetic)' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     await page.reload();

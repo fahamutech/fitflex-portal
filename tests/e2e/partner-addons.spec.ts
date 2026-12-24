@@ -69,7 +69,9 @@ test.describe('Add-ons, real backend, TEST records only', () => {
 
   test('an add-on is created and drafted by one person and published by another; nobody publishes their own', async ({ page }) => {
     await open(page, 'uat_maker');
-    await expect(page.getByTestId('ado-overview')).toContainText('Nothing is restricted');
+    // Enforcement is off (nothing is restricted). The sub-line says "Partner ordering is switched ON on this server" when
+    // the run turns PARTNER_ADDONS_SELF_SERVICE on for the P6 centre tests (TEST accounts only), so check the value itself.
+    await expect(page.getByTestId('ado-overview')).toContainText(/Enforcement\s*Off/);
     // A family is a label an administrator manages; it sells nothing.
     await page.getByTestId('ado-families').click();
     await page.getByTestId('ado-family-name').fill(FAMILY);

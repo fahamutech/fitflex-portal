@@ -215,3 +215,10 @@ export const PARTNER_PROVIDER_PAYMENTS_ADMIN = PARTNER_BILLING_ADMIN && process.
  * owners and staff with `loyalty_manage` only. Default off.
  */
 export const LOYALTY_CAMPAIGNS = process.env.NEXT_PUBLIC_LOYALTY_CAMPAIGNS === 'true';
+
+/**
+ * Partner monetisation P6: the partner's "Plans & billing" centre (gym owner, trainer, vendor; staff see what their workplace's
+ * plan allows, nothing about money). The server switch PARTNER_COMMERCIAL_CENTRE decides on every call; this only shows the entry.
+ * TEST data only: nothing here charges anyone. Default off.
+ */
+export const PARTNER_COMMERCIAL_CENTRE = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE === 'true';
