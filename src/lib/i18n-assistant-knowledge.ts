@@ -246,6 +246,22 @@ const en = {
   'ak.tr.glossary': 'Glossary references', 'ak.tr.glossary.sub': 'From the approved terminology glossary (docs/localization/fitflex-terminology-glossary.md). Proposed terms are not approved.',
   'ak.tr.glossary.term': 'English', 'ak.tr.glossary.sw': 'Kiswahili', 'ak.tr.glossary.status': 'Status', 'ak.tr.glossary.approved': 'In the glossary', 'ak.tr.glossary.proposed': 'Proposed, pending native review',
   'ak.ver.label.starts': 'starts', 'ak.ver.label.ends': 'ends',
+  // AI-2D1: draft preview, and the labels that keep the three views apart.
+  'ak.art.tab.preview': 'Draft preview',
+  'ak.dp.title': 'Draft preview', 'ak.dp.sub': 'How this version would read to a customer. Staff only. Previewing changes nothing and never makes a draft available to customers.',
+  'ak.dp.banner': 'DRAFT PREVIEW. This is unapproved or unpublished text, shown to staff only. No customer can receive it.',
+  'ak.dp.tag.draft': 'Draft preview: not customer-eligible', 'ak.dp.tag.inForce': 'This version is in force: customers can receive it, subject to the product rules',
+  'ak.dp.why': 'Draft preview is for people who write, translate, review or publish. Your account can view only.',
+  'ak.dp.language': 'Preview language', 'ak.dp.missing': 'There is no text in this language yet. Nothing is filled in from another language.',
+  'ak.dp.outstanding': 'Before a customer could receive this', 'ak.dp.outstanding.none': 'Nothing is outstanding for this version.',
+  'ak.dp.out.english_text_missing': 'English text is missing', 'ak.dp.out.language_text_missing': 'There is no text in this language',
+  'ak.dp.out.language_not_approved': 'The text in this language is not approved', 'ak.dp.out.version_not_approved': 'This version is not approved',
+  'ak.dp.out.version_not_published': 'This version is not published', 'ak.dp.out.source_not_verified': 'The source has not been verified',
+  'ak.dp.out.not_in_force': 'This version is not the one in force',
+  'ak.dp.synthetic': 'Synthetic record: test content, not FitFlex knowledge.', 'ak.dp.proposed': 'Proposed content: written for review, not approved.',
+  'ak.dp.failed': 'The preview could not be loaded.',
+  'ak.pg.tag.simulated': 'Approved knowledge simulation', 'ak.pg.tag.eligible': 'Customer-eligible response', 'ak.pg.tag.notEligible': 'Not a customer answer',
+  'ak.pg.views': 'Three views are kept apart: Draft preview (on an article, staff only), Approved knowledge simulation (this page), and Customer-eligible responses (marked on each reply). Drafts are never used here.',
 } as const;
 
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };

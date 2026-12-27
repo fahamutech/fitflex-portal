@@ -3,10 +3,10 @@
 // comparison and history. The server enforces every rule (who may approve whose work, sensitive content, immutability
 // after approval); this screen only asks and shows the answer. Text is always drawn as plain text, never as HTML.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Badge, Button, Card, CardContent, Checkbox, EmptyState, ErrorState, Field, FormSection, Input, KeyValueList, Select, SkeletonCard, TabPanel, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr, useToast } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Checkbox, EmptyState, ErrorState, Field, FormSection, Input, KeyValueList, Segmented, Select, SkeletonCard, TabPanel, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr, useToast } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
-import { arr, ArticleFull, ControlsInput, fromEatInput, hasPlural, knowledgeApi, pluralPreview, LifecycleAction, lines, Options, Perm, placeholderProblems, placeholdersOf, refusal, toEatInput, VersionFull, WordsInput } from '@/lib/assistant-knowledge';
+import { arr, ArticleFull, ControlsInput, DraftPreview, fromEatInput, hasPlural, knowledgeApi, pluralPreview, LifecycleAction, lines, Options, Perm, placeholderProblems, placeholdersOf, refusal, toEatInput, VersionFull, WordsInput } from '@/lib/assistant-knowledge';
 import type { AkKey } from '@/lib/i18n-assistant-knowledge';
 import { errorText, has, HistoryTable, LangBadge, muted, Query, sectionTitle, StateBadge, SyntheticBadge, useAk } from './common';
 
@@ -271,7 +271,7 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
   const future = Boolean(version.effectiveAt && +new Date(version.effectiveAt) > Date.now());
   const versionNumbers = Object.fromEntries(full.versions.map(v => [v.id, v.version]));
   const name = (uid: string | null) => (uid ? full.actors[uid] ?? k('ak.hist.unknown') : '');
-  const tab = ['content', 'translation', 'compare', 'history'].includes(q.get('tab')) ? q.get('tab') : 'content';
+  const tab = ['content', 'translation', 'compare', 'preview', 'history'].includes(q.get('tab')) ? q.get('tab') : 'content';
 
   const save = async () => {
     setTried(true); setError(null);
@@ -358,7 +358,7 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
       {version.approvalPolicy === 'enhanced' && <Alert tone="warning"><span data-testid="ak-sensitive-note">{k('ak.art.sensitiveNote')} {k('ak.art.ownLanguage')}</span></Alert>}
 
       <Tabs idBase="ak-art" label={k('ak.art.tabs')} value={tab} onChange={v => leave(() => q.set({ tab: v === 'content' ? null : v }))}
-        items={[{ key: 'content', label: k('ak.art.tab.content') }, { key: 'translation', label: k('ak.art.tab.translation') }, { key: 'compare', label: k('ak.art.tab.compare') }, { key: 'history', label: k('ak.art.tab.history'), count: full.events.length }]} />
+        items={[{ key: 'content', label: k('ak.art.tab.content') }, { key: 'translation', label: k('ak.art.tab.translation') }, { key: 'compare', label: k('ak.art.tab.compare') }, { key: 'preview', label: k('ak.art.tab.preview') }, { key: 'history', label: k('ak.art.tab.history'), count: full.events.length }]} />
 
       <TabPanel idBase="ak-art" tabKey="content" active={tab === 'content'}>
         <div className="space-y-5">
@@ -425,6 +425,9 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
       </TabPanel>
       <TabPanel idBase="ak-art" tabKey="compare" active={tab === 'compare'}>
         {tab === 'compare' && <Compare full={full} options={options} />}
+      </TabPanel>
+      <TabPanel idBase="ak-art" tabKey="preview" active={tab === 'preview'}>
+        {tab === 'preview' && <DraftPreviewPanel key={shownKey} versionId={version.id} permissions={permissions} />}
       </TabPanel>
       <TabPanel idBase="ak-art" tabKey="history" active={tab === 'history'}>
         <HistoryTable events={full.events} actors={full.actors} versions={versionNumbers} label={k('ak.hist.table')} empty={k('ak.hist.empty')} />
@@ -608,6 +611,60 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
 }
 
 /** Two versions side by side, field by field. */
+/**
+ * Draft preview (AI-2D1): this version's own words, as a customer would read them, from the server's preview route.
+ * It is not a simulation: no question is matched and nothing can be served from here. View-only staff do not get it.
+ */
+function DraftPreviewPanel({ versionId, permissions }: { versionId: string; permissions: Perm[] }) {
+  const { k, kx, token } = useAk();
+  const allowed = has(permissions, 'knowledge_author', 'knowledge_review', 'knowledge_publish', 'knowledge_translate', 'knowledge_translation_review');
+  const [locale, setLocale] = useState<'en' | 'sw'>('en');
+  const [data, setData] = useState<DraftPreview | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!allowed) return undefined;
+    let live = true;
+    setData(null); setFailed(null);
+    knowledgeApi.previewDraft(token, versionId, locale).then(d => { if (live) setData(d); }).catch(e => { if (live) setFailed(errorText(e, k)); });
+    return () => { live = false; };
+  }, [allowed, token, versionId, locale, k]);
+  if (!allowed) return <Alert tone="info"><span data-testid="ak-dp-why">{k('ak.dp.why')}</span></Alert>;
+  return (
+    <div className="space-y-4" data-testid="ak-dp" data-mode={data?.mode ?? ''} data-eligible={data ? String(data.customerEligible) : ''}>
+      <div>
+        <h3 className={sectionTitle}>{k('ak.dp.title')}</h3>
+        <p className={muted}>{k('ak.dp.sub')}</p>
+      </div>
+      <div role="group" aria-label={k('ak.dp.language')} data-testid="ak-dp-locale">
+        <Segmented value={locale} options={[['en', k('ak.lang.en')], ['sw', k('ak.lang.sw')]]} onChange={v => setLocale(v === 'sw' ? 'sw' : 'en')} />
+      </div>
+      {failed && <ErrorState title={k('ak.dp.failed')} message={failed} />}
+      {!failed && !data && <SkeletonCard />}
+      {data && (
+        <>
+          {data.mode === 'draft_preview'
+            ? <Alert tone="warning"><strong data-testid="ak-dp-banner">{k('ak.dp.banner')}</strong></Alert>
+            : <Alert tone="success"><span data-testid="ak-dp-inforce">{k('ak.dp.tag.inForce')}</span></Alert>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={data.mode === 'draft_preview' ? 'warning' : 'success'}><span data-testid="ak-dp-tag">{data.mode === 'draft_preview' ? k('ak.dp.tag.draft') : k('ak.dp.tag.inForce')}</span></Badge>
+            <StateBadge state={data.version.displayState} />
+            <span className={muted} data-testid="ak-dp-kind">{data.synthetic ? k('ak.dp.synthetic') : k('ak.dp.proposed')}</span>
+          </div>
+          {data.response
+            ? <Preview title={data.response.title} answer={data.response.text} />
+            : <Alert tone="info"><span data-testid="ak-dp-missing">{k('ak.dp.missing')}</span></Alert>}
+          <Card><CardContent>
+            <h3 className={sectionTitle}>{k('ak.dp.outstanding')}</h3>
+            {data.outstanding.length
+              ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--color-fg-secondary)]" data-testid="ak-dp-outstanding">{data.outstanding.map(o => <li key={o} data-code={o}>{kx('ak.dp.out.', o, o)}</li>)}</ul>
+              : <p className={`${muted} mt-2`} data-testid="ak-dp-outstanding-none">{k('ak.dp.outstanding.none')}</p>}
+          </CardContent></Card>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Compare({ full, options }: { full: ArticleFull; options: Options }) {
   const { k, kx, when } = useAk();
   const versionLabel = useVersionLabel();
