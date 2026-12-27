@@ -341,8 +341,8 @@ jobs:
           FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_assistant_knowledge
           AI_KNOWLEDGE_FLAG: 'true'
         run: |
-          if ! grep -q "'/activity'" "$FITFLEX_FUNCTIONS_DIR/functions/assistant-knowledge-admin.mjs" 2>/dev/null; then
-            echo "::error::The backend under test has no AI-2C knowledge routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+          if ! grep -q "'/versions/:versionId/preview'" "$FITFLEX_FUNCTIONS_DIR/functions/assistant-knowledge-admin.mjs" 2>/dev/null; then
+            echo "::error::The backend under test has no draft preview route (AI-2D1). Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
           npx playwright test --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge --reporter=list
