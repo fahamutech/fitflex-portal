@@ -69,6 +69,14 @@ export type Product = {
 };
 export type Products = { environment: string; environmentProblem: string | null; runtimeControls: Record<string, boolean>; readOnly: true; confirmationLevels: Record<string, string[]>; products: Product[] };
 export type CustomerReply = { kind: string; locale: string; text: string; notice: string | null; article: { articleKey: string; version: number; locale: string; title: string; question: string } | null; options: { articleKey: string; version: number; locale: string; title: string }[]; actions: string[] };
+/** How ONE version would read to a customer (AI-2D1). Built from that version's stored words; retrieval is not used. */
+export type DraftPreview = {
+  preview: true; mode: 'draft_preview' | 'in_force'; customerEligible: boolean; synthetic: boolean; locale: string; languageStatus: string;
+  article: { articleId: string; articleKey: string; categoryKey: string };
+  version: { versionId: string; version: number; status: string; displayState: string; sourceRef: string | null };
+  response: { kind: 'answer'; locale: string; title: string; question: string; text: string } | null;
+  outstanding: string[];
+};
 export type Simulation = {
   subject: { articleKey: string; version: number; productKey: string; capability: string | null; sourceRef: string | null; sourceVerifiedAt: string | null; sensitivity: string | null;
     languageStatus: Record<string, LangView> | null; classification: string | null; confirmation: string | null; confirmationLevel: string | null; controls: Record<string, boolean> } | null;
@@ -116,6 +124,7 @@ export const knowledgeApi = {
   approveWords: (token: string, versionId: string, locale: string, expectedRevision: number) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/translations/${locale}/approve`, token, { expectedRevision }),
   act: (token: string, versionId: string, action: LifecycleAction, body: { reason?: string; effectiveAt?: string; expectedRevision?: number } = {}) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/${action}`, token, body),
   simulate: (token: string, body: SimulationRequest) => send<Simulation>('POST', '/simulate', token, body),
+  previewDraft: (token: string, versionId: string, locale: string) => send<DraftPreview>('POST', `/versions/${encodeURIComponent(versionId)}/preview`, token, { locale }),
 };
 
 /** The server's refusal as { code, status, body }. */

@@ -884,6 +884,69 @@ test.describe('AI Assistant Management', () => {
     await viewer.context.close(); await translator.context.close();
   });
 
+  test('AI-2D1: draft preview is staff-only, clearly labelled, and never makes a draft a customer answer; the three views stay apart', async ({ browser }) => {
+    const session = async (c: Claims) => { const context = await browser.newContext(); const page = await context.newPage(); await signIn(page, c); return { context, page }; };
+    const draft = await make('dpdraft', 'draft');
+    const live = await make('dplive', 'published');
+    const events = async () => (await ok('GET', `${BASE}/articles/${draft.articleId}/history`, U.viewer)).events.length as number;
+    const before = await events();
+
+    // The author reads the draft as a customer would see it, under a draft banner.
+    const author = await session(U.author);
+    await open(author.page, draft.articleId, '&tab=preview');
+    const dp = author.page.getByTestId('ak-dp');
+    await expect(dp).toHaveAttribute('data-mode', 'draft_preview');
+    await expect(dp).toHaveAttribute('data-eligible', 'false');
+    await expect(author.page.getByTestId('ak-dp-banner')).toContainText('DRAFT PREVIEW');
+    await expect(author.page.getByTestId('ak-dp-tag')).toContainText('not customer-eligible');
+    await expect(author.page.getByTestId('ak-preview-answer')).toHaveText(draft.answer);
+    await expect(author.page.getByTestId('ak-dp-kind')).toContainText('Synthetic');
+    for (const code of ['language_not_approved', 'version_not_approved', 'version_not_published', 'not_in_force']) await expect(author.page.locator(`[data-testid="ak-dp-outstanding"] li[data-code="${code}"]`)).toBeVisible();
+    await shot(author.page, '50-draft-preview');
+    // Kiswahili has not been written: shown as missing, never filled in.
+    await author.page.getByTestId('ak-dp-locale').getByRole('button', { name: 'Kiswahili' }).click();
+    await expect(author.page.getByTestId('ak-dp-missing')).toBeVisible();
+    await expect(author.page.getByTestId('ak-preview-answer')).toHaveCount(0);
+    await noSidewaysScroll(author.page);
+
+    // The published article: the same tab says it is the version in force.
+    await open(author.page, live.articleId, '&tab=preview');
+    await expect(author.page.getByTestId('ak-dp')).toHaveAttribute('data-mode', 'in_force');
+    await expect(author.page.getByTestId('ak-dp-inforce')).toBeVisible();
+    await expect(author.page.getByTestId('ak-dp-outstanding-none')).toBeVisible();
+
+    // View-only staff get an explanation, and the server refuses them too.
+    const viewer = await session(U.viewer);
+    await open(viewer.page, draft.articleId, '&tab=preview');
+    await expect(viewer.page.getByTestId('ak-dp-why')).toBeVisible();
+    await expect(viewer.page.getByTestId('ak-dp')).toHaveCount(0);
+    expect((await api('POST', `${BASE}/versions/${draft.versionId}/preview`, U.viewer, { locale: 'en' })).status).toBe(403);
+    expect((await api('POST', `${BASE}/versions/${draft.versionId}/preview`, U.restrictedAdmin, { locale: 'en' })).status).toBe(403);
+
+    // Approved knowledge simulation: the draft's own question is not answered; the published one is, and is marked customer-eligible.
+    await viewer.page.goto(`${HOME}?view=playground`);
+    await expect(viewer.page.getByTestId('ak-pg-views')).toBeVisible();
+    await viewer.page.getByTestId('ak-pg-basic-query').fill(draft.question);
+    await viewer.page.getByTestId('ak-pg-basic-ask').click();
+    const first = viewer.page.getByTestId('ak-pg-turn').last();
+    await expect(first.getByTestId('ak-pg-turn-reply')).not.toHaveAttribute('data-kind', 'answer');
+    await expect(first.getByTestId('ak-pg-turn-eligible')).toHaveAttribute('data-eligible', 'false');
+    await expect(first.getByTestId('ak-pg-turn-text')).not.toContainText(draft.answer);
+    await viewer.page.getByTestId('ak-pg-basic-query').fill(live.question);
+    await viewer.page.getByTestId('ak-pg-basic-ask').click();
+    const second = viewer.page.getByTestId('ak-pg-turn').last();
+    await expect(second.getByTestId('ak-pg-turn-reply')).toHaveAttribute('data-kind', 'answer');
+    await expect(second.getByTestId('ak-pg-turn-eligible')).toHaveAttribute('data-eligible', 'true');
+    await expect(second.getByTestId('ak-pg-turn-tags')).toContainText('Approved knowledge simulation');
+    await expect(second.getByTestId('ak-pg-turn-text')).toHaveText(live.answer);
+    await shot(viewer.page, '51-playground-three-views');
+
+    // Previewing wrote nothing: the draft's history has no new entry and it is still a draft.
+    expect(await events()).toBe(before);
+    expect((await ok('GET', `${BASE}/articles/${draft.articleId}`, U.viewer)).versions[0].status).toBe('draft');
+    await author.context.close(); await viewer.context.close();
+  });
+
   test('usable on a phone and on a tablet, and in Kiswahili placeholders (journey 25)', async ({ browser }) => {
     for (const [name, viewport] of [['mobile', { width: 390, height: 844 }], ['tablet', { width: 820, height: 1180 }]] as const) {
       const context = await browser.newContext({ viewport });

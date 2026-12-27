@@ -296,6 +296,7 @@ function Basic({ options }: { options: Options }) {
                   {turn.error ? <p className="text-sm text-[var(--color-error-700)]" role="alert">{turn.error}</p> : reply && (
                     <div lang={reply.locale}>
                       {reply.notice && <p className="mt-1 text-xs italic text-[var(--color-fg-tertiary)]" data-testid="ak-pg-turn-notice">{reply.notice}</p>}
+                      <p className="mb-1 flex flex-wrap gap-1" data-testid="ak-pg-turn-tags"><Badge tone="gray">{k('ak.pg.tag.simulated')}</Badge><Badge tone={turn.result?.customerDisplay.eligible ? 'success' : 'gray'}><span data-testid="ak-pg-turn-eligible" data-eligible={String(Boolean(turn.result?.customerDisplay.eligible))}>{turn.result?.customerDisplay.eligible ? k('ak.pg.tag.eligible') : k('ak.pg.tag.notEligible')}</span></Badge></p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]" data-testid="ak-pg-turn-text">{reply.text}</p>
                       {reply.options.length > 0 && (
                         <div className="mt-2">
@@ -343,6 +344,7 @@ export function Playground({ options }: { options: Options }) {
   return (
     <div className="space-y-5" data-testid="ak-playground" data-mode={mode}>
       <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>
+      <p className={muted} data-testid="ak-pg-views">{k('ak.pg.views')}</p>
       <div role="group" aria-label={k('ak.pg.mode')} data-testid="ak-pg-mode">
         <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced')} />
       </div>
