@@ -275,6 +275,12 @@ const en = {
   'ak.ov.pl.published': 'Published', 'ak.ov.pl.customerEligible': 'Customer eligible', 'ak.ov.pl.english': 'English approved', 'ak.ov.pl.kiswahili': 'Kiswahili approved',
   'ak.ov.pl.ofWritten': 'of written articles',
   'ak.ov.card.awaitingDrafting': 'Ready and not yet drafted', 'ak.ov.card.blockedSub': 'awaiting a business decision or source',
+  // AI-2D3: decisions on the readiness screen
+  'ak.rd.dec.title': 'Business decisions holding questions', 'ak.rd.dec.sub': 'Most blocking first. Owners are proposed in the planning document; nobody is assigned here. Select a decision to list its questions.',
+  'ak.rd.dec.id': 'Decision', 'ak.rd.dec.wave': 'Wave', 'ak.rd.dec.question': 'What needs deciding', 'ak.rd.dec.owners': 'Proposed owners', 'ak.rd.dec.blocked': 'Questions blocked', 'ak.rd.dec.drafted': 'Drafted', 'ak.rd.dec.many': 'Blocks several',
+  'ak.rd.f.decision': 'Decision', 'ak.rd.f.stage': 'Where it stands',
+  'ak.rd.stage.awaiting_decision': 'Awaiting a business decision', 'ak.rd.stage.ready_to_draft': 'Ready to draft', 'ak.rd.stage.drafted': 'Drafted, not submitted', 'ak.rd.stage.awaiting_review': 'Awaiting review',
+  'ak.rd.stage.approved': 'Approved, not published', 'ak.rd.stage.published': 'Published',
   'ak.rd.drafted': 'Drafted', 'ak.rd.awaitingDrafting': 'Ready and not yet drafted', 'ak.rd.returned': 'Returned to blocked since the first plan',
   'ak.rd.ps.drafted': 'Drafted', 'ak.rd.ps.awaiting_drafting': 'Ready to draft', 'ak.rd.ps.blocked': 'Blocked', 'ak.rd.history': 'First plan: ready to draft. Returned to blocked',
   'ak.pg.views': 'Three views are kept apart: Draft preview (on an article, staff only), Approved knowledge simulation (this page), and Customer eligibility (marked on each reply; synthetic records and simulated conditions are never customer eligible). Drafts are never used here.',

@@ -63,13 +63,17 @@ export type PlanItem = {
   statusHistory?: { date: string; from: string; to: string; decidedBy: string; reason: string; decision: string | null }[];
   number: number; articleKey: string; categoryKey: string; categoryName: string | null; question: string; audience: string; sourceRef: string; hasSource: boolean; verification: string;
   readiness: 'ready_to_draft' | 'blocked'; missingDecision: string | null; businessOwner: string; translation: string; sensitivity: string;
+  decisionId?: string; decisionWave?: number;
   article: { id: string; state: string | null; inForce: boolean } | null;
 };
 export type Readiness = {
   source: string; isPlanningData: true;
   totals: { planned: number; drafted: number; awaitingDrafting: number; originallyReady: number; returnedToBlocked: number; readyToDraft: number; blocked: number; missingDecision: number; missingSource: number; written: number; inForce: number; needsEnglish: number; needsKiswahili: number };
   bySensitivity: Record<string, number>; byOwner: Record<string, number>; byCategory: Record<string, number>; byAudience: Record<string, number>; items: PlanItem[];
+  /** Open business decisions, most blocking first. `owners` are proposed, not assigned. */
+  decisions?: PlanDecision[];
 };
+export type PlanDecision = { id: string; wave: number; question: string; owners: string[]; questions: number; blocked: number; drafted: number; articleKeys: string[] };
 export type Decision = { allowed: boolean; reasons: string[] };
 export type Product = {
   productKey: string; name: string; classification: string; controls: string[]; controlsNow: Record<string, boolean | null>; permissions: string[]; personalRoles: string[];
