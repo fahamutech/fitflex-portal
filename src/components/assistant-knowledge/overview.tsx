@@ -26,22 +26,6 @@ function StatLink({ id, label, value, sub, hint, onOpen }: { id: string; label: 
   );
 }
 
-function Progress({ id, label, sub, done, total, of }: { id: string; label: string; sub: string; done: number; total: number; of: string }) {
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <div data-testid={`ak-ov-progress-${id}`} data-done={done} data-total={total}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span id={`ak-ov-progress-${id}-l`} className="text-sm font-medium text-[var(--color-fg-primary)]">{label}</span>
-        <span className="text-sm text-[var(--color-fg-secondary)]">{done} {of} {total} · {percent}%</span>
-      </div>
-      <div role="progressbar" aria-labelledby={`ak-ov-progress-${id}-l`} aria-valuemin={0} aria-valuemax={Math.max(total, 1)} aria-valuenow={done} aria-valuetext={`${done} ${of} ${total}`}
-        className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-tertiary)]">
-        <div className="h-full rounded-full bg-[var(--color-brand-600)]" style={{ width: `${percent}%` }} />
-      </div>
-      <p className="mt-1 text-xs text-[var(--color-fg-tertiary)]">{sub}</p>
-    </div>
-  );
-}
 
 /** Every recorded step, newest first, a page at a time. */
 function AllActivity({ onBack }: { onBack: () => void }) {
@@ -135,22 +119,38 @@ export function Overview({ permissions, q, onOpenArticle, onNew, onGo }: { permi
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="ak-ov-primary">
             <StatLink id="planned" label={k('ak.ov.card.planned')} value={data.planning.planned} hint={open} onOpen={() => onGo('readiness')} />
             <StatLink id="written" label={k('ak.ov.card.written')} value={real.articles} hint={open} onOpen={() => onGo('library', { records: 'real' })} />
+            <StatLink id="ready" label={k('ak.ov.card.awaitingDrafting')} value={data.planning.awaitingDrafting} hint={open} onOpen={() => onGo('readiness', { readiness: 'ready_to_draft' })} />
+            <StatLink id="blocked" label={k('ak.ov.card.blocked')} value={data.planning.blocked} sub={k('ak.ov.card.blockedSub')} hint={open} onOpen={() => onGo('readiness', { readiness: 'blocked' })} />
             <StatLink id="published" label={k('ak.ov.card.published')} value={real.inForce} sub={k('ak.ov.inForce')} hint={open} onOpen={() => onGo('library', { records: 'real', state: 'published' })} />
-            <StatLink id="ready" label={k('ak.ov.card.ready')} value={data.planning.readyToDraft} hint={open} onOpen={() => onGo('readiness', { readiness: 'ready_to_draft' })} />
-            <StatLink id="blocked" label={k('ak.ov.card.blocked')} value={data.planning.blocked} sub={k('ak.ov.blocked')} hint={open} onOpen={() => onGo('readiness', { readiness: 'blocked' })} />
             <StatLink id="products" label={k('ak.ov.card.products')} value={data.products.awaitingConfirmation} sub={`${k('ak.ov.productsOf')} ${data.products.total}`} hint={open} onOpen={() => onGo('products', { filter: 'awaiting' })} />
           </div>
         </>
       ))}
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
-        {block('ak-ov-pr', k('ak.ov.progress'), null, (
-          <Card><CardContent><div className="space-y-5" data-testid="ak-ov-progress">
-            <Progress id="completion" label={k('ak.ov.progress.completion')} sub={k('ak.ov.progress.completion.sub')} done={data.planning.written} total={data.planning.planned} of={k('ak.ov.of')} />
-            <Progress id="publication" label={k('ak.ov.progress.publication')} sub={k('ak.ov.progress.publication.sub')} done={data.planning.inForce} total={data.planning.planned} of={k('ak.ov.of')} />
-            <Progress id="en" label={k('ak.ov.progress.en')} sub={k('ak.ov.progress.en.sub')} done={real.englishApproved} total={real.articles} of={k('ak.ov.of')} />
-            <Progress id="sw" label={k('ak.ov.progress.sw')} sub={k('ak.ov.progress.sw.sub')} done={real.kiswahiliApproved} total={real.articles} of={k('ak.ov.of')} />
-          </div></CardContent></Card>
+        {block('ak-ov-pl', k('ak.ov.pipeline'), k('ak.ov.pipeline.sub'), (
+          <Card><CardContent>
+            {/* Counts only (AI-2D2): a percentage here read as "readiness" when nothing was approved or published. */}
+            <dl className="divide-y divide-[var(--color-border-secondary)]" data-testid="ak-ov-pipeline">
+              {([
+                ['written', data.pipeline.written], ['awaitingReview', data.pipeline.awaitingReview], ['changesRequested', data.pipeline.changesRequested],
+                ['awaitingBusinessDecisions', data.pipeline.awaitingBusinessDecisions], ['approved', data.pipeline.approved], ['publicationReady', data.pipeline.publicationReady],
+                ['published', data.pipeline.published], ['customerEligible', data.pipeline.customerEligible],
+              ] as const).map(([id, value]) => (
+                <div key={id} className="flex items-baseline justify-between gap-3 py-2" data-testid={`ak-ov-pl-${id}`} data-value={value}>
+                  <dt className="text-sm text-[var(--color-fg-secondary)]">{kx('ak.ov.pl.', id)}</dt>
+                  <dd className="text-sm font-semibold tabular-nums text-[var(--color-fg-primary)]">{value}</dd>
+                </div>
+              ))}
+              {([['english', data.pipeline.translation.english], ['kiswahili', data.pipeline.translation.kiswahili]] as const).map(([id, value]) => (
+                <div key={id} className="flex items-baseline justify-between gap-3 py-2" data-testid={`ak-ov-pl-${id}`} data-value={value} data-of={data.pipeline.translation.of}>
+                  <dt className="text-sm text-[var(--color-fg-secondary)]">{kx('ak.ov.pl.', id)}</dt>
+                  <dd className="text-sm font-semibold tabular-nums text-[var(--color-fg-primary)]">{value} {k('ak.ov.of')} {data.pipeline.translation.of} <span className="font-normal text-[var(--color-fg-tertiary)]">{k('ak.ov.pl.ofWritten')}</span></dd>
+                </div>
+              ))}
+            </dl>
+            {!data.customerChannel.available && <p className={`${muted} mt-3`} data-testid="ak-ov-channel-off">{k('ak.class.channelOff')}</p>}
+          </CardContent></Card>
         ))}
         {block('ak-ov-at', k('ak.ov.attention'), null, attention.length === 0 ? <p className={muted} data-testid="ak-ov-attention-none">{k('ak.ov.attention.none')}</p> : (
           <ul className="divide-y divide-[var(--color-border-secondary)] rounded-[var(--radius-xl)] bg-[var(--color-bg-primary)] shadow-[var(--shadow-sm)]" data-testid="ak-ov-attention">

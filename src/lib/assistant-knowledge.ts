@@ -45,18 +45,29 @@ export type Overview = {
   recentActivity: KbEvent[]; actors: Record<string, string | null>;
   upcomingExpirations: { articleId: string; articleKey: string; title: string | null; expiresAt: string; synthetic: boolean }[];
   products: { total: number; confirmed: number; awaitingConfirmation: number; declined: number };
-  planning: { planned: number; readyToDraft: number; blocked: number; written: number; inForce: number };
+  /** Each planned question is in exactly one of drafted / awaitingDrafting / blocked (AI-2D2). */
+  planning: { planned: number; drafted: number; awaitingDrafting: number; blocked: number; originallyReady: number; returnedToBlocked: number; written: number; readyToDraft: number; inForce: number };
+  pipeline: {
+    written: number; awaitingReview: number; changesRequested: number; awaitingBusinessDecisions: number; approved: number; publicationReady: number;
+    published: number; customerEligible: number; translation: { english: number; kiswahili: number; of: number };
+  };
+  customerChannel: CustomerChannel;
   usage: { available: boolean; reason: string };
 };
 export type Activity = { events: KbEvent[]; actors: Record<string, string | null>; total: number; limit: number; offset: number };
+export type CustomerChannel = { available: boolean; reason: string };
+/** How a simulated or previewed reply stands. Only `customer_eligible` means a real customer could receive it. */
+export type EligibilityClass = 'not_an_answer' | 'simulation_only' | 'draft_preview_only' | 'approved_but_restricted' | 'eligible_under_simulated_conditions' | 'customer_eligible';
 export type PlanItem = {
+  planningState: 'drafted' | 'awaiting_drafting' | 'blocked'; originalReadiness?: 'ready_to_draft' | 'blocked';
+  statusHistory?: { date: string; from: string; to: string; decidedBy: string; reason: string; decision: string | null }[];
   number: number; articleKey: string; categoryKey: string; categoryName: string | null; question: string; audience: string; sourceRef: string; hasSource: boolean; verification: string;
   readiness: 'ready_to_draft' | 'blocked'; missingDecision: string | null; businessOwner: string; translation: string; sensitivity: string;
   article: { id: string; state: string | null; inForce: boolean } | null;
 };
 export type Readiness = {
   source: string; isPlanningData: true;
-  totals: { planned: number; readyToDraft: number; blocked: number; missingDecision: number; missingSource: number; written: number; inForce: number; needsEnglish: number; needsKiswahili: number };
+  totals: { planned: number; drafted: number; awaitingDrafting: number; originallyReady: number; returnedToBlocked: number; readyToDraft: number; blocked: number; missingDecision: number; missingSource: number; written: number; inForce: number; needsEnglish: number; needsKiswahili: number };
   bySensitivity: Record<string, number>; byOwner: Record<string, number>; byCategory: Record<string, number>; byAudience: Record<string, number>; items: PlanItem[];
 };
 export type Decision = { allowed: boolean; reasons: string[] };
@@ -71,7 +82,7 @@ export type Products = { environment: string; environmentProblem: string | null;
 export type CustomerReply = { kind: string; locale: string; text: string; notice: string | null; article: { articleKey: string; version: number; locale: string; title: string; question: string } | null; options: { articleKey: string; version: number; locale: string; title: string }[]; actions: string[] };
 /** How ONE version would read to a customer (AI-2D1). Built from that version's stored words; retrieval is not used. */
 export type DraftPreview = {
-  preview: true; mode: 'draft_preview' | 'in_force'; customerEligible: boolean; synthetic: boolean; locale: string; languageStatus: string;
+  preview: true; mode: 'draft_preview' | 'in_force'; customerEligible: boolean; classification: EligibilityClass; channel: CustomerChannel; synthetic: boolean; locale: string; languageStatus: string;
   article: { articleId: string; articleKey: string; categoryKey: string };
   version: { versionId: string; version: number; status: string; displayState: string; sourceRef: string | null };
   response: { kind: 'answer'; locale: string; title: string; question: string; text: string } | null;
@@ -87,7 +98,11 @@ export type Simulation = {
   availability: { productKey: string | null; allowed: boolean; classification: string; reasons: string[] } | null;
   productPermissions: Record<string, Decision> | null; reasonCodes: string[];
   candidates: { articleKey: string; version: number; productKey: string; score: number; matchReason: string; servedLocale: string }[];
-  considered: number; showable: number; proposedCustomerResponse: CustomerReply; customerDisplay: { eligible: boolean; kind: string }; matchPointsAreNotProbabilities: true;
+  considered: number; showable: number; proposedCustomerResponse: CustomerReply; customerDisplay: {
+    /** The knowledge rules served this for the simulated request. NOT a statement about real customers. */
+    eligible: boolean; kind: string; classification: EligibilityClass; actualCustomerEligible: boolean;
+    checks: { servedByKnowledgeRules: boolean; actualRecord: boolean; realConditions: boolean; customerChannel: boolean }; channel: CustomerChannel;
+  }; matchPointsAreNotProbabilities: true;
 };
 export type SimulationRequest = {
   query?: string; key?: string; locale: string; as: string; filters?: { productKey?: string; categoryKey?: string };
