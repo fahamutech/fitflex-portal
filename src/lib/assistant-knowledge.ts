@@ -38,16 +38,17 @@ export type Options = {
   capabilities: string[]; roles: string[]; translationViews: LangView[]; requiredFlags: string[]; confirmationLevels: string[]; products: { key: string; name: string }[];
   simulatedCallers: string[]; environments: string[]; classifications: string[];
 };
-export type StateCounts = { articles: number; byState: Record<string, number>; inForce: number; awaitingTranslation: number; awaitingNativeReview: number; englishAwaitingApproval: number; sensitive: number };
+export type StateCounts = { articles: number; byState: Record<string, number>; inForce: number; awaitingTranslation: number; awaitingNativeReview: number; englishAwaitingApproval: number; sensitive: number; englishApproved: number; kiswahiliApproved: number };
 export type Overview = {
   generatedAt: string; knowledge: StateCounts; synthetic: StateCounts;
   byCategory: { key: string; name: string; sensitive: boolean; articles: number; inForce: number; planned: number }[];
   recentActivity: KbEvent[]; actors: Record<string, string | null>;
   upcomingExpirations: { articleId: string; articleKey: string; title: string | null; expiresAt: string; synthetic: boolean }[];
   products: { total: number; confirmed: number; awaitingConfirmation: number; declined: number };
-  planning: { planned: number; readyToDraft: number; blocked: number };
+  planning: { planned: number; readyToDraft: number; blocked: number; written: number; inForce: number };
   usage: { available: boolean; reason: string };
 };
+export type Activity = { events: KbEvent[]; actors: Record<string, string | null>; total: number; limit: number; offset: number };
 export type PlanItem = {
   number: number; articleKey: string; categoryKey: string; categoryName: string | null; question: string; audience: string; sourceRef: string; hasSource: boolean; verification: string;
   readiness: 'ready_to_draft' | 'blocked'; missingDecision: string | null; businessOwner: string; translation: string; sensitivity: string;
@@ -103,6 +104,7 @@ export const knowledgeApi = {
   me: (token: string) => send<{ userId: string; permissions: Perm[]; all: Perm[] }>('GET', '/me', token),
   options: (token: string) => send<Options>('GET', '/categories', token),
   overview: (token: string) => send<Overview>('GET', '/overview', token),
+  activity: (token: string, query: { limit?: number; offset?: number }) => send<Activity>('GET', `/activity${qs(query)}`, token),
   readiness: (token: string) => send<Readiness>('GET', '/readiness', token),
   products: (token: string) => send<Products>('GET', '/products', token),
   list: (token: string, query: ListQuery) => send<ArticlePage>('GET', `/articles${qs(query)}`, token),
@@ -149,5 +151,22 @@ export function placeholderProblems(english: string, translated: string) {
 }
 /** Does the text use a singular/plural form ({count, plural, …})? */
 export const hasPlural = (text: string) => /\{\s*[\w.]+\s*,\s*plural\s*,/.test(text);
+/** The forms of the first {name, plural, one {…} other {…}} in a text, or null. */
+export function pluralForms(text: string): { name: string; forms: Record<string, string> } | null {
+  const start = text.search(/\{\s*[\w.]+\s*,\s*plural\s*,/);
+  if (start < 0) return null;
+  let depth = 0; let end = -1;
+  for (let i = start; i < text.length; i += 1) { if (text[i] === '{') depth += 1; else if (text[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } } }
+  if (end < 0) return null;
+  const inner = text.slice(start + 1, end); const name = inner.split(',')[0].trim(); const forms: Record<string, string> = {};
+  for (const m of inner.matchAll(/(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g)) forms[m[1]] = m[2];
+  return Object.keys(forms).length ? { name, forms } : null;
+}
+/** A text with its plural block shown for a count (English-style choice: =n, then one for 1, else other). A preview aid only. */
+export function pluralPreview(text: string, count: number): string | null {
+  const found = pluralForms(text); if (!found) return null;
+  const form = found.forms[`=${count}`] ?? (count === 1 ? found.forms.one : undefined) ?? found.forms.other ?? Object.values(found.forms)[0];
+  return text.replace(/\{\s*[\w.]+\s*,\s*plural\s*,(?:[^{}]|\{[^{}]*\})*\}/, form.replace(/#/g, String(count)));
+}
 export const lines = (text: string) => text.split('\n').map(s => s.trim()).filter(Boolean);
 export const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v.startsWith('[') ? (() => { try { return (JSON.parse(v) as unknown[]).map(String); } catch { return []; } })() : []);

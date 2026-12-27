@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, EmptyState, ErrorState, Field, FormSection, Input, KeyValueList, Select, SkeletonCard, TabPanel, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr, useToast } from '@/components/shared';
 import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
-import { arr, ArticleFull, ControlsInput, fromEatInput, hasPlural, knowledgeApi, LifecycleAction, lines, Options, Perm, placeholderProblems, placeholdersOf, refusal, toEatInput, VersionFull, WordsInput } from '@/lib/assistant-knowledge';
+import { arr, ArticleFull, ControlsInput, fromEatInput, hasPlural, knowledgeApi, pluralPreview, LifecycleAction, lines, Options, Perm, placeholderProblems, placeholdersOf, refusal, toEatInput, VersionFull, WordsInput } from '@/lib/assistant-knowledge';
 import type { AkKey } from '@/lib/i18n-assistant-knowledge';
 import { errorText, has, HistoryTable, LangBadge, muted, Query, sectionTitle, StateBadge, SyntheticBadge, useAk } from './common';
 
@@ -17,6 +17,22 @@ type Form = {
 const EMPTY: Form = { articleKey: '', categoryKey: '', title: '', question: '', answer: '', alt: '', keywords: '', productKey: '', audience: 'public', roles: [], flags: [], sensitivity: 'public', capability: 'explain',
   sourceRef: '', sourceVersion: '', sourceVerified: '', effective: '', expires: '' };
 const EDITABLE = ['draft', 'changes_requested'];
+/** A complete label for a version in a picker: number, state, each language's standing and its dates. */
+function useVersionLabel() {
+  const { k, kx, when } = useAk();
+  return (v: VersionFull, inForce: boolean) => {
+    const lang = (locale: string) => `${locale.toUpperCase()} ${kx('ak.lv.', v.translations.find(t => t.locale === locale)?.reviewStatus ?? 'missing')}`;
+    return [`${k('ak.art.version')} ${v.version}`, kx('ak.state.', v.displayState), inForce ? k('ak.art.inForce') : '', lang('en'), lang('sw'),
+      v.effectiveAt ? `${k('ak.ver.label.starts')} ${when(v.effectiveAt)}` : '', v.expiresAt ? `${k('ak.ver.label.ends')} ${when(v.expiresAt)}` : ''].filter(Boolean).join(' · ');
+  };
+}
+const GLOSSARY: { en: string; sw: string; proposed: boolean }[] = [
+  // In docs/localization/fitflex-terminology-glossary.md (owner-decided or recommended there).
+  { en: 'Gym', sw: 'gym', proposed: false }, { en: 'Trainer', sw: 'Trainer', proposed: false }, { en: 'Membership', sw: 'uanachama', proposed: false },
+  { en: 'Plan', sw: 'mpango', proposed: false }, { en: 'Pass', sw: 'pasi', proposed: false },
+  // Proposed by the owner on 2026-12-24 for native review; not in the glossary.
+  { en: 'Subscription package', sw: 'Kifurushi', proposed: true }, { en: 'Training plan', sw: 'Mpango wa mazoezi', proposed: true }, { en: 'Gym pass', sw: 'Pasi ya gym', proposed: true },
+];
 const OPEN = ['draft', 'pending_review', 'changes_requested', 'approved', 'scheduled'];
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -194,6 +210,7 @@ type Step = { key: string; label: AkKey; needs: Perm; mode: 'confirm' | 'reason'
 export function ArticleView({ id, q, options, permissions, onBack }: { id: string; q: Query; options: Options; permissions: Perm[]; onBack: () => void }) {
   const ak = useAk();
   const { k, kx, when, token } = ak;
+  const versionLabel = useVersionLabel();
   const toast = useToast();
   const [full, setFull] = useState<ArticleFull | null>(null);
   const [loadError, setLoadError] = useState<{ notFound: boolean; text: string } | null>(null);
@@ -333,7 +350,7 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
         <div className="w-full sm:w-56">
           <Field label={k('ak.art.versionPick')}>
             <Select value={version.id} onChange={e => leave(() => q.set({ v: e.target.value }))} data-testid="ak-version-pick">
-              {full.versions.map(v => <option key={v.id} value={v.id}>{k('ak.art.version')} {v.version} · {kx('ak.state.', v.displayState)}{full.inForceVersionId === v.id ? ` · ${k('ak.art.inForce')}` : ''}</option>)}
+              {full.versions.map(v => <option key={v.id} value={v.id}>{versionLabel(v, full.inForceVersionId === v.id)}</option>)}
             </Select>
           </Field>
         </div>
@@ -404,7 +421,7 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
       </TabPanel>
 
       <TabPanel idBase="ak-art" tabKey="translation" active={tab === 'translation'}>
-        {tab === 'translation' && <TranslationPanel key={shownKey} full={full} version={version} permissions={permissions} outdated={outdatedSw} onChanged={() => load()} versionNumbers={versionNumbers} />}
+        {tab === 'translation' && <TranslationPanel key={shownKey} full={full} version={version} permissions={permissions} outdated={outdatedSw} onChanged={() => load()} versionNumbers={versionNumbers} onOpenArticle={other => leave(() => q.set({ article: other, tab: 'translation', v: null }))} />}
       </TabPanel>
       <TabPanel idBase="ak-art" tabKey="compare" active={tab === 'compare'}>
         {tab === 'compare' && <Compare full={full} options={options} />}
@@ -432,7 +449,7 @@ export function ArticleView({ id, q, options, permissions, onBack }: { id: strin
 }
 
 /** English beside Kiswahili. A person writes the translation; a different person approves it. Nothing is generated. */
-function TranslationPanel({ full, version, permissions, outdated, onChanged, versionNumbers }: { full: ArticleFull; version: VersionFull; permissions: Perm[]; outdated: boolean; onChanged: () => Promise<unknown>; versionNumbers: Record<string, number> }) {
+function TranslationPanel({ full, version, permissions, outdated, onChanged, versionNumbers, onOpenArticle }: { full: ArticleFull; version: VersionFull; permissions: Perm[]; outdated: boolean; onChanged: () => Promise<unknown>; versionNumbers: Record<string, number>; onOpenArticle: (id: string) => void }) {
   const ak = useAk();
   const { k, kx, token } = ak;
   const toast = useToast();
@@ -459,6 +476,16 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
   const filled = form.title.trim() && form.question.trim() && form.answer.trim();
   const previous = full.versions.find(v => v.version === version.version - 1)?.translations.find(t => t.locale === 'en');
   const events = full.events.filter(e => e.versionId === version.id && /^translation_/.test(e.action) && (e as { locale?: string }).locale === 'sw');
+  const [nextNone, setNextNone] = useState(false);
+  const next = async () => {
+    setError(null); setNextNone(false); setBusy('next');
+    try {
+      const page = await knowledgeApi.list(token, { locale: 'sw', translation: 'missing', limit: 5 });
+      const other = page.articles.find(a => a.id !== full.article.id);
+      if (other) onOpenArticle(other.id); else setNextNone(true);
+    } catch (e) { setError(errorText(ak, e)); } finally { setBusy(null); }
+  };
+  const fieldRows: [string, string, string | undefined][] = [[k('ak.f.title'), form.title, en?.title], [k('ak.f.question'), form.question, en?.question], [k('ak.f.answer'), form.answer, en?.answer]];
   const save = async (forNativeReview: boolean) => {
     setError(null); setBusy(forNativeReview ? 'send' : 'save');
     try {
@@ -480,6 +507,18 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
       {!en && <Alert tone="warning">{k('ak.tr.noEnglish')}</Alert>}
       {en && en.reviewStatus !== 'approved' && <Alert tone="info"><span data-testid="ak-tr-en-pending">{k('ak.tr.englishNotApproved')}</span></Alert>}
       {outdated && <Alert tone="warning"><span data-testid="ak-tr-outdated">{k('ak.tr.outdated')}</span></Alert>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ul className="flex flex-wrap gap-2" data-testid="ak-tr-fields">
+          {fieldRows.map(([label, mine_, source]) => { const missing = Boolean(source?.trim()) && !mine_.trim(); return (
+            <li key={label} data-missing={missing}><Badge tone={missing ? 'warning' : 'success'}>{label}: {missing ? k('ak.tr.field.missing') : k('ak.tr.field.done')}</Badge></li>
+          ); })}
+        </ul>
+        <div className="text-right">
+          <Button variant="secondary" size="sm" onClick={next} loading={busy === 'next'} disabled={dirty} data-testid="ak-tr-next">{k('ak.tr.next')}</Button>
+          {dirty && <p className="mt-1 text-xs text-[var(--color-fg-tertiary)]">{k('ak.why.unsaved')}</p>}
+          {nextNone && <p className="mt-1 text-xs text-[var(--color-fg-tertiary)]" role="status" data-testid="ak-tr-next-none">{k('ak.tr.next.none')}</p>}
+        </div>
+      </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section aria-labelledby="ak-tr-src" className="space-y-3" lang="en">
           <h3 id="ak-tr-src" className={sectionTitle}>{k('ak.tr.source')} <LangBadge locale="en" view={en ? en.reviewStatus : 'missing'} /></h3>
@@ -508,6 +547,15 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
             </div>}
         {hasPlural(english) && <p className={`${muted} mt-2`} data-testid="ak-plural">{k('ak.tr.plural')}</p>}
         {pluralMissing && <p className="mt-1 text-sm text-[var(--color-error-700)]" role="alert" data-testid="ak-plural-missing">{k('ak.tr.pluralMissing')}</p>}
+        <h3 className={`${sectionTitle} mt-4`}>{k('ak.tr.plural.preview')}</h3>
+        {!hasPlural(english) && !hasPlural(mine) ? <p className={muted} data-testid="ak-plural-none">{k('ak.tr.plural.none')}</p> : (
+          <Table aria-label={k('ak.tr.plural.preview')} className="mt-2" data-testid="ak-plural-preview">
+            <THead><Tr><Th><span className="sr-only">{k('ak.tr.plural.preview')}</span></Th><Th>{k('ak.tr.source')}</Th><Th>{k('ak.tr.target')}</Th></Tr></THead>
+            <TBody>{([[k('ak.tr.plural.one'), 1], [k('ak.tr.plural.many'), 5]] as [string, number][]).map(([label, n]) => (
+              <Tr key={n}><Th scope="row">{label}</Th><Td className="whitespace-pre-wrap break-words" lang="en">{pluralPreview(en?.answer ?? '', n) ?? en?.answer ?? ''}</Td><Td className="whitespace-pre-wrap break-words" lang="sw">{pluralPreview(form.answer, n) ?? form.answer}</Td></Tr>
+            ))}</TBody>
+          </Table>
+        )}
       </CardContent></Card>
       {error && <Alert tone="error"><span role="alert" data-testid="ak-tr-error">{error}</span></Alert>}
       <div className="flex flex-wrap items-start gap-3">
@@ -524,12 +572,32 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
         </div>
       </div>
       <KeyValueList items={[{ label: k('ak.tr.by'), value: sw?.translatedBy ? full.actors[sw.translatedBy] ?? k('ak.hist.unknown') : k('ak.notSet') }, { label: k('ak.tr.reviewedBy'), value: sw?.reviewedBy ? full.actors[sw.reviewedBy] ?? k('ak.hist.unknown') : k('ak.notSet') }]} />
-      <section className="space-y-2">
-        <h3 className={sectionTitle}>{k('ak.tr.previous')}</h3>
+      <section className="space-y-2" data-testid="ak-tr-compare">
+        <h3 className={sectionTitle}>{k('ak.tr.compare')}</h3>
         {!previous ? <p className={muted}>{k('ak.tr.previous.none')}</p> : previous.answer === en?.answer && previous.title === en?.title && previous.question === en?.question
           ? <p className={muted} data-testid="ak-tr-prev-same">{k('ak.tr.previous.same')}</p>
-          : <p className={read} lang="en" data-testid="ak-tr-prev">{previous.title}{'\n'}{previous.question}{'\n\n'}{previous.answer}</p>}
+          : (
+            <Table aria-label={k('ak.tr.compare')} data-testid="ak-tr-prev">
+              <THead><Tr><Th>{k('ak.cmp.field')}</Th><Th>{k('ak.tr.compare.prev')}</Th><Th>{k('ak.tr.compare.now')}</Th><Th><span className="sr-only">{k('ak.tr.compare.changed')}</span></Th></Tr></THead>
+              <TBody>{([[k('ak.f.title'), previous.title, en?.title ?? ''], [k('ak.f.question'), previous.question, en?.question ?? ''], [k('ak.f.answer'), previous.answer, en?.answer ?? '']] as [string, string, string][]).map(([label, before, now]) => (
+                <Tr key={label} data-changed={before !== now}><Th scope="row">{label}</Th><Td className="whitespace-pre-wrap break-words" lang="en">{before}</Td><Td className="whitespace-pre-wrap break-words" lang="en">{now}</Td>
+                  <Td><Badge tone={before !== now ? 'warning' : 'gray'}>{before !== now ? k('ak.tr.compare.changed') : k('ak.tr.compare.same')}</Badge></Td></Tr>
+              ))}</TBody>
+            </Table>
+          )}
       </section>
+      <section className="space-y-2" data-testid="ak-tr-comments">
+        <h3 className={sectionTitle}>{k('ak.tr.comments')}</h3>
+        <p className={muted}>{k('ak.tr.comments.none')}</p>
+      </section>
+      <details className="rounded-[var(--radius-xl)] border border-[var(--color-border-secondary)] p-4" data-testid="ak-tr-glossary">
+        <summary className="cursor-pointer text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.tr.glossary')}</summary>
+        <p className={`${muted} mt-2`}>{k('ak.tr.glossary.sub')}</p>
+        <Table aria-label={k('ak.tr.glossary')} className="mt-2">
+          <THead><Tr><Th>{k('ak.tr.glossary.term')}</Th><Th>{k('ak.tr.glossary.sw')}</Th><Th>{k('ak.tr.glossary.status')}</Th></Tr></THead>
+          <TBody>{GLOSSARY.map(g => <Tr key={g.en} data-proposed={g.proposed}><Td lang="en">{g.en}</Td><Td lang="sw">{g.sw}</Td><Td><Badge tone={g.proposed ? 'warning' : 'success'}>{g.proposed ? k('ak.tr.glossary.proposed') : k('ak.tr.glossary.approved')}</Badge></Td></Tr>)}</TBody>
+        </Table>
+      </details>
       <section className="space-y-2">
         <h3 className={sectionTitle}>{k('ak.tr.history')}</h3>
         <HistoryTable events={events} actors={full.actors} versions={versionNumbers} label={k('ak.tr.history')} empty={k('ak.tr.history.empty')} />
@@ -542,6 +610,7 @@ function TranslationPanel({ full, version, permissions, outdated, onChanged, ver
 /** Two versions side by side, field by field. */
 function Compare({ full, options }: { full: ArticleFull; options: Options }) {
   const { k, kx, when } = useAk();
+  const versionLabel = useVersionLabel();
   const [left, setLeft] = useState(full.versions[1]?.id ?? '');
   const [right, setRight] = useState(full.versions[0]?.id ?? '');
   if (full.versions.length < 2) return <p className={muted} data-testid="ak-compare-one">{k('ak.cmp.one')}</p>;
@@ -563,7 +632,7 @@ function Compare({ full, options }: { full: ArticleFull; options: Options }) {
     [k('ak.f.sourceVerified'), when(a.sourceVerifiedAt), when(b.sourceVerifiedAt)], [k('ak.f.effective'), when(a.effectiveAt), when(b.effectiveAt)], [k('ak.f.expires'), when(a.expiresAt), when(b.expiresAt)],
   ];
   const pick = (value: string, set: (v: string) => void, label: string, testId: string) => (
-    <Field label={label}><Select value={value} onChange={e => set(e.target.value)} data-testid={testId}>{full.versions.map(v => <option key={v.id} value={v.id}>{k('ak.art.version')} {v.version} · {kx('ak.state.', v.displayState)}</option>)}</Select></Field>
+    <Field label={label}><Select value={value} onChange={e => set(e.target.value)} data-testid={testId}>{full.versions.map(v => <option key={v.id} value={v.id}>{versionLabel(v, full.inForceVersionId === v.id)}</option>)}</Select></Field>
   );
   return (
     <div className="space-y-4" data-testid="ak-compare">

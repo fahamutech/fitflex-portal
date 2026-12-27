@@ -94,6 +94,7 @@ const status = (page: Page, value: string) => expect(page.getByTestId('ak-articl
 async function simulate(page: Page, query: string, set: (page: Page) => Promise<void> = async () => {}) {
   await page.goto(`${HOME}?view=playground`);
   await expect(page.getByTestId('ak-pg-label')).toHaveText('Knowledge simulation — no live AI model connected.');
+  await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.advanced'], exact: true }).click();
   await page.getByTestId('ak-pg-query').fill(query);
   await page.getByTestId('ak-pg-env').selectOption('test');
   await set(page);
@@ -681,6 +682,206 @@ test.describe('AI Assistant Management', () => {
     // No account was given a knowledge permission by this module: only the synthetic accounts made above hold one.
     const holders = (await sql(`select id from "User" where "aclPermissions" && $1::text[] and id not like 'e2e_ak_%' and id not like 'usr_%'`, [['knowledge_view', 'knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish']])).rows;
     expect(holders).toEqual([]);
+  });
+
+  test('owner review round: dashboard cards, Playground modes, product filters, translation tools, simple accessibility checks', async ({ browser }) => {
+    const session = async (b: typeof browser, c: Claims) => { const context = await b.newContext(); const page = await context.newPage(); await signIn(page, c); return { context, page }; };
+    const viewer = await session(browser, U.viewer);
+    const page = viewer.page;
+    // ── Dashboard: six primary indicators that open the list they count; real records only ──
+    await page.goto(HOME);
+    await expect(page.getByTestId('ak-ov-primary').locator('button')).toHaveCount(6);
+    const overview = await ok('GET', `${BASE}/overview`, U.viewer);
+    await expect(page.getByTestId('ak-ov-written')).toHaveAttribute('data-value', String(overview.knowledge.articles));
+    await expect(page.getByTestId('ak-ov-published')).toHaveAttribute('data-value', String(overview.knowledge.inForce));
+    // Synthetic records exist (this run made them) and do not move a readiness figure.
+    expect(overview.synthetic.articles).toBeGreaterThan(0);
+    await expect(page.getByTestId('ak-ov-progress-completion')).toHaveAttribute('data-done', '0');
+    await expect(page.getByTestId('ak-ov-progress-completion')).toHaveAttribute('data-total', '100');
+    await expect(page.getByTestId('ak-ov-progress-publication')).toHaveAttribute('data-done', '0');
+    await expect(page.getByTestId('ak-ov-progress-en')).toHaveAttribute('data-total', String(overview.knowledge.articles));
+    await expect(page.getByTestId('ak-ov-progress-sw')).toHaveAttribute('data-done', String(overview.knowledge.kiswahiliApproved));
+    await expect(page.getByTestId('ak-ov-progress').getByRole('progressbar')).toHaveCount(4);
+    // The synthetic block is collapsed until opened.
+    await expect(page.getByTestId('ak-ov-synthetic-total')).toBeHidden();
+    await page.getByTestId('ak-ov-synthetic-toggle').click();
+    await expect(page.getByTestId('ak-ov-synthetic-total')).toBeVisible();
+    await expect(page.getByTestId('ak-ov-att-products')).toHaveAttribute('data-value', '24');
+    await expect(page.getByTestId('ak-ov-att-blocked')).toHaveAttribute('data-value', '64');
+    // A viewer may not write: the quick action says why instead of failing.
+    await expect(page.getByTestId('ak-ov-quick-new')).toBeDisabled();
+    await expect(page.getByTestId('ak-ov-quick-new-why')).toBeVisible();
+    await shot(page, '40-dashboard');
+    await page.getByTestId('ak-ov-blocked').click();
+    await expect(page).toHaveURL(/view=readiness.*readiness=blocked|readiness=blocked.*view=readiness/);
+    await expect(page.getByTestId('ak-rd-filter-readiness')).toHaveValue('blocked');
+    await page.goBack();
+    await page.getByTestId('ak-ov-products').click();
+    await expect(page).toHaveURL(/filter=awaiting/);
+    await expect(page.getByTestId('ak-pr-shown')).toHaveAttribute('data-value', '24');
+    await page.goBack();
+    await page.getByTestId('ak-ov-written').click();
+    await expect(page.getByTestId('ak-filter-records')).toHaveValue('real');
+    await page.goBack();
+    // Latest activity is short; "View all" pages through every record.
+    expect(await page.getByTestId('ak-ov-activity').getByTestId('ak-history-row').count()).toBeLessThanOrEqual(8);
+    await page.getByTestId('ak-ov-activity-all').click();
+    await expect(page.getByTestId('ak-activity-all')).toBeVisible();
+    const events = (await sql('select count(*)::int as n from "AssistantArticleEvent"', [])).rows[0].n;
+    await expect(page.getByTestId('ak-activity-count')).toHaveAttribute('data-total', String(events));
+    if (events > 50) { await page.getByTestId('ak-activity-more').click(); await expect.poll(async () => Number(await page.getByTestId('ak-activity-count').getAttribute('data-shown'))).toBeGreaterThan(50); }
+    await shot(page, '41-activity-all');
+    await page.getByTestId('ak-activity-back').click();
+    await expect(page.getByTestId('ak-overview')).toBeVisible();
+
+    // ── Product register: filters only choose rows; rows expand; still nothing to change ──
+    await page.goto(`${HOME}?view=products`);
+    await expect(page.getByTestId('ak-product')).toHaveCount(25);
+    await expect(page.getByTestId('ak-pr-legend')).toBeVisible();
+    const register = await ok('GET', `${BASE}/products`, U.viewer);
+    const pick = async (name: string) => page.getByTestId('ak-pr-filters').getByRole('button', { name: new RegExp(`^${en[`ak.pr.f.${name}`]} \\(`) }).click();
+    await pick('awaiting');
+    await expect(page.getByTestId('ak-product')).toHaveCount(register.products.filter((p: any) => p.confirmation === 'unconfirmed').length);
+    await pick('planned');
+    await expect(page.getByTestId('ak-product')).toHaveCount(register.products.filter((p: any) => ['PLANNED', 'UNKNOWN'].includes(p.classification)).length);
+    for (const row of await page.getByTestId('ak-product').all()) await expect(row).toHaveAttribute('data-built', 'false');
+    await pick('disabled');
+    await expect(page.locator('[data-testid="ak-product"][data-key="rewards"]')).toBeVisible();
+    await pick('available');
+    await expect(page.locator('[data-testid="ak-product"][data-key="support"]')).toBeVisible();
+    await pick('sensitive');
+    await expect(page.locator('[data-testid="ak-product"][data-key="payments"]')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-testid="ak-product"][data-key="payments"]')).toBeVisible();   // the filter is kept in the address
+    // Built but unconfirmed is never called commercially live.
+    await expect(page.locator('[data-testid="ak-product"][data-key="payments"]').getByTestId('ak-product-live')).toHaveAttribute('data-live', 'false');
+    await expect(page.locator('[data-testid="ak-product"][data-key="payments"]').getByTestId('ak-product-live')).toContainText(en['ak.pr.notLive']);
+    const openRow = page.locator('[data-testid="ak-product"][data-key="payments"]').getByTestId('ak-product-open');
+    await expect(openRow).toHaveAttribute('aria-expanded', 'false');
+    await openRow.click();
+    await expect(openRow).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('ak-product-detail')).toContainText(en['ak.pr.tech']);
+    await expect(page.getByTestId('ak-products').locator('input, select, textarea, [role="switch"]')).toHaveCount(0);
+    await shot(page, '42-product-register-filter');
+    expect(await ok('GET', `${BASE}/products`, U.viewer)).toEqual(register);
+
+    // ── Playground, Basic mode ──
+    const answerable = await make('basic', 'published');
+    await page.goto(`${HOME}?view=playground`);
+    await expect(page.getByRole('tab', { name: 'Playground', exact: true })).toBeVisible();
+    await expect(page.getByTestId('ak-playground')).toHaveAttribute('data-mode', 'basic');
+    await expect(page.getByTestId('ak-pg-deterministic')).toContainText('No AI model is connected');
+    await expect(page.getByTestId('ak-pg-independent')).toBeVisible();
+    await expect(page.getByTestId('ak-pg-suggestion')).toHaveCount(9);
+    await expect(page.getByTestId('ak-pg-chat-empty')).toBeVisible();
+    await expect(page.getByTestId('ak-pg-basic-reset')).toBeDisabled();
+    // A meaningful question with no approved article: an honest "no answer", never an invented one.
+    await page.getByTestId('ak-pg-suggestion').filter({ hasText: 'How do I change the application language?' }).click();
+    await expect(page.getByTestId('ak-pg-turn')).toHaveCount(1);
+    await expect(page.getByTestId('ak-pg-turn-reply')).not.toHaveAttribute('data-kind', 'answer');
+    // A question an approved synthetic article answers.
+    await page.getByTestId('ak-pg-basic-query').fill(answerable.question);
+    await page.getByTestId('ak-pg-basic-query').press('Enter');
+    await expect(page.getByTestId('ak-pg-turn')).toHaveCount(2);
+    await expect(page.getByTestId('ak-pg-turn-reply').nth(1)).toHaveAttribute('data-kind', 'answer');
+    await expect(page.getByTestId('ak-pg-turn-text').nth(1)).toHaveText(answerable.answer);
+    await expect(page.getByTestId('ak-pg-turn-diagnostics')).toHaveCount(0);
+    await page.getByTestId('ak-pg-turn-details').nth(1).click();
+    await expect(page.getByTestId('ak-pg-turn-diagnostics').getByTestId('ak-pg-matched')).toHaveText(answerable.key);
+    await expect(page.getByTestId('ak-pg-turn-diagnostics').getByTestId('ak-pg-points-hint')).toContainText('not a probability');
+    // Each question stands alone: "tell me more" does not continue the previous answer.
+    await page.getByTestId('ak-pg-basic-query').fill('tell me more about that');
+    await page.getByTestId('ak-pg-basic-ask').click();
+    await expect(page.getByTestId('ak-pg-turn')).toHaveCount(3);
+    await expect(page.getByTestId('ak-pg-turn-text').nth(2)).not.toHaveText(answerable.answer);
+    // Another persona and language are choices on the request.
+    await page.getByTestId('ak-pg-basic-persona').selectOption('member');
+    await page.getByTestId('ak-pg-basic-locale').selectOption('sw');
+    await page.getByTestId('ak-pg-basic-query').fill(answerable.question);
+    await page.getByTestId('ak-pg-basic-ask').click();
+    await expect(page.getByTestId('ak-pg-turn')).toHaveCount(4);
+    await expect(page.getByTestId('ak-pg-turn-text').nth(3)).toHaveText(answerable.answer);     // low-risk: approved English…
+    await expect(page.getByTestId('ak-pg-turn-notice')).toBeVisible();                           // …with the language notice
+    await shot(page, '43-playground-basic');
+    await page.getByTestId('ak-pg-basic-reset').click();
+    await expect(page.getByTestId('ak-pg-turn')).toHaveCount(0);
+    await expect(page.getByTestId('ak-pg-chat-empty')).toBeVisible();
+    // ── Advanced mode: assumptions are announced and reset together ──
+    await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.advanced'], exact: true }).click();
+    await expect(page.getByTestId('ak-pg-no-overrides')).toBeVisible();
+    await page.getByTestId('ak-pg-env').selectOption('test');
+    await page.getByTestId('ak-pg-pilot').selectOption('yes');
+    await page.getByTestId('ak-pg-sim-product').selectOption('gym_directory');
+    await page.getByTestId('ak-pg-sim-class').selectOption('LIVE');
+    await expect(page.getByTestId('ak-pg-overrides')).toHaveAttribute('data-count', '3');
+    await expect(page.getByTestId('ak-pg-env').locator('option').first()).toHaveText('Use current configuration');
+    await shot(page, '44-playground-advanced-overrides');
+    await page.getByTestId('ak-pg-reset-all').click();
+    await expect(page.getByTestId('ak-pg-no-overrides')).toBeVisible();
+    for (const id of ['ak-pg-env', 'ak-pg-pilot', 'ak-pg-sim-product', 'ak-pg-sim-class']) await expect(page.getByTestId(id)).toHaveValue('');
+    // Switching modes loses nothing typed.
+    await page.getByTestId('ak-pg-query').fill('kept while switching');
+    await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.basic'], exact: true }).click();
+    await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.advanced'], exact: true }).click();
+    await expect(page.getByTestId('ak-pg-query')).toHaveValue('kept while switching');
+
+    // ── Translation centre and panel ──
+    const plural = await make('plural', 'draft', { translations: [{ locale: 'en', title: 'Synthetic plural title', question: 'How many synthetic visits are left?', answer: 'You have {count, plural, one {# synthetic visit} other {# synthetic visits}} left, {name}.', alternativeQuestions: [], keywords: ['synthetic'] }] });
+    await page.goto(`${HOME}?view=translations`);
+    await expect(page.getByTestId('ak-tr-completion')).toBeVisible();
+    const swApproved = (await ok('GET', `${BASE}/articles?locale=sw&translation=approved&limit=1`, U.viewer)).total;
+    await expect(page.getByTestId('ak-tr-completion')).toHaveAttribute('data-done', String(swApproved));
+    const translator = await session(browser, U.translator);
+    await open(translator.page, plural.articleId, '&tab=translation');
+    await expect(translator.page.getByTestId('ak-version-pick').locator('option').first()).toContainText('EN');
+    await expect(translator.page.getByTestId('ak-version-pick').locator('option').first()).toContainText('SW');
+    await expect(translator.page.locator('[data-testid="ak-tr-fields"] li[data-missing="true"]')).toHaveCount(3);
+    await expect(translator.page.getByTestId('ak-plural-preview')).toContainText('You have 1 synthetic visit left');
+    await expect(translator.page.getByTestId('ak-plural-preview')).toContainText('You have 5 synthetic visits left');
+    await translator.page.getByTestId('ak-tr-title').fill('[SW pending review] synthetic plural title');
+    await expect(translator.page.locator('[data-testid="ak-tr-fields"] li[data-missing="true"]')).toHaveCount(2);
+    await expect(translator.page.getByTestId('ak-tr-next')).toBeDisabled();   // unsaved text is not left behind
+    await translator.page.getByTestId('ak-tr-title').fill('');
+    await expect(translator.page.getByTestId('ak-tr-comments')).toContainText(en['ak.tr.comments.none']);
+    await translator.page.getByTestId('ak-tr-glossary').locator('summary').click();
+    await expect(translator.page.locator('[data-testid="ak-tr-glossary"] tr[data-proposed="true"]')).toHaveCount(3);
+    await expect(translator.page.getByTestId('ak-tr-glossary')).toContainText('Pasi ya gym');
+    await shot(translator.page, '45-translation-tools');
+    await translator.page.getByTestId('ak-tr-next').click();
+    await expect(translator.page).not.toHaveURL(new RegExp(`article=${plural.articleId}`));
+    await expect(translator.page.getByTestId('ak-translation')).toBeVisible();
+    // Nothing above approved or published a translation.
+    expect((await ok('GET', `${BASE}/articles?locale=sw&translation=approved&limit=1`, U.viewer)).total).toBe(swApproved);
+
+    // ── Simple automated accessibility checks on each section (no extra tooling): names, labels, one h1 ──
+    for (const view of ['', '?view=library', '?view=review', '?view=translations', '?view=products', '?view=playground', '?view=readiness']) {
+      await page.goto(`${HOME}${view}`);
+      await expect(page.getByTestId('ak-root')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const problems = await page.evaluate(() => {
+        const out: string[] = [];
+        const root = document.querySelector('[data-testid="ak-root"]')!;
+        const visible = (el: Element) => (el as HTMLElement).offsetParent !== null;
+        const name = (el: Element) => (el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') || '').split(' ').map(id => document.getElementById(id)?.textContent || '').join(' ') || el.textContent || '').trim();
+        for (const el of root.querySelectorAll('button, a[href], [role="tab"]')) if (visible(el) && !name(el)) out.push(`no name: ${el.outerHTML.slice(0, 90)}`);
+        for (const el of root.querySelectorAll('input, select, textarea')) {
+          if (!visible(el)) continue;
+          const id = el.getAttribute('id');
+          const labelled = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || (id && document.querySelector(`label[for="${CSS.escape(id)}"]`)) || el.closest('label');
+          if (!labelled) out.push(`no label: ${el.outerHTML.slice(0, 90)}`);
+        }
+        for (const el of root.querySelectorAll('img')) if (!el.hasAttribute('alt')) out.push('img without alt');
+        for (const el of root.querySelectorAll('table')) if (visible(el) && !el.getAttribute('aria-label') && !el.querySelector('caption') && !el.closest('[role="region"][aria-label]')) out.push('table without a name');
+        for (const el of root.querySelectorAll('[role="progressbar"]')) if (!name(el)) out.push('progressbar without a name');
+        if (document.querySelectorAll('h1').length !== 1) out.push(`h1 count ${document.querySelectorAll('h1').length}`);
+        const ids = [...document.querySelectorAll('[id]')].map(e => e.id); const dup = ids.filter((id, i) => id && ids.indexOf(id) !== i);
+        if (dup.length) out.push(`duplicate ids: ${[...new Set(dup)].slice(0, 5).join(', ')}`);
+        return out;
+      });
+      expect(problems, `accessibility checks on ${view || 'overview'}`).toEqual([]);
+      await noSidewaysScroll(page);
+    }
+    await viewer.context.close(); await translator.context.close();
   });
 
   test('usable on a phone and on a tablet, and in Kiswahili placeholders (journey 25)', async ({ browser }) => {

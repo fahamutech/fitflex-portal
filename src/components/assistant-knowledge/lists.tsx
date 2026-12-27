@@ -120,7 +120,7 @@ export function Library({ q, lookup, permissions, onOpen, onNew }: { q: Query; l
     q: q.get('q') || undefined, categoryKey: q.get('category') || undefined, productKey: q.get('product') || undefined,
     state: dates === 'scheduled' ? 'scheduled' : q.get('state') || undefined, audience: q.get('audience') || undefined, sensitive: q.get('sensitive') || undefined,
     ...(language ? { locale: language.locale, translation: language.translation } : {}),
-    ...(dates === 'expiring' ? { expiringWithinDays: 30 } : {}),
+    ...(dates === 'expiring' ? { expiringWithinDays: 30 } : dates === 'expiring60' ? { expiringWithinDays: 60 } : {}),
     ...(q.get('records') === 'real' ? { synthetic: 'false' } : q.get('records') === 'synthetic' ? { synthetic: 'true' } : {}),
   };
   const filtered = FILTER_KEYS.some(name => q.get(name));
@@ -212,6 +212,16 @@ export function TranslationCentre({ q, lookup, onOpen }: { q: Query; lookup: Loo
   return (
     <div className="space-y-4" data-testid="ak-translations">
       <Alert tone="info">{k('ak.tr.hint')}</Alert>
+      {(() => {
+        const total = views.reduce((n, v) => n + (counts[v] ?? 0), 0); const done = counts.approved ?? 0; const percent = total ? Math.round((done / total) * 100) : 0;
+        return Object.keys(counts).length === 0 ? null : (
+          <div data-testid="ak-tr-completion" data-done={done} data-total={total}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3"><span id="ak-tr-completion-l" className="text-sm font-medium text-[var(--color-fg-primary)]">{k('ak.tr.completion')}</span><span className="text-sm text-[var(--color-fg-secondary)]">{done} {k('ak.ov.of')} {total} · {percent}%</span></div>
+            <div role="progressbar" aria-labelledby="ak-tr-completion-l" aria-valuemin={0} aria-valuemax={Math.max(total, 1)} aria-valuenow={done} className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-tertiary)]"><div className="h-full rounded-full bg-[var(--color-brand-600)]" style={{ width: `${percent}%` }} /></div>
+            <p className="mt-1 text-xs text-[var(--color-fg-tertiary)]">{k('ak.tr.completion.sub')}</p>
+          </div>
+        );
+      })()}
       <div data-testid="ak-tr-status"><Segmented value={active} options={views.map(v => [v, `${kx('ak.lv.', v)}${counts[v] != null ? ` (${counts[v]})` : ''}`])} onChange={v => q.set({ status: v, page: null })} /></div>
       <h2 className="sr-only">{k('ak.tr.status')}: {kx('ak.lv.', active)}</h2>
       <Listing key={active} query={{ locale: 'sw', translation: active }} lookup={lookup} onOpen={onOpen} label={k('ak.tr.table')} q={q} wide={false} empty={{ title: k('ak.tr.empty') }} />

@@ -4,15 +4,16 @@
 // request and is forgotten after it: no switch, product, permission or article is changed, no member record is read,
 // nothing is sent and nothing is paid. Match points are shown as points, never as a probability.
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, CardContent, Field, FormSection, Input, KeyValueList, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
+import { Alert, Badge, Button, Card, CardContent, Field, FormSection, Input, KeyValueList, Segmented, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
 import { knowledgeApi, Options, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
+import { AkKey, assistantKnowledgeMessages } from '@/lib/i18n-assistant-knowledge';
 import { errorText, LangBadge, muted, sectionTitle, useAk } from './common';
 
 const KINDS = ['answer', 'clarify', 'say_more', 'no_answer', 'sign_in_required', 'not_for_role', 'not_available', 'unavailable_now', 'unsupported', 'handoff'];
 type Tri = '' | 'yes' | 'no';
 const tri = (v: Tri) => (v === '' ? undefined : v === 'yes');
 
-export function Playground({ options }: { options: Options }) {
+function Advanced({ options }: { options: Options }) {
   const ak = useAk();
   const { k, kx, when } = ak;
   const [query, setQuery] = useState('');
@@ -52,20 +53,26 @@ export function Playground({ options }: { options: Options }) {
       setResult(out); setAsked({ kind: expectKind, key: expectKey.trim() });
     } catch (e) { setResult(null); setError(errorText(ak, e)); } finally { setBusy(false); }
   };
+  const overrides = [pilot, eligible, commercial, environment, simProduct && (simClass || simLevel) ? 'x' : '', ...Object.values(switches)].filter(Boolean).length;
+  const resetAll = () => { setPilot(''); setEligible(''); setCommercial(''); setEnvironment(''); setSwitches({}); setSimProduct(''); setSimClass(''); setSimLevel(''); };
   const triSelect = (label: string, value: Tri, set: (v: Tri) => void, testId: string, yes = k('ak.yes'), no = k('ak.no')) => (
     <Field label={label}><Select value={value} onChange={e => set(e.target.value as Tri)} data-testid={testId}><option value="">{k('ak.pg.asReal')}</option><option value="yes">{yes}</option><option value="no">{no}</option></Select></Field>
   );
   const productName = (key: string | null | undefined) => (key ? options.products.find(p => p.key === key)?.name ?? key : '');
   const r = result;
   const reply = r?.proposedCustomerResponse;
-  const others = r ? r.candidates.filter(c => !(r.matched && c.articleKey === r.matched.articleKey)) : [];
   const checks: [string, string, string, boolean][] = !r || !asked ? [] : [
     ...(asked.kind ? [[k('ak.pg.cmp.kind'), kx('ak.kind.', asked.kind), kx('ak.kind.', reply!.kind), asked.kind === reply!.kind] as [string, string, string, boolean]] : []),
     ...(asked.key ? [[k('ak.pg.cmp.article'), asked.key, r.matched?.articleKey ?? k('ak.none'), asked.key === r.matched?.articleKey] as [string, string, string, boolean]] : []),
   ];
   return (
-    <div className="space-y-5" data-testid="ak-playground">
-      <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span>{k('ak.pg.intro')}</span></Alert>
+    <div className="space-y-5" data-testid="ak-pg-advanced">
+      {overrides > 0 ? (
+        <Alert tone="warning"><div className="flex flex-wrap items-center justify-between gap-3" data-testid="ak-pg-overrides" data-count={overrides}>
+          <span><strong>{k('ak.pg.overrides')} ({overrides}).</strong> {k('ak.pg.overrides.sub')}</span>
+          <Button type="button" size="sm" variant="secondary" onClick={resetAll} data-testid="ak-pg-reset-all">{k('ak.pg.resetAll')}</Button>
+        </div></Alert>
+      ) : <p className={muted} data-testid="ak-pg-no-overrides">{k('ak.pg.noOverrides')}</p>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <form className="space-y-5 xl:col-span-2" onSubmit={e => { e.preventDefault(); void run(); }} noValidate>
           <Field label={k('ak.pg.enquiry')} hint={k('ak.pg.enquiry.hint')} required><Textarea rows={3} value={query} onChange={e => setQuery(e.target.value)} maxLength={1000} data-testid="ak-pg-query" /></Field>
@@ -134,6 +141,34 @@ export function Playground({ options }: { options: Options }) {
                 ]} />
               </CardContent></Card>
 
+              <Diagnostics r={r} options={options} />
+
+              <Card data-testid="ak-pg-d"><CardContent>
+                <h3 className={sectionTitle}>D · {k('ak.pg.d')}</h3>
+                {checks.length === 0 ? <p className={`${muted} mt-2`}>{k('ak.pg.cmp.none')}</p> : (
+                  <Table aria-label={k('ak.pg.cmp.table')} className="mt-2">
+                    <THead><Tr><Th>{k('ak.cmp.field')}</Th><Th>{k('ak.pg.cmp.expected')}</Th><Th>{k('ak.pg.cmp.actual')}</Th><Th><span className="sr-only">{k('ak.pg.d')}</span></Th></Tr></THead>
+                    <TBody>{checks.map(([label, want, got, ok]) => (
+                      <Tr key={label} data-testid="ak-pg-check" data-pass={ok}><Th scope="row">{label}</Th><Td>{want}</Td><Td>{got}</Td><Td><Badge tone={ok ? 'success' : 'danger'}>{ok ? k('ak.pg.cmp.pass') : k('ak.pg.cmp.fail')}</Badge></Td></Tr>
+                    ))}</TBody>
+                  </Table>
+                )}
+              </CardContent></Card>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Panels B and C: how the reply was reached. Staff only; none of it is part of what a customer would receive. */
+function Diagnostics({ r, options }: { r: Simulation; options: Options }) {
+  const { k, kx, when } = useAk();
+  const productName = (key: string | null | undefined) => (key ? options.products.find(p => p.key === key)?.name ?? key : '');
+  const others = r.candidates.filter(c => !(r.matched && c.articleKey === r.matched.articleKey));
+  return (
+    <>
               <Card data-testid="ak-pg-b" data-outcome={r.outcome}><CardContent>
                 <h3 className={sectionTitle}>B · {k('ak.pg.b')}</h3>
                 {r.matched ? (
@@ -197,22 +232,123 @@ export function Playground({ options }: { options: Options }) {
                   </>
                 )}
               </CardContent></Card>
+    </>
+  );
+}
 
-              <Card data-testid="ak-pg-d"><CardContent>
-                <h3 className={sectionTitle}>D · {k('ak.pg.d')}</h3>
-                {checks.length === 0 ? <p className={`${muted} mt-2`}>{k('ak.pg.cmp.none')}</p> : (
-                  <Table aria-label={k('ak.pg.cmp.table')} className="mt-2">
-                    <THead><Tr><Th>{k('ak.cmp.field')}</Th><Th>{k('ak.pg.cmp.expected')}</Th><Th>{k('ak.pg.cmp.actual')}</Th><Th><span className="sr-only">{k('ak.pg.d')}</span></Th></Tr></THead>
-                    <TBody>{checks.map(([label, want, got, ok]) => (
-                      <Tr key={label} data-testid="ak-pg-check" data-pass={ok}><Th scope="row">{label}</Th><Td>{want}</Td><Td>{got}</Td><Td><Badge tone={ok ? 'success' : 'danger'}>{ok ? k('ak.pg.cmp.pass') : k('ak.pg.cmp.fail')}</Badge></Td></Tr>
-                    ))}</TBody>
-                  </Table>
-                )}
-              </CardContent></Card>
-            </>
-          )}
+const SUGGESTED: AkKey[] = ['ak.pg.q.1', 'ak.pg.q.2', 'ak.pg.q.3', 'ak.pg.q.4', 'ak.pg.q.5', 'ak.pg.q.6', 'ak.pg.q.7', 'ak.pg.q.8', 'ak.pg.q.9'];
+type Turn = { id: number; question: string; result: Simulation | null; error: string | null };
+
+/**
+ * Basic mode: a chat-style preview. Each question is one independent request with no assumptions; the list on screen
+ * is a record of what was asked, not a memory the rules use.
+ */
+function Basic({ options }: { options: Options }) {
+  const ak = useAk();
+  const { k, kx } = ak;
+  const [locale, setLocale] = useState('en');
+  const [persona, setPersona] = useState('guest');
+  const [text, setText] = useState('');
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [open, setOpen] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [need, setNeed] = useState(false);
+  const ask = async (body: { query?: string; key?: string }, shown: string) => {
+    setBusy(true);
+    let turn: Turn;
+    try { turn = { id: Date.now(), question: shown, result: await knowledgeApi.simulate(ak.token, { ...body, locale, as: persona }), error: null }; }
+    catch (e) { turn = { id: Date.now(), question: shown, result: null, error: errorText(ak, e) }; }
+    setTurns(list => [...list, turn]); setBusy(false);
+  };
+  const submit = () => { const query = text.trim(); if (!query) { setNeed(true); return; } setNeed(false); setText(''); void ask({ query }, query); };
+  const personas = ['guest', ...options.simulatedCallers.filter(x => x !== 'guest')];
+  return (
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-3" data-testid="ak-pg-basic">
+      <div className="space-y-4 xl:col-span-1">
+        <p className={muted}>{k('ak.pg.basic.intro')}</p>
+        <Field label={k('ak.pg.language')}><Select value={locale} onChange={e => setLocale(e.target.value)} data-testid="ak-pg-basic-locale">{options.locales.map(l => <option key={l} value={l}>{l === 'en' ? 'English' : l === 'sw' ? 'Kiswahili' : l}</option>)}</Select></Field>
+        <Field label={k('ak.pg.persona')}><Select value={persona} onChange={e => setPersona(e.target.value)} data-testid="ak-pg-basic-persona">{personas.map(x => <option key={x} value={x}>{x === 'guest' ? k('ak.pg.persona.guest') : kx('ak.pg.role.', x, x)}</option>)}</Select></Field>
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.pg.suggested')}</h3>
+          <p className="text-xs text-[var(--color-fg-tertiary)]">{k('ak.pg.suggested.note')}</p>
+          <ul className="mt-2 flex flex-wrap gap-2" data-testid="ak-pg-suggested">
+            {SUGGESTED.map(key => { const question = assistantKnowledgeMessages.en[key]; return (
+              <li key={key}><Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => ask({ query: question }, question)} data-testid="ak-pg-suggestion"><span lang="en">{question}</span></Button></li>
+            ); })}
+          </ul>
         </div>
       </div>
+      <div className="space-y-4 xl:col-span-2">
+        <p className={muted} data-testid="ak-pg-independent">{k('ak.pg.basic.independent')}</p>
+        <ol className="space-y-4" aria-label={k('ak.pg.chat.label')} aria-live="polite" data-testid="ak-pg-chat">
+          {turns.length === 0 && <li><Card><CardContent><p className={muted} data-testid="ak-pg-chat-empty">{k('ak.pg.chat.empty')}</p></CardContent></Card></li>}
+          {turns.map(turn => {
+            const reply = turn.result?.proposedCustomerResponse;
+            return (
+              <li key={turn.id} className="space-y-2" data-testid="ak-pg-turn">
+                <div className="ml-auto max-w-[85%] rounded-[var(--radius-xl)] bg-[var(--color-brand-50)] p-3">
+                  <p className="text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.you')}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]" data-testid="ak-pg-turn-question">{turn.question}</p>
+                </div>
+                <div className="max-w-[85%] rounded-[var(--radius-xl)] bg-[var(--color-bg-primary)] p-3 shadow-[var(--shadow-sm)]" data-testid="ak-pg-turn-reply" data-kind={reply?.kind ?? 'error'}>
+                  <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.flexi')}
+                    {reply && <Badge tone={turn.result!.customerDisplay.eligible ? 'success' : 'gray'}>{kx('ak.kind.', reply.kind)}</Badge>}</p>
+                  {turn.error ? <p className="text-sm text-[var(--color-error-700)]" role="alert">{turn.error}</p> : reply && (
+                    <div lang={reply.locale}>
+                      {reply.notice && <p className="mt-1 text-xs italic text-[var(--color-fg-tertiary)]" data-testid="ak-pg-turn-notice">{reply.notice}</p>}
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]" data-testid="ak-pg-turn-text">{reply.text}</p>
+                      {reply.options.length > 0 && (
+                        <div className="mt-2">
+                          <p className="text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.choose')}</p>
+                          <ul className="mt-1 flex flex-wrap gap-2" data-testid="ak-pg-turn-options">
+                            {reply.options.map(o => <li key={o.articleKey}><Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => ask({ key: o.articleKey }, o.title)} data-testid="ak-pg-turn-option">{o.title}</Button></li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {reply.actions.length > 0 && (
+                        <div className="mt-2" data-testid="ak-pg-turn-actions">
+                          <p className="text-xs text-[var(--color-fg-tertiary)]">{k('ak.pg.quick.note')}</p>
+                          <ul className="mt-1 flex flex-wrap gap-1.5">{reply.actions.map(a => <li key={a}><Badge tone="brand">{a.replace(/_/g, ' ')}</Badge></li>)}</ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {turn.result && (
+                    <Button type="button" size="sm" variant="ghost" className="mt-2" aria-expanded={open === turn.id} onClick={() => setOpen(open === turn.id ? null : turn.id)} data-testid="ak-pg-turn-details">
+                      {open === turn.id ? k('ak.pg.details.hide') : k('ak.pg.details')}
+                    </Button>
+                  )}
+                </div>
+                {turn.result && open === turn.id && <div className="space-y-4" data-testid="ak-pg-turn-diagnostics"><Diagnostics r={turn.result} options={options} /></div>}
+              </li>
+            );
+          })}
+        </ol>
+        <form className="space-y-2" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
+          <Field label={k('ak.pg.message')} error={need ? k('ak.pg.need') : undefined}><Textarea rows={2} value={text} onChange={e => setText(e.target.value)} maxLength={1000} data-testid="ak-pg-basic-query"
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} /></Field>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" loading={busy} data-testid="ak-pg-basic-ask">{k('ak.pg.ask')}</Button>
+            <Button type="button" variant="secondary" disabled={turns.length === 0 || busy} onClick={() => { setTurns([]); setOpen(null); }} data-testid="ak-pg-basic-reset">{k('ak.pg.reset')}</Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function Playground({ options }: { options: Options }) {
+  const { k } = useAk();
+  const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
+  return (
+    <div className="space-y-5" data-testid="ak-playground" data-mode={mode}>
+      <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>
+      <div role="group" aria-label={k('ak.pg.mode')} data-testid="ak-pg-mode">
+        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced')} />
+      </div>
+      {/* Both stay mounted so switching modes loses nothing. */}
+      <div hidden={mode !== 'basic'}><Basic options={options} /></div>
+      <div hidden={mode !== 'advanced'}><Advanced options={options} /></div>
     </div>
   );
 }

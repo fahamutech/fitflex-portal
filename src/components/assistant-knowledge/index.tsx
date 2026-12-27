@@ -70,11 +70,11 @@ export function AssistantKnowledge() {
             {VIEWS.map(v => (
               <TabPanel key={v} idBase="ak" tabKey={v} active={view === v}>
                 {view === v && lookup && (
-                  v === 'overview' ? <Overview permissions={permissions} onOpenArticle={openArticle} onGo={(to, extra) => q.set({ view: to, ...(extra ?? {}) }, { reset: true })} />
+                  v === 'overview' ? <Overview permissions={permissions} q={q} onOpenArticle={openArticle} onNew={() => q.set({ article: 'new' })} onGo={(to, extra) => q.set({ view: to, ...(extra ?? {}) }, { reset: true })} />
                   : v === 'library' ? <Library q={q} lookup={lookup} permissions={permissions} onOpen={row => openArticle(row.id)} onNew={() => q.set({ article: 'new' })} />
                   : v === 'review' ? <ReviewQueues q={q} lookup={lookup} onOpen={row => openArticle(row.id)} />
                   : v === 'translations' ? <TranslationCentre q={q} lookup={lookup} onOpen={row => q.set({ article: row.id, tab: 'translation', v: null })} />
-                  : v === 'products' ? <ProductRegister />
+                  : v === 'products' ? <ProductRegister q={q} />
                   : v === 'playground' ? <Playground options={options} />
                   : <Readiness q={q} onOpenArticle={openArticle} />
                 )}
