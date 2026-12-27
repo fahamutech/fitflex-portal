@@ -102,6 +102,8 @@ if (flagOn) {
 process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   // The commercial centre first, then its Revenue section (partner billing).
   testMatch: flagOn ? /partner-(commercial|billing|addons|usage|costs|intelligence|provider|centre)\.spec\.ts$/ : /partner-commercial\.spec\.ts$/,

@@ -81,6 +81,8 @@ const backendEnv = {
 const reuseExistingServer = !process.env.CI && process.env.FITFLEX_E2E_REUSE_SERVERS === '1';
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   // Run by their own playwright.*.config.ts: a build flag is fixed when the portal starts, and each spec here needs its own value.
   testIgnore: [

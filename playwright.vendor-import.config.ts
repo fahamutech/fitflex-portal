@@ -15,6 +15,8 @@ const apiURL = process.env.FITFLEX_API_URL || 'http://localhost:3000';
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(apiURL)) throw new Error(`FITFLEX_API_URL must be localhost, got ${apiURL}`);
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   testMatch: /vendor-(import|portal|sales|customers|documents|refunds|reports)\.spec\.ts$/,
   timeout: 90_000,
