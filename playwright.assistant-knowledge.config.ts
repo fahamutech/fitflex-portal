@@ -46,6 +46,8 @@ if (flagOn) {
 process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   testMatch: /assistant-knowledge\.spec\.ts$/,
   timeout: 150_000,
