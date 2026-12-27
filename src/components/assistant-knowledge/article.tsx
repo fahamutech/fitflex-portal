@@ -630,7 +630,7 @@ function DraftPreviewPanel({ versionId, permissions }: { versionId: string; perm
   }, [allowed, token, versionId, locale, k]);
   if (!allowed) return <Alert tone="info"><span data-testid="ak-dp-why">{k('ak.dp.why')}</span></Alert>;
   return (
-    <div className="space-y-4" data-testid="ak-dp" data-mode={data?.mode ?? ''} data-eligible={data ? String(data.customerEligible) : ''}>
+    <div className="space-y-4" data-testid="ak-dp" data-mode={data?.mode ?? ''} data-eligible={data ? String(data.customerEligible) : ''} data-class={data?.classification ?? ''}>
       <div>
         <h3 className={sectionTitle}>{k('ak.dp.title')}</h3>
         <p className={muted}>{k('ak.dp.sub')}</p>
@@ -648,6 +648,7 @@ function DraftPreviewPanel({ versionId, permissions }: { versionId: string; perm
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={data.mode === 'draft_preview' ? 'warning' : 'success'}><span data-testid="ak-dp-tag">{data.mode === 'draft_preview' ? k('ak.dp.tag.draft') : k('ak.dp.tag.inForce')}</span></Badge>
             <StateBadge state={data.version.displayState} />
+            <Badge tone={data.classification === 'customer_eligible' ? 'success' : 'gray'}><span data-testid="ak-dp-class" title={kx('ak.class.why.', data.classification)}>{k('ak.class.label')}: {kx('ak.class.', data.classification)}</span></Badge>
             <span className={muted} data-testid="ak-dp-kind">{data.synthetic ? k('ak.dp.synthetic') : k('ak.dp.proposed')}</span>
           </div>
           {data.response

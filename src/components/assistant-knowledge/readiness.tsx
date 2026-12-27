@@ -40,8 +40,9 @@ export function Readiness({ q, onOpenArticle }: { q: Query; onOpenArticle: (id: 
     <div className="space-y-6" data-testid="ak-readiness">
       <Alert tone="info"><span data-testid="ak-rd-planning">{k('ak.rd.planning')}</span></Alert>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tile('planned', k('ak.rd.planned'), t.planned)}{tile('ready', k('ak.rd.ready'), t.readyToDraft)}{tile('blocked', k('ak.rd.blocked'), t.blocked)}{tile('missing-decision', k('ak.rd.missingDecision'), t.missingDecision)}
-        {tile('missing-source', k('ak.rd.missingSource'), t.missingSource)}{tile('written', k('ak.rd.written'), t.written)}{tile('in-force', k('ak.rd.inForce'), t.inForce)}{tile('needs-sw', k('ak.rd.needsSw'), t.needsKiswahili)}
+        {tile('planned', k('ak.rd.planned'), t.planned)}{tile('drafted', k('ak.rd.drafted'), t.drafted)}{tile('ready', k('ak.rd.awaitingDrafting'), t.awaitingDrafting)}{tile('blocked', k('ak.rd.blocked'), t.blocked)}
+        {tile('returned', k('ak.rd.returned'), t.returnedToBlocked)}{tile('missing-decision', k('ak.rd.missingDecision'), t.missingDecision)}
+        {tile('missing-source', k('ak.rd.missingSource'), t.missingSource)}{tile('in-force', k('ak.rd.inForce'), t.inForce)}{tile('needs-sw', k('ak.rd.needsSw'), t.needsKiswahili)}
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {tally(k('ak.rd.byOwner'), data.byOwner, key => key, 'by-owner')}
@@ -61,11 +62,12 @@ export function Readiness({ q, onOpenArticle }: { q: Query; onOpenArticle: (id: 
           <Table aria-label={k('ak.rd.table')} data-testid="ak-rd-table">
             <THead><Tr><Th>#</Th><Th>{k('ak.rd.col.question')}</Th><Th>{k('ak.rd.col.readiness')}</Th><Th>{k('ak.rd.col.missing')}</Th><Th>{k('ak.rd.col.source')}</Th><Th>{k('ak.rd.col.owner')}</Th><Th>{k('ak.rd.col.sensitivity')}</Th><Th>{k('ak.rd.col.article')}</Th></Tr></THead>
             <TBody>{rows.map(i => (
-              <Tr key={i.articleKey} data-testid="ak-rd-row" data-readiness={i.readiness}>
+              <Tr key={i.articleKey} data-testid="ak-rd-row" data-readiness={i.readiness} data-planning-state={i.planningState}>
                 <Td>{i.number}</Td>
                 <Td className="min-w-[16rem]">{i.question}<span className="block text-xs text-[var(--color-fg-tertiary)]"><code>{i.articleKey}</code> · {i.categoryKey} {i.categoryName}</span></Td>
-                <Td><Badge tone={i.readiness === 'ready_to_draft' ? 'success' : 'warning'}>{kx('ak.rd.s.', i.readiness)}</Badge></Td>
-                <Td className="max-w-[16rem]">{i.missingDecision ?? ''}</Td>
+                <Td><Badge tone={i.planningState === 'blocked' ? 'warning' : i.planningState === 'drafted' ? 'gray' : 'success'}>{kx('ak.rd.ps.', i.planningState)}</Badge></Td>
+                <Td className="max-w-[16rem]">{i.missingDecision ?? ''}
+                  {(i.statusHistory ?? []).map(h => <span key={h.date + h.to} className="mt-1 block text-xs text-[var(--color-fg-tertiary)]" data-testid="ak-rd-history">{k('ak.rd.history')} {h.date}{h.decision ? ` (${h.decision})` : ''}.</span>)}</Td>
                 <Td className="max-w-[16rem] text-xs">{i.sourceRef}</Td>
                 <Td>{i.businessOwner}</Td>
                 <Td className="capitalize">{i.sensitivity.replace(/[-_]/g, ' ')}</Td>

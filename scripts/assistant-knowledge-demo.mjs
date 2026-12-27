@@ -9,6 +9,7 @@
 // docs/ai/flexi-ai2d1-owner-demonstration.md):
 //   FITFLEX_FUNCTIONS_DIR   the fitflex-functions checkout that is running           (required)
 //   DEMO_DATABASE_URL       its database: localhost, named fitflex_demo_* or fitflex_e2e_*   (required for seed)
+//   DEMO_DRAFTS_FILE        optional: another drafts export in the backend's docs/ai/knowledge-drafts (bare file name)
 //   DEMO_API                default http://localhost:4590
 //   DEMO_PORTAL             default http://localhost:4591
 //   JWT_SECRET              the backend's local development secret (default: the development default)
@@ -85,7 +86,12 @@ async function seed() {
 
   // 1. The proposed business drafts, through the backend's own import tool, as the synthetic author. Drafts only.
   const tool = await import(pathToFileURL(path.join(functionsDir, 'scripts', 'assistant', 'import-knowledge-drafts.mjs')).href);
-  const { articles } = backend(path.join(functionsDir, 'docs', 'ai', 'knowledge-drafts', 'flexi-knowledge-drafts-batch-1.json'));
+  // DEMO_DRAFTS_FILE picks another export in the same folder (a bare file name), for example the revision-1 wording.
+  // Either way they are imported as drafts and stay drafts; a key that already exists is left exactly as it is.
+  const draftsName = process.env.DEMO_DRAFTS_FILE || 'flexi-knowledge-drafts-batch-1.json';
+  if (!/^flexi-knowledge-drafts-[a-z0-9-]+\.json$/.test(draftsName)) stop('DEMO_DRAFTS_FILE must be the bare name of a flexi-knowledge-drafts-*.json file in docs/ai/knowledge-drafts.');
+  const { articles } = backend(path.join(functionsDir, 'docs', 'ai', 'knowledge-drafts', draftsName));
+  console.log(`Drafts file: ${draftsName}`);
   const imported = await tool.importDrafts({ request: (method, u, body) => call(method, u, 'author', body), articles });
   console.log(`Proposed drafts: created ${imported.created.length}, already there ${imported.existing.length}, failed ${imported.failed.length}`);
   if (imported.failed.length) throw new Error(JSON.stringify(imported.failed));

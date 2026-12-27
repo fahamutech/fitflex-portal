@@ -322,7 +322,13 @@ test.describe('AI Assistant Management', () => {
     await expect(publish.page.getByTestId('ak-pg-a')).toHaveAttribute('data-kind', 'answer');
     await expect(publish.page.getByTestId('ak-pg-answer')).toHaveText(first.answer);
     await expect(publish.page.getByTestId('ak-pg-matched')).toHaveText(first.key);
-    await expect(publish.page.getByTestId('ak-pg-display')).toHaveAttribute('data-eligible', 'true');
+    await expect(publish.page.getByTestId('ak-pg-display')).toHaveAttribute('data-served', 'true');
+    // AI-2D2: served in the simulation, and still not customer eligible: the record is synthetic and there is no customer channel.
+    await expect(publish.page.getByTestId('ak-pg-class')).toHaveAttribute('data-class', 'simulation_only');
+    await expect(publish.page.getByTestId('ak-pg-class')).toHaveAttribute('data-customer-eligible', 'false');
+    await expect(publish.page.getByTestId('ak-pg-class')).toContainText('Simulation only');
+    await expect(publish.page.getByTestId('ak-pg-class-checks').locator('[data-check="channel"]')).toHaveAttribute('data-pass', 'false');
+    await expect(publish.page.getByText('Customer-eligible response')).toHaveCount(0);
     await expect(publish.page.getByTestId('ak-pg-points')).toContainText('/ 100');
     await expect(publish.page.getByTestId('ak-pg-points-hint')).toContainText('not a probability');
     await expect(publish.page.getByTestId('ak-playground')).not.toContainText('%');
@@ -402,7 +408,7 @@ test.describe('AI Assistant Management', () => {
     await simulate(page, first.question);
     await expect(page.getByTestId('ak-pg-a')).not.toHaveAttribute('data-kind', 'answer');
     await expect(page.getByTestId('ak-pg-a')).not.toContainText(first.answer);
-    await expect(page.getByTestId('ak-pg-display')).toHaveAttribute('data-eligible', 'false');
+    await expect(page.getByTestId('ak-pg-display')).toHaveAttribute('data-served', 'false');
     await shot(page, '14-suspended-not-served');
     await open(page, first.articleId);
     await step(page, 'resume');
@@ -593,8 +599,8 @@ test.describe('AI Assistant Management', () => {
     await expect(page.getByTestId('ak-ov-synthetic-total')).toHaveAttribute('data-value', String(overview.synthetic.articles));
     expect(overview.synthetic.articles).toBeGreaterThanOrEqual(6);
     await expect(page.getByTestId('ak-ov-planned')).toHaveAttribute('data-value', '100');
-    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '36');
-    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '64');
+    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '31');
+    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '69');
     await expect(page.getByTestId('ak-ov-products')).toHaveAttribute('data-value', '24');
     await expect(page.getByTestId('ak-ov-usage')).toHaveText(en['ak.ov.usage.none']);
     await expect(page.getByTestId('ak-my-permissions')).toHaveText(en['ak.scope.knowledge_view']);
@@ -640,14 +646,14 @@ test.describe('AI Assistant Management', () => {
     // Readiness: planning data, kept apart from articles; the totals are the inventory's own.
     await page.goto(`${HOME}?view=readiness`);
     await expect(page.getByTestId('ak-rd-planning')).toBeVisible();
-    for (const [id, value] of [['planned', '100'], ['ready', '36'], ['blocked', '64']]) await expect(page.getByTestId(`ak-rd-${id}`)).toHaveAttribute('data-value', value);
+    for (const [id, value] of [['planned', '100'], ['drafted', '0'], ['ready', '31'], ['blocked', '69'], ['returned', '5']]) await expect(page.getByTestId(`ak-rd-${id}`)).toHaveAttribute('data-value', value);
     await expect(page.getByTestId('ak-rd-row')).toHaveCount(100);
     await page.getByTestId('ak-rd-filter-readiness').selectOption('ready_to_draft');
-    await expect(page.getByTestId('ak-rd-row')).toHaveCount(36);
+    await expect(page.getByTestId('ak-rd-row')).toHaveCount(31);
     await expect(page).toHaveURL(/readiness=ready_to_draft/);
     await shot(page, '32-readiness');
     // None of the 100 planned questions was written by this work.
-    await expect(page.getByTestId('ak-rd-written')).toHaveAttribute('data-value', '0');
+    await expect(page.getByTestId('ak-rd-drafted')).toHaveAttribute('data-value', '0');
 
     // Permissions: the six are in Portal users. A super-admin can grant all six; a staff member with `users` cannot grant any
     // knowledge permission they do not hold, and never the three approval ones.
@@ -696,18 +702,22 @@ test.describe('AI Assistant Management', () => {
     await expect(page.getByTestId('ak-ov-published')).toHaveAttribute('data-value', String(overview.knowledge.inForce));
     // Synthetic records exist (this run made them) and do not move a readiness figure.
     expect(overview.synthetic.articles).toBeGreaterThan(0);
-    await expect(page.getByTestId('ak-ov-progress-completion')).toHaveAttribute('data-done', '0');
-    await expect(page.getByTestId('ak-ov-progress-completion')).toHaveAttribute('data-total', '100');
-    await expect(page.getByTestId('ak-ov-progress-publication')).toHaveAttribute('data-done', '0');
-    await expect(page.getByTestId('ak-ov-progress-en')).toHaveAttribute('data-total', String(overview.knowledge.articles));
-    await expect(page.getByTestId('ak-ov-progress-sw')).toHaveAttribute('data-done', String(overview.knowledge.kiswahiliApproved));
-    await expect(page.getByTestId('ak-ov-progress').getByRole('progressbar')).toHaveCount(4);
+    // AI-2D2: counts only, from the stored records; no percentage and no progress bar.
+    await expect(page.getByTestId('ak-ov-pipeline').getByRole('progressbar')).toHaveCount(0);
+    await expect(page.getByTestId('ak-ov-pipeline')).not.toContainText('%');
+    for (const id of ['written', 'awaitingReview', 'changesRequested', 'awaitingBusinessDecisions', 'approved', 'publicationReady', 'published', 'customerEligible'] as const)
+      await expect(page.getByTestId(`ak-ov-pl-${id}`)).toHaveAttribute('data-value', String(overview.pipeline[id]));
+    expect([overview.pipeline.written, overview.pipeline.published, overview.pipeline.customerEligible, overview.pipeline.awaitingBusinessDecisions]).toEqual([0, 0, 0, 69]);
+    await expect(page.getByTestId('ak-ov-pl-kiswahili')).toHaveAttribute('data-of', String(overview.knowledge.articles));
+    await expect(page.getByTestId('ak-ov-channel-off')).toBeVisible();
+    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '31');
+    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '69');
     // The synthetic block is collapsed until opened.
     await expect(page.getByTestId('ak-ov-synthetic-total')).toBeHidden();
     await page.getByTestId('ak-ov-synthetic-toggle').click();
     await expect(page.getByTestId('ak-ov-synthetic-total')).toBeVisible();
     await expect(page.getByTestId('ak-ov-att-products')).toHaveAttribute('data-value', '24');
-    await expect(page.getByTestId('ak-ov-att-blocked')).toHaveAttribute('data-value', '64');
+    await expect(page.getByTestId('ak-ov-att-blocked')).toHaveAttribute('data-value', '69');
     // A viewer may not write: the quick action says why instead of failing.
     await expect(page.getByTestId('ak-ov-quick-new')).toBeDisabled();
     await expect(page.getByTestId('ak-ov-quick-new-why')).toBeVisible();
@@ -923,20 +933,22 @@ test.describe('AI Assistant Management', () => {
     expect((await api('POST', `${BASE}/versions/${draft.versionId}/preview`, U.viewer, { locale: 'en' })).status).toBe(403);
     expect((await api('POST', `${BASE}/versions/${draft.versionId}/preview`, U.restrictedAdmin, { locale: 'en' })).status).toBe(403);
 
-    // Approved knowledge simulation: the draft's own question is not answered; the published one is, and is marked customer-eligible.
+    // Approved knowledge simulation: the draft's own question is not answered; the published one is, and (being synthetic) is marked simulation only, never customer eligible.
     await viewer.page.goto(`${HOME}?view=playground`);
     await expect(viewer.page.getByTestId('ak-pg-views')).toBeVisible();
     await viewer.page.getByTestId('ak-pg-basic-query').fill(draft.question);
     await viewer.page.getByTestId('ak-pg-basic-ask').click();
     const first = viewer.page.getByTestId('ak-pg-turn').last();
     await expect(first.getByTestId('ak-pg-turn-reply')).not.toHaveAttribute('data-kind', 'answer');
-    await expect(first.getByTestId('ak-pg-turn-eligible')).toHaveAttribute('data-eligible', 'false');
+    await expect(first.getByTestId('ak-pg-turn-class')).toHaveAttribute('data-customer-eligible', 'false');
     await expect(first.getByTestId('ak-pg-turn-text')).not.toContainText(draft.answer);
     await viewer.page.getByTestId('ak-pg-basic-query').fill(live.question);
     await viewer.page.getByTestId('ak-pg-basic-ask').click();
     const second = viewer.page.getByTestId('ak-pg-turn').last();
     await expect(second.getByTestId('ak-pg-turn-reply')).toHaveAttribute('data-kind', 'answer');
-    await expect(second.getByTestId('ak-pg-turn-eligible')).toHaveAttribute('data-eligible', 'true');
+    await expect(second.getByTestId('ak-pg-turn-class')).toHaveAttribute('data-class', 'simulation_only');
+    await expect(second.getByTestId('ak-pg-turn-class')).toHaveAttribute('data-customer-eligible', 'false');
+    await expect(second.getByTestId('ak-pg-turn-tags')).not.toContainText('Customer-eligible');
     await expect(second.getByTestId('ak-pg-turn-tags')).toContainText('Approved knowledge simulation');
     await expect(second.getByTestId('ak-pg-turn-text')).toHaveText(live.answer);
     await shot(viewer.page, '51-playground-three-views');

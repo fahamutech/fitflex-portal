@@ -5,7 +5,7 @@
 // nothing is sent and nothing is paid. Match points are shown as points, never as a probability.
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, Field, FormSection, Input, KeyValueList, Segmented, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
-import { knowledgeApi, Options, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
+import { EligibilityClass, knowledgeApi, Options, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
 import { AkKey, assistantKnowledgeMessages } from '@/lib/i18n-assistant-knowledge';
 import { errorText, LangBadge, muted, sectionTitle, useAk } from './common';
 
@@ -132,7 +132,18 @@ function Advanced({ options }: { options: Options }) {
                 </div>
                 <KeyValueList className="mt-3" items={[
                   { label: k('ak.pg.kind'), value: <Badge tone={reply.kind === 'answer' ? 'success' : 'gray'}>{kx('ak.kind.', reply.kind)}</Badge> },
-                  { label: k('ak.pg.display'), value: <span data-testid="ak-pg-display" data-eligible={r.customerDisplay.eligible}>{r.customerDisplay.eligible ? k('ak.yes') : k('ak.no')}</span> },
+                  { label: k('ak.pg.display'), value: <span data-testid="ak-pg-display" data-served={String(r.customerDisplay.eligible)}>{r.customerDisplay.eligible ? k('ak.yes') : k('ak.no')}</span> },
+                  { label: k('ak.class.label'), value: (
+                    <span data-testid="ak-pg-class" data-class={r.customerDisplay.classification} data-customer-eligible={String(r.customerDisplay.actualCustomerEligible)}>
+                      <Badge tone={classTone(r.customerDisplay.classification)}>{kx('ak.class.', r.customerDisplay.classification)}</Badge>
+                      <span className="mt-1 block text-xs text-[var(--color-fg-tertiary)]">{kx('ak.class.why.', r.customerDisplay.classification)}</span>
+                      <ul className="mt-1 space-y-0.5 text-xs text-[var(--color-fg-secondary)]" data-testid="ak-pg-class-checks">
+                        {([['served', r.customerDisplay.checks.servedByKnowledgeRules], ['actual', r.customerDisplay.checks.actualRecord], ['real', r.customerDisplay.checks.realConditions], ['channel', r.customerDisplay.checks.customerChannel]] as const).map(([id, pass]) => (
+                          <li key={id} data-check={id} data-pass={String(pass)}>{pass ? k('ak.yes') : k('ak.no')} · {kx('ak.class.check.', id)}</li>
+                        ))}
+                      </ul>
+                    </span>
+                  ) },
                   { label: k('ak.pg.replyLanguage'), value: reply.locale.toUpperCase() },
                   { label: k('ak.pg.notice'), value: reply.notice ?? k('ak.none') },
                   { label: k('ak.pg.clarify'), value: reply.options.length ? String(reply.options.length) : k('ak.none') },
@@ -292,11 +303,11 @@ function Basic({ options }: { options: Options }) {
                 </div>
                 <div className="max-w-[85%] rounded-[var(--radius-xl)] bg-[var(--color-bg-primary)] p-3 shadow-[var(--shadow-sm)]" data-testid="ak-pg-turn-reply" data-kind={reply?.kind ?? 'error'}>
                   <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.flexi')}
-                    {reply && <Badge tone={turn.result!.customerDisplay.eligible ? 'success' : 'gray'}>{kx('ak.kind.', reply.kind)}</Badge>}</p>
+                    {reply && <Badge tone="gray">{kx('ak.kind.', reply.kind)}</Badge>}</p>
                   {turn.error ? <p className="text-sm text-[var(--color-error-700)]" role="alert">{turn.error}</p> : reply && (
                     <div lang={reply.locale}>
                       {reply.notice && <p className="mt-1 text-xs italic text-[var(--color-fg-tertiary)]" data-testid="ak-pg-turn-notice">{reply.notice}</p>}
-                      <p className="mb-1 flex flex-wrap gap-1" data-testid="ak-pg-turn-tags"><Badge tone="gray">{k('ak.pg.tag.simulated')}</Badge><Badge tone={turn.result?.customerDisplay.eligible ? 'success' : 'gray'}><span data-testid="ak-pg-turn-eligible" data-eligible={String(Boolean(turn.result?.customerDisplay.eligible))}>{turn.result?.customerDisplay.eligible ? k('ak.pg.tag.eligible') : k('ak.pg.tag.notEligible')}</span></Badge></p>
+                      <p className="mb-1 flex flex-wrap gap-1" data-testid="ak-pg-turn-tags"><Badge tone="gray">{k('ak.pg.tag.simulated')}</Badge>{turn.result && <Badge tone={classTone(turn.result.customerDisplay.classification)}><span data-testid="ak-pg-turn-class" data-class={turn.result.customerDisplay.classification} data-customer-eligible={String(turn.result.customerDisplay.actualCustomerEligible)} title={kx('ak.class.why.', turn.result.customerDisplay.classification)}>{kx('ak.class.', turn.result.customerDisplay.classification)}</span></Badge>}</p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]" data-testid="ak-pg-turn-text">{reply.text}</p>
                       {reply.options.length > 0 && (
                         <div className="mt-2">
@@ -337,6 +348,9 @@ function Basic({ options }: { options: Options }) {
     </div>
   );
 }
+
+/** Only an actual customer-eligible reply is green. Synthetic and simulated results never are. */
+const classTone = (c: EligibilityClass): 'success' | 'warning' | 'gray' => (c === 'customer_eligible' ? 'success' : c === 'eligible_under_simulated_conditions' || c === 'approved_but_restricted' ? 'warning' : 'gray');
 
 export function Playground({ options }: { options: Options }) {
   const { k } = useAk();
