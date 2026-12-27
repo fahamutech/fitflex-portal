@@ -114,6 +114,8 @@ export function Library({ q, lookup, permissions, onOpen, onNew }: { q: Query; l
     return () => clearTimeout(timer);
   }, [text, q]);
   const pick = (name: string) => (value: string) => q.set({ [name]: value || null, page: null });
+  // Opening an article before the pause is over still records the search, so Back returns to the list as it was typed.
+  const open = (row: ArticleRow) => { if (text !== q.get('q')) q.set({ q: text.trim() || null, page: null }, { replace: true }); onOpen(row); };
   const language = LANGUAGE_FILTERS[q.get('language')];
   const dates = q.get('dates');
   const query: ListQuery = {
@@ -158,7 +160,7 @@ export function Library({ q, lookup, permissions, onOpen, onNew }: { q: Query; l
         {select('dates', k('ak.lib.f.dates'), [['scheduled', k('ak.lib.f.scheduled')], ['expiring', k('ak.lib.f.expiring')]])}
         {select('records', k('ak.lib.f.records'), [['real', k('ak.lib.f.realOnly')], ['synthetic', k('ak.lib.f.syntheticOnly')]])}
       </fieldset>
-      <Listing query={query} lookup={lookup} onOpen={onOpen} label={k('ak.lib.table')} q={q}
+      <Listing query={query} lookup={lookup} onOpen={open} label={k('ak.lib.table')} q={q}
         empty={filtered ? { title: k('ak.lib.none.title'), body: k('ak.lib.none.body') } : { title: k('ak.lib.empty.title'), body: k('ak.lib.empty.body') }} />
       <p className={muted}>{k('ak.times')}</p>
     </div>
