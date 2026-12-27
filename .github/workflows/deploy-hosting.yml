@@ -71,6 +71,17 @@ jobs:
       # with the desk actions, for owners and gym staff with the members permission; also the Members menu entry and
       # the member links on Gym management. The server decides who may do what. Off unless exactly 'true'.
       NEXT_PUBLIC_OWNER_MEMBERS: ${{ vars.NEXT_PUBLIC_OWNER_MEMBERS || 'false' }}
+      # FitFlex Rewards (src/lib/flags.ts LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES): the
+      # partner campaign builder /owner/campaigns with FitFlex approval /admin/loyalty-campaigns, giving rewards at the
+      # gym /owner/rewards, and the staff case queue /admin/loyalty-cases. Each one is off unless its repository
+      # variable is exactly 'true'. The server's LOYALTY* switches decide everything; with them off these pages can do
+      # nothing.
+      NEXT_PUBLIC_LOYALTY_CAMPAIGNS: ${{ vars.NEXT_PUBLIC_LOYALTY_CAMPAIGNS || 'false' }}
+      NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION: ${{ vars.NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION || 'false' }}
+      NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES: ${{ vars.NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES || 'false' }}
+      # Gym directory for FitFlex staff /admin/gym-directory (src/lib/flags.ts GYM_DIRECTORY). Off unless the repository
+      # variable is exactly 'true'. Needs the server's GYM_DIRECTORY; members see nothing either way.
+      NEXT_PUBLIC_GYM_DIRECTORY: ${{ vars.NEXT_PUBLIC_GYM_DIRECTORY || 'false' }}
 
     steps:
       - name: Checkout repository
