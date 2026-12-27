@@ -222,3 +222,12 @@ export const LOYALTY_CAMPAIGNS = process.env.NEXT_PUBLIC_LOYALTY_CAMPAIGNS === '
  * TEST data only: nothing here charges anyone. Default off.
  */
 export const PARTNER_COMMERCIAL_CENTRE = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE === 'true';
+
+/**
+ * Flexi · AI Assistant Management for FitFlex staff (AI-2C): knowledge library, review, translation, product register,
+ * knowledge simulation and readiness, at /admin/assistant-knowledge. A build without NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true
+ * has no menu entry, the page is the not-found page and no request is made. The server (AI_KNOWLEDGE_ADMIN) decides
+ * everything, and each person needs a knowledge permission stored on their account. This is NOT the customer
+ * assistant and switches nothing on for customers. Default off.
+ */
+export const AI_KNOWLEDGE_ADMIN = process.env.NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN === 'true';
