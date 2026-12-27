@@ -226,6 +226,8 @@ const en = {
   'ak.pg.you': 'Question', 'ak.pg.flexi': 'Simulated reply', 'ak.pg.chat.empty': 'No question yet. Type one or pick a suggestion.', 'ak.pg.chat.label': 'Simulated conversation',
   'ak.pg.choose': 'Did you mean', 'ak.pg.quick.note': 'Quick actions a customer would see (not active in the simulation):',
   'ak.pg.overrides': 'Assumptions are active', 'ak.pg.overrides.sub': 'This result does not describe the current configuration. Assumptions apply to this request only and change nothing.',
+  'ak.pg.proposal': 'Assume the proposed educational pilot (simulation only)', 'ak.pg.proposal.note': 'A proposal for review. Ticking this changes nothing outside this request: no product is confirmed and no customer can be reached.',
+  'ak.pg.proposal.what': 'What the proposal covers', 'ak.pg.proposal.areas': 'Areas in the proposed pilot', 'ak.pg.proposal.kept': 'Kept restricted',
   'ak.pg.resetAll': 'Reset all assumptions', 'ak.pg.noOverrides': 'No assumptions: the current configuration is used.',
   'ak.pg.q.1': 'What is FitFlex Africa?', 'ak.pg.q.2': 'How do I create an account?', 'ak.pg.q.3': 'How do I find a gym?', 'ak.pg.q.4': 'How do I check in?', 'ak.pg.q.5': 'Can I use any gym?',
   'ak.pg.q.6': 'How do I find a trainer?', 'ak.pg.q.7': 'How do I track an order?', 'ak.pg.q.8': 'What happens if my payment is pending?', 'ak.pg.q.9': 'How do I change the application language?',

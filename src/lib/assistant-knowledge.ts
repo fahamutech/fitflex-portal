@@ -37,6 +37,14 @@ export type Options = {
   categories: { key: string; name: string; sensitive: boolean }[]; locales: string[]; statuses: string[]; displayStates: string[]; audiences: string[]; sensitivities: string[];
   capabilities: string[]; roles: string[]; translationViews: LangView[]; requiredFlags: string[]; confirmationLevels: string[]; products: { key: string; name: string }[];
   simulatedCallers: string[]; environments: string[]; classifications: string[];
+  /** AI-2D3: a PROPOSED educational pilot. Planning data the Playground may assume for one request; it confirms nothing. */
+  pilotProposal?: PilotProposal;
+};
+export type PilotProposal = {
+  status: string; level: string; levelMeans: string; effect: string; simulationOnly: boolean;
+  areas: { area: string; productKey: string; name: string; assumed: boolean; note: string | null }[];
+  keptRestricted: { productKey: string; name: string; reason: string }[];
+  assume: { products: Record<string, { confirmationLevel: string }> };
 };
 export type StateCounts = { articles: number; byState: Record<string, number>; inForce: number; awaitingTranslation: number; awaitingNativeReview: number; englishAwaitingApproval: number; sensitive: number; englishApproved: number; kiswahiliApproved: number };
 export type Overview = {

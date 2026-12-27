@@ -30,6 +30,8 @@ function Advanced({ options }: { options: Options }) {
   const [simProduct, setSimProduct] = useState('');
   const [simClass, setSimClass] = useState('');
   const [simLevel, setSimLevel] = useState('');
+  const [proposal, setProposal] = useState(false);
+  const pilotProposal = options.pilotProposal;
   const [expectKind, setExpectKind] = useState('');
   const [expectKey, setExpectKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,11 @@ function Advanced({ options }: { options: Options }) {
     const controls = Object.fromEntries(Object.entries(switches).filter(([, v]) => v !== '').map(([name, v]) => [name, v === 'yes']));
     const assume: NonNullable<SimulationRequest['assume']> = {
       ...(environment ? { environment } : {}), ...(Object.keys(controls).length ? { controls } : {}),
-      ...(simProduct && (simClass || simLevel) ? { products: { [simProduct]: { ...(simClass ? { classification: simClass } : {}), ...(simLevel ? { confirmationLevel: simLevel } : {}) } } } : {}),
+      // The proposed educational pilot first; a product chosen by hand below overrides it for that product.
+      ...((proposal && pilotProposal) || (simProduct && (simClass || simLevel)) ? { products: {
+        ...(proposal && pilotProposal ? pilotProposal.assume.products : {}),
+        ...(simProduct && (simClass || simLevel) ? { [simProduct]: { ...(simClass ? { classification: simClass } : {}), ...(simLevel ? { confirmationLevel: simLevel } : {}) } } : {}),
+      } } : {}),
       ...(tri(pilot) !== undefined ? { pilotMember: tri(pilot) } : {}), ...(tri(eligible) !== undefined ? { eligible: tri(eligible) } : {}),
       ...(tri(commercial) !== undefined ? { commerciallyAvailable: tri(commercial) } : {}),
     };
@@ -53,8 +59,8 @@ function Advanced({ options }: { options: Options }) {
       setResult(out); setAsked({ kind: expectKind, key: expectKey.trim() });
     } catch (e) { setResult(null); setError(errorText(ak, e)); } finally { setBusy(false); }
   };
-  const overrides = [pilot, eligible, commercial, environment, simProduct && (simClass || simLevel) ? 'x' : '', ...Object.values(switches)].filter(Boolean).length;
-  const resetAll = () => { setPilot(''); setEligible(''); setCommercial(''); setEnvironment(''); setSwitches({}); setSimProduct(''); setSimClass(''); setSimLevel(''); };
+  const overrides = [proposal ? 'x' : '', pilot, eligible, commercial, environment, simProduct && (simClass || simLevel) ? 'x' : '', ...Object.values(switches)].filter(Boolean).length;
+  const resetAll = () => { setProposal(false); setPilot(''); setEligible(''); setCommercial(''); setEnvironment(''); setSwitches({}); setSimProduct(''); setSimClass(''); setSimLevel(''); };
   const triSelect = (label: string, value: Tri, set: (v: Tri) => void, testId: string, yes = k('ak.yes'), no = k('ak.no')) => (
     <Field label={label}><Select value={value} onChange={e => set(e.target.value as Tri)} data-testid={testId}><option value="">{k('ak.pg.asReal')}</option><option value="yes">{yes}</option><option value="no">{no}</option></Select></Field>
   );
@@ -85,6 +91,23 @@ function Advanced({ options }: { options: Options }) {
             <Field label={k('ak.pg.product')}><Select value={product} onChange={e => setProduct(e.target.value)} data-testid="ak-pg-product"><option value="">{k('ak.lib.f.all')}</option>{options.products.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</Select></Field>
           </div>
           <FormSection title={k('ak.pg.assume')}>
+            {pilotProposal ? (
+              <div className="mb-4 rounded-lg border border-[var(--color-border)] p-3" data-testid="ak-pg-proposal">
+                <label className="flex items-start gap-2 text-sm font-medium">
+                  <input type="checkbox" className="mt-1" checked={proposal} onChange={e => setProposal(e.target.checked)} data-testid="ak-pg-proposal-on" />
+                  <span>{k('ak.pg.proposal')}</span>
+                </label>
+                <p className="mt-1 text-xs text-[var(--color-fg-secondary)]">{k('ak.pg.proposal.note')}</p>
+                <details className="mt-2 text-xs" data-testid="ak-pg-proposal-detail">
+                  <summary className="cursor-pointer">{k('ak.pg.proposal.what')}</summary>
+                  <p className="mt-2">{pilotProposal.effect}</p>
+                  <p className="mt-2 font-medium">{k('ak.pg.proposal.areas')}</p>
+                  <ul className="mt-1 list-disc pl-5">{pilotProposal.areas.map(a => <li key={a.area} data-testid="ak-pg-proposal-area">{a.area}{a.note ? `: ${a.note}` : ''}</li>)}</ul>
+                  <p className="mt-2 font-medium">{k('ak.pg.proposal.kept')}</p>
+                  <ul className="mt-1 list-disc pl-5">{pilotProposal.keptRestricted.map(r => <li key={r.productKey} data-testid="ak-pg-proposal-kept">{r.name}: {r.reason}</li>)}</ul>
+                </details>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {triSelect(k('ak.pg.pilot'), pilot, setPilot, 'ak-pg-pilot')}
               {triSelect(k('ak.pg.eligible'), eligible, setEligible, 'ak-pg-eligible')}
