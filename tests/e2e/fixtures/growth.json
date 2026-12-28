@@ -1,5 +1,7 @@
 {
   "overview": {
+    "attributionTrust": "client_asserted",
+    "smallGroupMin": 5,
     "web": {
       "visits": 4820,
       "byPlatform": { "android": 3110, "ios": 1240, "desktop": 410, "other": 60 },
@@ -10,11 +12,12 @@
     "campaigns": [
       { "source": "instagram", "medium": "social", "campaign": "january-launch", "visits": 2000, "storeClicks": 900, "registered": 40, "checkedIn": 22, "paid": 6 },
       { "source": "whatsapp", "medium": "referral", "campaign": "gym-posters", "visits": 800, "storeClicks": 200, "registered": 30, "checkedIn": 16, "paid": 4 },
-      { "source": null, "medium": null, "campaign": null, "visits": 1500, "storeClicks": 0, "registered": 0, "checkedIn": 0, "paid": 0 }
+      { "source": null, "medium": null, "campaign": null, "visits": 1500, "storeClicks": 0, "registered": 0, "checkedIn": null, "paid": null }
     ],
     "partners": [
       { "partner": "Zanzibar Iron", "ref": "ZNZIRON", "visits": 300, "storeClicks": 150, "registered": 18, "checkedIn": 8, "paid": 2 },
-      { "partner": null, "ref": "HOTEL24", "visits": 120, "storeClicks": 30, "registered": 8, "checkedIn": 2, "paid": 0 }
+      { "partner": null, "ref": "HOTEL24", "visits": 120, "storeClicks": 30, "registered": 8, "checkedIn": 2, "paid": 0 },
+      { "partner": "Mbezi Fit", "ref": "MBZFIT", "visits": 40, "storeClicks": 10, "registered": 3, "checkedIn": null, "paid": null }
     ],
     "heardVia": [
       { "heardVia": "instagram", "count": 90 },

@@ -4,12 +4,21 @@
 import { ApiError, qs, request } from './api';
 import type { MessageKey } from './i18n';
 
-export type GrowthCounts = { visits: number; storeClicks: number; registered: number; checkedIn: number; paid: number };
+/**
+ * One campaign or partner row. `checkedIn` and `paid` are null when the server withholds them: the row has fewer than
+ * `smallGroupMin` registrations, so the two numbers would say whether one identifiable person checked in or paid.
+ * null means "not shown", never zero.
+ */
+export type GrowthCounts = { visits: number; storeClicks: number; registered: number; checkedIn: number | null; paid: number | null };
 export type GrowthCampaignRow = GrowthCounts & { source: string | null; medium: string | null; campaign: string | null };
 export type GrowthPartnerRow = GrowthCounts & { partner: string | null; ref: string | null };
 
 export interface AcquisitionOverview {
   range: { from: string; to: string };
+  /** 'client_asserted': campaign and partner values are what each visitor's device said. Marketing counts only, never a basis for paying a partner. */
+  attributionTrust?: string;
+  /** Rows with fewer registrations than this have null `checkedIn` and `paid`. */
+  smallGroupMin?: number;
   web: {
     visits: number;
     byPlatform: { android: number; ios: number; desktop: number; other: number };
@@ -111,7 +120,10 @@ export function urlProblem(field: UrlField, raw: string | null | undefined): Mes
   if (!u || u.protocol !== 'https:') return 'growth.err.https';
   if (field === 'androidUrl') return u.hostname === 'play.google.com' && u.pathname === '/store/apps/details' ? null : 'growth.err.androidUrl';
   if (field === 'iosTestflightUrl') return /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]{6,16}$/.test(v) ? null : 'growth.err.testflightUrl';
-  return u.hostname === 'apps.apple.com' && /\/app\/(?:[^/]+\/)?id\d+\/?$/.test(u.pathname) ? null : 'growth.err.appStoreUrl';
+  if (u.hostname !== 'apps.apple.com' || !/\/app\/(?:[^/]+\/)?id\d+\/?$/.test(u.pathname)) return 'growth.err.appStoreUrl';
+  // The server refuses anything after the app id (no query string at all, no fragment). Which app id is allowed is the
+  // server's setting (IOS_APP_STORE_ID), not known here: a link to another app comes back as 400 invalid_url.
+  return v.includes('?') || v.includes('#') ? 'growth.err.appStoreUrlExtras' : null;
 }
 
 /** The link an iPhone visitor is sent to under this configuration, or null when there is none. */

@@ -165,7 +165,7 @@ test.describe('flag on', () => {
     await page.getByRole('tab', { name: 'Partners' }).click();
     await expect(page).toHaveURL(/tab=partners/);
     const partners = page.getByTestId('growth-partners-row');
-    await expect(partners).toHaveCount(2);
+    await expect(partners).toHaveCount(3);
     await expect(partners.nth(0)).toContainText('Zanzibar Iron');
     await expect(partners.nth(0)).toContainText('ZNZIRON');
     await expect(partners.nth(0).getByTestId('growth-partners-cell-clickRate')).toHaveText('50.0%');
@@ -173,6 +173,80 @@ test.describe('flag on', () => {
     await expect(partners.nth(1)).toContainText('HOTEL24');
     // One request served both tables.
     expect(state.calls.filter(c => c.path === '/admin/acquisition/overview')).toHaveLength(1);
+  });
+
+  test('small groups: withheld check-in and payment counts are "Not shown", never 0, and sort last both ways', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=partners');
+    const rows = page.getByTestId('growth-partners-row');
+    await expect(rows).toHaveCount(3);
+    // Mbezi Fit has 3 registrations (under smallGroupMin 5): the server sends null for checkedIn and paid.
+    const small = rows.filter({ hasText: 'MBZFIT' });
+    await expect(small.getByTestId('growth-partners-cell-registered')).toHaveText('3');
+    for (const cell of ['checkedIn', 'paid']) {
+      await expect(small.getByTestId(`growth-partners-cell-${cell}`)).toHaveText('Not shown');
+      await expect(small.getByTestId(`growth-partners-cell-${cell}`).locator('[data-hidden]')).toHaveAttribute('title', 'Hidden for groups under 5 registrations, to protect individuals');
+    }
+    await expect(page.getByTestId('growth-partners-hidden-note')).toHaveText('“Not shown” is not zero. Check-ins and payments are hidden for groups under 5 registrations, to protect individuals.');
+    // A real zero is still a zero.
+    await expect(rows.filter({ hasText: 'HOTEL24' }).getByTestId('growth-partners-cell-paid')).toHaveText('0');
+
+    // Paid, most first: 2, 0, then the withheld row. Fewest first: 0, 2, and the withheld row is still last (it is not a 0).
+    const refs = async () => (await rows.allTextContents()).map(text => ['ZNZIRON', 'HOTEL24', 'MBZFIT'].find(r => text.includes(r)));
+    await page.getByTestId('growth-partners-sort-paid').click();
+    await expect.poll(refs).toEqual(['ZNZIRON', 'HOTEL24', 'MBZFIT']);
+    await page.getByTestId('growth-partners-sort-paid').click();
+    await expect(page.locator('th[aria-sort="ascending"]')).toContainText('Paid');
+    await expect.poll(refs).toEqual(['HOTEL24', 'ZNZIRON', 'MBZFIT']);
+    await page.getByTestId('growth-partners-sort-checkedIn').click();
+    await expect.poll(refs).toEqual(['ZNZIRON', 'HOTEL24', 'MBZFIT']);
+    await page.getByTestId('growth-partners-sort-checkedIn').click();
+    await expect.poll(refs).toEqual(['HOTEL24', 'ZNZIRON', 'MBZFIT']);
+
+    // The campaigns table: the row with no campaign keys has no registrations, so its two counts are withheld too.
+    await page.getByRole('tab', { name: 'Campaigns' }).click();
+    const none = page.getByTestId('growth-campaigns-row').filter({ hasText: '(none)' });
+    await expect(none.getByTestId('growth-campaigns-cell-registered')).toHaveText('0');
+    await expect(none.getByTestId('growth-campaigns-cell-paid')).toHaveText('Not shown');
+    await expect(page.getByTestId('growth-campaigns-hidden-note')).toBeVisible();
+    await page.getByTestId('growth-campaigns-sort-paid').click();
+    await page.getByTestId('growth-campaigns-sort-paid').click();
+    await expect(page.getByTestId('growth-campaigns-row').nth(0)).toContainText('gym-posters');
+    await expect(page.getByTestId('growth-campaigns-row').nth(2)).toContainText('(none)');
+  });
+
+  test('no withheld counts: no "Not shown" footnote; a server that does not say the threshold gets the wording without a number', async ({ page }) => {
+    const state = fresh();
+    state.overview = { ...state.overview, partners: state.overview.partners.filter((p: Json) => p.paid !== null) };
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=partners');
+    await expect(page.getByTestId('growth-partners-row')).toHaveCount(2);
+    await expect(page.getByTestId('growth-partners-hidden-note')).toHaveCount(0);
+
+    state.overview = { ...fresh().overview };
+    delete state.overview.smallGroupMin;
+    await page.reload();
+    await expect(page.getByTestId('growth-partners-hidden-note')).toHaveText('“Not shown” is not zero. Check-ins and payments are hidden for groups with very few registrations, to protect individuals.');
+  });
+
+  test('the campaign and partner tables say the values come from the visitor’s device and must not be used to pay partners', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=campaigns');
+    for (const [tab, id] of [['Campaigns', 'growth-campaigns-trust'], ['Partners', 'growth-partners-trust']] as const) {
+      await page.getByRole('tab', { name: tab }).click();
+      const note = page.getByTestId(id);
+      await expect(note).toBeVisible();
+      await expect(note).toContainText('Do not use these figures to pay partners.');
+      await expect(note).toContainText('reported by the visitor’s own device and are not verified by FitFlex');
+      await expect(note).toContainText('never to credit a partner or to work out a commission, reward or payout');
+    }
+    // Shown with an empty table as well: the warning is about the figures, whatever they are.
+    state.overview = { ...state.overview, partners: [] };
+    await page.reload();
+    await expect(page.getByTestId('growth-partners-empty')).toBeVisible();
+    await expect(page.getByTestId('growth-partners-trust')).toBeVisible();
   });
 
   test('empty tables say so', async ({ page }) => {
@@ -264,6 +338,14 @@ test.describe('flag on', () => {
     await expect(page.getByText('Use the Google Play link')).toBeVisible();
     await expect(page.getByText('Use the App Store link')).toBeVisible();
 
+    // An App Store link with anything after the app id is stopped: the server refuses a query string or a fragment.
+    for (const extra of ['?mt=8', '#reviews', '?']) {
+      await page.getByTestId('growth-edit-iosAppStoreUrl').fill(`https://apps.apple.com/tz/app/fitflex-africa/id6828055385${extra}`);
+      await page.getByTestId('growth-edit-review').click();
+      await expect(page.getByText('Remove everything after the app id. The App Store link must not have a “?” or “#” part.')).toBeVisible();
+      await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    }
+
     // A good link, but no reason: still not sent.
     await page.getByTestId('growth-edit-androidUrl').fill(fixture.distribution.androidUrl);
     await page.getByTestId('growth-edit-iosAppStoreUrl').fill('');
@@ -300,13 +382,15 @@ test.describe('flag on', () => {
     await setup(page, SUPER, state);
     await page.goto('/admin/growth/?tab=distribution');
     await page.getByTestId('growth-edit-open').click();
-    await page.getByTestId('growth-edit-iosAppStoreUrl').fill('https://apps.apple.com/tz/app/fitflex-africa/id6470001234');
+    // The field says what the server accepts before anything is typed.
+    await expect(page.getByText('with nothing after the app id (no “?” or “#” part). A link to any other app is refused.')).toBeVisible();
+    await page.getByTestId('growth-edit-iosAppStoreUrl').fill('https://apps.apple.com/tz/app/fitflex-africa/id6828055385');
     await page.getByTestId('growth-edit-iosChannel').selectOption('app_store');
     await page.getByTestId('growth-edit-reason').fill('  Apple approved the public app  ');
     await page.getByTestId('growth-edit-review').click();
 
     const confirm = page.getByTestId('growth-confirm');
-    await expect(confirm.getByTestId('growth-confirm-consequence')).toHaveText('iPhone visitors on fitflex.africa/join will be sent to the App Store: https://apps.apple.com/tz/app/fitflex-africa/id6470001234');
+    await expect(confirm.getByTestId('growth-confirm-consequence')).toHaveText('iPhone visitors on fitflex.africa/join will be sent to the App Store: https://apps.apple.com/tz/app/fitflex-africa/id6828055385');
     await expect(confirm.getByTestId('growth-confirm-fields').locator('li')).toHaveText(['App Store link', 'iPhone visitors go to']);
     // Nothing is sent until the admin confirms.
     expect(state.puts).toHaveLength(0);
@@ -317,12 +401,12 @@ test.describe('flag on', () => {
     await page.getByTestId('growth-edit-review').click();
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('App links saved.')).toBeVisible();
-    expect(state.puts).toEqual([{ iosAppStoreUrl: 'https://apps.apple.com/tz/app/fitflex-africa/id6470001234', iosChannel: 'app_store', reason: 'Apple approved the public app', expectedVersion: 4 }]);
+    expect(state.puts).toEqual([{ iosAppStoreUrl: 'https://apps.apple.com/tz/app/fitflex-africa/id6828055385', iosChannel: 'app_store', reason: 'Apple approved the public app', expectedVersion: 4 }]);
 
     // The page shows what the server now holds, and the change is in the history.
     await expect(page.getByTestId('growth-edit')).toHaveCount(0);
     await expect(page.getByTestId('growth-dist-ios-channel')).toHaveText('App Store');
-    await expect(page.getByTestId('growth-dist-ios-active-url')).toHaveText('https://apps.apple.com/tz/app/fitflex-africa/id6470001234');
+    await expect(page.getByTestId('growth-dist-ios-active-url')).toHaveText('https://apps.apple.com/tz/app/fitflex-africa/id6828055385');
     await expect(page.getByTestId('growth-dist-version')).toContainText('Version 5');
     await expect(page.getByTestId('growth-history-entry')).toHaveCount(3);
     await expect(page.getByTestId('growth-history-entry').nth(0)).toContainText('Apple approved the public app');
@@ -396,6 +480,15 @@ test.describe('flag on', () => {
     await expect(page.getByText('The server did not accept this link.')).toBeVisible();
     await expect(page.getByTestId('growth-edit-iosTestflightUrl')).toHaveValue('https://testflight.apple.com/join/NewLink99');
 
+    // Another app's App Store page passes the browser's check (the app id is the server's setting) and is refused there.
+    await page.getByTestId('growth-edit-iosAppStoreUrl').fill('https://apps.apple.com/tz/app/another-app/id1234567890');
+    state.putAnswer = { status: 400, json: { error: 'invalid_url', field: 'iosAppStoreUrl' } };
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('It must be the FitFlex app’s own App Store page')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-iosAppStoreUrl')).toHaveValue('https://apps.apple.com/tz/app/another-app/id1234567890');
+    await page.getByTestId('growth-edit-iosAppStoreUrl').fill('');
+
     state.putAnswer = { status: 400, json: { error: 'reason_too_short' } };
     await page.getByTestId('growth-edit-review').click();
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -452,6 +545,9 @@ test.describe('flag on', () => {
     await page.getByRole('tab', { name: 'Kampeni' }).click();
     await expect(page.getByRole('heading', { name: 'Kampeni' })).toBeVisible();
     await expect(page.getByTestId('growth-campaigns-row').nth(1)).toContainText('(hakuna)');
+    await expect(page.getByTestId('growth-campaigns-row').nth(1).getByTestId('growth-campaigns-cell-paid')).toHaveText('Haionyeshwi');
+    await expect(page.getByTestId('growth-campaigns-hidden-note')).toContainText('hufichwa kwa vikundi vyenye usajili chini ya 5');
+    await expect(page.getByTestId('growth-campaigns-trust')).toContainText('Usitumie takwimu hizi kuwalipa wabia.');
     await page.getByRole('tab', { name: 'Viungo vya programu' }).click();
     await expect(page.getByRole('heading', { name: 'Ukurasa wa kujiunga unawapeleka watu wapi' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Historia ya mabadiliko' })).toBeVisible();

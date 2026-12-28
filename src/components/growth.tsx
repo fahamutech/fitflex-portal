@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Info, PowerOff, RefreshCw, ShieldOff } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Info, PowerOff, RefreshCw, ShieldOff } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../../app/providers';
 import type { MessageKey } from '@/lib/i18n';
@@ -139,7 +139,7 @@ export function GrowthCentre() {
         {data && (
           <>
             <LimitsNotice />
-            <GroupTable testId="growth-campaigns" title={t('growth.campaigns.title')} hint={t('growth.campaigns.hint')} empty={t('growth.campaigns.empty')}
+            <GroupTable trust={data.attributionTrust} smallGroupMin={data.smallGroupMin} testId="growth-campaigns" title={t('growth.campaigns.title')} hint={t('growth.campaigns.hint')} empty={t('growth.campaigns.empty')}
               rows={data.campaigns ?? []} dims={[['source', 'growth.col.source'], ['medium', 'growth.col.medium'], ['campaign', 'growth.col.campaign']]} />
           </>
         )}
@@ -148,7 +148,7 @@ export function GrowthCentre() {
         {data && (
           <>
             <LimitsNotice />
-            <GroupTable testId="growth-partners" title={t('growth.partners.title')} hint={t('growth.partners.hint')} empty={t('growth.partners.empty')}
+            <GroupTable trust={data.attributionTrust} smallGroupMin={data.smallGroupMin} testId="growth-partners" title={t('growth.partners.title')} hint={t('growth.partners.hint')} empty={t('growth.partners.empty')}
               rows={data.partners ?? []} dims={[['partner', 'growth.col.partner'], ['ref', 'growth.col.ref']]} />
           </>
         )}
@@ -315,22 +315,42 @@ function Overview({ data }: { data: AcquisitionOverview }) {
 const MEASURES = ['visits', 'storeClicks', 'registered', 'checkedIn', 'paid'] as const;
 type SortKey = string;
 
-/** Campaign or partner rows: the naming columns, the five counts and the click rate. Sorted in the browser. */
-function GroupTable<R extends GrowthCounts>({ rows, dims, title, hint, empty, testId }: {
+/**
+ * Campaign or partner rows: the naming columns, the five counts and the click rate. Sorted in the browser.
+ * A check-in or payment count the server withheld (null: a group under `smallGroupMin` registrations) is drawn as
+ * "Not shown", never as 0, and always sorts after the rows that have a number.
+ */
+function GroupTable<R extends GrowthCounts>({ rows, dims, title, hint, empty, testId, trust, smallGroupMin }: {
   rows: R[]; dims: Array<[key: keyof R & string, label: MessageKey]>; title: string; hint: string; empty: string; testId: string;
+  /** The server's `attributionTrust`. */
+  trust?: string;
+  smallGroupMin?: number;
 }) {
   const { t } = useApp();
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'visits', dir: 'desc' });
   const rate = (r: R) => (Number(r.visits || 0) > 0 ? Number(r.storeClicks || 0) / Number(r.visits) : -1);
   const sorted = useMemo(() => {
-    const value = (r: R): number | string => (sort.key === 'clickRate' ? rate(r) : (MEASURES as readonly string[]).includes(sort.key) ? Number(r[sort.key as keyof R] || 0) : String(r[sort.key as keyof R] ?? ''));
+    const measure = (MEASURES as readonly string[]).includes(sort.key);
+    // null: a withheld count. It has no place in the order, so it goes last whichever way the column is sorted.
+    const value = (r: R): number | string | null => {
+      if (sort.key === 'clickRate') return rate(r);
+      const v = r[sort.key as keyof R];
+      if (measure) return v == null ? null : Number(v);
+      return String(v ?? '');
+    };
     return [...rows].sort((a, b) => {
       const x = value(a); const y = value(b);
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
       const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
       return sort.dir === 'asc' ? c : -c;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, sort]);
+  const anyHidden = rows.some(r => r.checkedIn == null || r.paid == null);
+  const knownMin = typeof smallGroupMin === 'number' && smallGroupMin > 0;
+  const hiddenWhy = knownMin ? fmt(t('growth.hidden.why'), { n: smallGroupMin }) : t('growth.hidden.whySmall');
+  // Everything about accounts in these tables is what each visitor's device said about itself, unless the server says otherwise.
+  const clientAsserted = trust === undefined || trust === 'client_asserted';
   const head = (key: SortKey, label: string, numeric: boolean) => {
     const active = sort.key === key;
     return (
@@ -349,8 +369,16 @@ function GroupTable<R extends GrowthCounts>({ rows, dims, title, hint, empty, te
         <div className="border-b border-[var(--color-border-secondary)] px-4 py-3">
           <h2 className="font-semibold">{title}</h2>
           <p className="text-xs text-[var(--color-fg-quaternary)]">{hint}</p>
+          {clientAsserted && (
+            <div role="note" data-testid={`${testId}-trust`}
+              className="mt-3 flex items-start gap-2 rounded-[var(--radius-lg)] border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] px-3 py-2 text-xs text-[var(--color-warning-700)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <p><span className="font-semibold">{t('growth.trust.title')}.</span> {t('growth.trust.body')}</p>
+            </div>
+          )}
         </div>
         {rows.length === 0 ? <p className="p-10 text-center text-sm text-[var(--color-fg-quaternary)]" data-testid={`${testId}-empty`}>{empty}</p> : (
+          <>
           <Table aria-label={title} wrapperClassName="rounded-none border-0" className="min-w-[860px]" data-testid={`${testId}-table`}>
             <THead><Tr>
               {dims.map(([k, label]) => head(k, t(label), false))}
@@ -364,12 +392,24 @@ function GroupTable<R extends GrowthCounts>({ rows, dims, title, hint, empty, te
                     const v = r[k] as string | null;
                     return <Td key={k} className={`max-w-[16rem] [overflow-wrap:anywhere] ${n === 0 ? 'font-medium' : ''}`}>{v ? v : <span className="text-[var(--color-fg-quaternary)]">{t('growth.none')}</span>}</Td>;
                   })}
-                  {MEASURES.map(m => <Td key={m} className="text-right tabular-nums" data-testid={`${testId}-cell-${m}`}>{num(r[m])}</Td>)}
+                  {MEASURES.map(m => (
+                    <Td key={m} className="text-right tabular-nums" data-testid={`${testId}-cell-${m}`}>
+                      {r[m] == null
+                        ? <span title={hiddenWhy} data-hidden="true" className="cursor-help whitespace-nowrap text-[var(--color-fg-quaternary)] underline decoration-dotted underline-offset-4">{t('growth.hidden')}</span>
+                        : num(r[m])}
+                    </Td>
+                  ))}
                   <Td className="text-right tabular-nums" data-testid={`${testId}-cell-clickRate`}>{share(r.storeClicks, r.visits)}</Td>
                 </Tr>
               ))}
             </TBody>
           </Table>
+          {anyHidden && (
+            <p className="border-t border-[var(--color-border-secondary)] px-4 py-3 text-xs text-[var(--color-fg-tertiary)]" data-testid={`${testId}-hidden-note`}>
+              {knownMin ? fmt(t('growth.hidden.note'), { n: smallGroupMin }) : t('growth.hidden.noteSmall')}
+            </p>
+          )}
+          </>
         )}
       </CardContent>
     </Card>
@@ -455,7 +495,8 @@ function Distribution() {
       const refused = fieldRefusal(err);
       if (isVersionConflict(err)) setConflict(true);
       else if (refused) {
-        const key: MessageKey = refused.code === 'channel_url_missing' ? 'growth.err.channelUrlMissing' : 'growth.err.serverInvalidUrl';
+        const key: MessageKey = refused.code === 'channel_url_missing' ? 'growth.err.channelUrlMissing'
+          : refused.field === 'iosAppStoreUrl' ? 'growth.err.serverInvalidAppStoreUrl' : 'growth.err.serverInvalidUrl';
         if (refused.field) setServerErrors({ [refused.field]: key });
         setFormNote('growth.edit.fixErrors');
       } else if (isReasonRefusal(err)) { setServerErrors({ reason: 'growth.err.reasonRequired' }); setFormNote('growth.edit.fixErrors'); }
