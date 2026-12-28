@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Gym directory admin (tests/e2e/gym-directory*.spec.ts; gym directory Phase 2). NEXT_PUBLIC_GYM_DIRECTORY is inlined when
- * the portal is built, so the flag value is fixed at start.
+ * the portal is built, so the flag value is fixed at start. NEXT_PUBLIC_GYM_CLAIMS (owner claims, Phase 4) follows the same flag.
  *
  * Flag on (default): a REAL backend with GYM_DIRECTORY on, on an isolated test database, from a fitflex-functions checkout
  * that has functions/gym-directory.mjs. The spec changes data.
@@ -18,6 +18,7 @@ import { defineConfig, devices } from '@playwright/test';
 const flagOn = (process.env.GYM_DIRECTORY_FLAG ?? 'true') === 'true';
 const apiPort = Number(process.env.FITFLEX_API_PORT || 4360);
 const portalPort = Number(process.env.FITFLEX_PORTAL_PORT || (flagOn ? 4361 : 4362));
+const storagePort = Number(process.env.FITFLEX_STORAGE_PORT || 4363);
 const apiURL = `http://localhost:${apiPort}`;
 
 const refuse = (message: string): never => { throw new Error(`[e2e] Refusing to run: ${message}`); };
@@ -30,12 +31,13 @@ if (flagOn) {
   const functionsDir = path.resolve(process.env.FITFLEX_FUNCTIONS_DIR || '../fitflex-functions');
   const secret = process.env.JWT_SECRET || 'fitflex-dev-secret-change-me';
   Object.assign(process.env, { FITFLEX_FUNCTIONS_DIR: functionsDir, FITFLEX_E2E_DATABASE_URL: databaseURL, GD_JWT_SECRET: secret });
-  backend = [{
+  // Claim papers go to the document storage: a stand-in on this machine, in memory.
+  backend = [{ command: 'node tests/e2e/fixtures/storage-stub.mjs', env: { STORAGE_STUB_PORT: String(storagePort) }, port: storagePort, reuseExistingServer: false, timeout: 30_000 }, {
     command: `node scripts/create-db.mjs && npx knex --knexfile knexfile.cjs migrate:latest && bfast fs serve --port ${apiPort} --static`,
     cwd: functionsDir,
     env: {
       FITFLEX_USE_CI_DB: '1', DATABASE_URL_CI: databaseURL, DATABASE_URL: databaseURL, KYC_ENFORCEMENT: 'off', NODE_ENV: 'development',
-      ZEBRA_BASE_URL: 'http://127.0.0.1:9', JWT_SECRET: secret, GYM_DIRECTORY: 'true',
+      ZEBRA_BASE_URL: `http://127.0.0.1:${storagePort}`, JWT_SECRET: secret, GYM_DIRECTORY: 'true', GYM_CLAIMS: 'true',
     },
     port: apiPort, reuseExistingServer: false, timeout: 180_000,
   }];
@@ -46,7 +48,7 @@ export default defineConfig({
   // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
   tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
-  testMatch: /gym-directory(-corrections|-consent|-reports|-mobile|-uat-sign-in)?\.spec\.ts$/,
+  testMatch: /gym-directory(-corrections|-consent|-reports|-claims|-mobile|-uat-sign-in)?\.spec\.ts$/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -56,7 +58,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_GYM_DIRECTORY=${flagOn} NEXT_DIST_DIR=.next-dev-gym-directory-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_GYM_DIRECTORY=${flagOn} NEXT_PUBLIC_GYM_CLAIMS=${flagOn} NEXT_DIST_DIR=.next-dev-gym-directory-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: false, timeout: 120_000,
     },
   ] as never,
