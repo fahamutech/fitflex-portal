@@ -416,6 +416,8 @@ jobs:
           suite GYM_PASSES_FLAG=false gym-passes
           suite PARTNER_COMMERCIAL_FLAG=false partner-commercial
           suite GYM_DIRECTORY_FLAG=false gym-directory
+          suite GROWTH_FLAG=true growth
+          suite GROWTH_FLAG=false growth
           exit $failed
 
       - name: Upload Playwright results

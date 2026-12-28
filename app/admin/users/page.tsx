@@ -7,7 +7,7 @@ import { useApp } from '../../providers';
 import { api, PortalUser, ApiError } from '@/lib/api';
 import { Button, PageHeader, Alert, Spinner, Card, Badge, ErrorState, Field, ListSearch, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
-import { AI_KNOWLEDGE_ADMIN, EVENTS_MODULE, GYM_DIRECTORY, HERO_IMAGES_ADMIN, LOYALTY_REDEMPTION_CASES, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
+import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, EVENTS_MODULE, GYM_DIRECTORY, HERO_IMAGES_ADMIN, LOYALTY_REDEMPTION_CASES, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
 import { fmt } from '@/lib/vendor';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -60,6 +60,8 @@ const ALL_ACL_SCOPES = [
   // `directory` adds and edits drafts (field staff); `directory_manage` also publishes, merges and archives. Neither opens partner gyms.
   { key: 'directory', label: 'Gym directory: add and edit drafts' },
   { key: 'directory_manage', label: 'Gym directory: publish, merge and archive' },
+  // Growth & acquisition (/admin/growth). Offered only in builds with NEXT_PUBLIC_ACQUISITION_GATEWAY=true; its label is translated (growth.scope) where it is drawn.
+  { key: 'growth', label: 'Growth & acquisition' },
   // FitFlex Rewards (M6b reward cases). Offered only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true; labels are translated (lc.scope*).
   // `loyalty_redemption_admin` decides reward cases. It is never given automatically, including to super-admins: grant it on purpose.
   { key: 'loyalty', label: 'FitFlex Rewards: programmes, campaigns and reward cases' },
@@ -97,7 +99,7 @@ const BILLING_SCOPES = new Set<string>(['partner_finance_view', 'partner_billing
 // brand_media is also what sets a partner's photo or logo (Partner photos, NEXT_PUBLIC_PARTNER_MEDIA_ADMIN), so either flag offers it.
 const KNOWLEDGE_SCOPES = new Set<string>(['knowledge_view', 'knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish']);
 const KNOWLEDGE_APPROVAL_SCOPES = new Set<string>(['knowledge_translation_review', 'knowledge_review', 'knowledge_publish']);
-const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (!KNOWLEDGE_SCOPES.has(s.key) || AI_KNOWLEDGE_ADMIN) && (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!['directory', 'directory_manage'].includes(s.key) || GYM_DIRECTORY) && (!['loyalty', 'loyalty_redemption_admin'].includes(s.key) || LOYALTY_REDEMPTION_CASES) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN) && (s.key !== 'partner_billing_lookup' || PARTNER_BILLING_LOOKUP_ADMIN));
+const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (!KNOWLEDGE_SCOPES.has(s.key) || AI_KNOWLEDGE_ADMIN) && (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!['directory', 'directory_manage'].includes(s.key) || GYM_DIRECTORY) && (s.key !== 'growth' || ACQUISITION_GATEWAY) && (!['loyalty', 'loyalty_redemption_admin'].includes(s.key) || LOYALTY_REDEMPTION_CASES) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN) && (s.key !== 'partner_billing_lookup' || PARTNER_BILLING_LOOKUP_ADMIN));
 
 const ROLE_PRESETS = [
   { key: 'custom',      label: 'Custom',      scopes: [] as AclScope[] },
@@ -119,7 +121,7 @@ const EMPTY_FORM: CreateForm = { email: '', password: '', displayName: '', aclPe
 
 export default function PortalUsersPage() {
   const { token, user, t, hasPermission } = useApp();
-  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (KNOWLEDGE_SCOPES.has(s.key) ? t(`ak.scope.${s.key}` as MessageKey) : COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'directory' ? t('gd.scope') : s.key === 'directory_manage' ? t('gd.scope.manage') : s.key === 'loyalty' ? t('lc.scope') : s.key === 'loyalty_redemption_admin' ? t('lc.scope.decide') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
+  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (KNOWLEDGE_SCOPES.has(s.key) ? t(`ak.scope.${s.key}` as MessageKey) : COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'growth' ? t('growth.scope') : s.key === 'directory' ? t('gd.scope') : s.key === 'directory_manage' ? t('gd.scope.manage') : s.key === 'loyalty' ? t('lc.scope') : s.key === 'loyalty_redemption_admin' ? t('lc.scope.decide') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
   const [users, setUsers]           = useState<PortalUser[]>([]);
   const [loading, setLoading]       = useState(true);
   // Phase 2B S8: the list failed to load. Shown with a retry, never as "No portal users yet".

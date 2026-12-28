@@ -231,3 +231,13 @@ export const PARTNER_COMMERCIAL_CENTRE = process.env.NEXT_PUBLIC_PARTNER_COMMERC
  * assistant and switches nothing on for customers. Default off.
  */
 export const AI_KNOWLEDGE_ADMIN = process.env.NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN === 'true';
+
+/**
+ * Growth & Acquisition (initiative IOS): the admin page /admin/growth, its nav item and the `growth` permission on the
+ * Portal Users page. The acquisition funnel from www.fitflex.africa/join, campaign and partner tables, and the app
+ * distribution links (Google Play, TestFlight, App Store) with their change history. Off, the nav item and the
+ * permission are absent and the page is the not-found page (no request). The server has its own ACQUISITION_GATEWAY
+ * switch (every admin route answers 404 feature_disabled while it is off). Nothing here publishes anything by itself:
+ * a link changes only when an admin saves it. Default off.
+ */
+export const ACQUISITION_GATEWAY = process.env.NEXT_PUBLIC_ACQUISITION_GATEWAY === 'true';

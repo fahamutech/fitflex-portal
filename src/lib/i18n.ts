@@ -6333,6 +6333,7 @@ export const messages = {
     ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
+    ...growthMessages.en,
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
@@ -12819,6 +12820,7 @@ export const messages = {
     ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
+    ...growthMessages.sw,
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
@@ -12979,6 +12981,7 @@ import { loyaltyAdminCampaignMessages } from './i18n-loyalty-admin-campaigns';
 import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
+import { growthMessages } from './i18n-growth';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';
