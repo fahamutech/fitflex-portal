@@ -30,7 +30,9 @@ test.describe('flag on', () => {
     return { sub: id, userType: 'gym_operator' };
   }
   async function published(s: string, n: number) {
-    const l = await add(s, { publicPhone: `065${n} ${digits.slice(0, 3)} ${digits.slice(3)}` });
+    // Its own digits: gym-directory.spec.ts counts the gyms its phone number finds.
+    const own = String((Number(digits) + 271_828) % 1e6).padStart(6, '0');
+    const l = await add(s, { publicPhone: `065${n} ${own.slice(0, 3)} ${own.slice(3)}` });
     expect((await agreed(l.id)).status).toBe(200);
     expect((await act(l.id, 'visibility', { listingVisibility: 'published', reason: 'ready' })).status).toBe(200);
     return l as { id: string };
