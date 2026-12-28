@@ -6,12 +6,14 @@
 // server refuses anyone without the permission the item needs, whatever this screen shows.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, FormSection, Input, Select, SkeletonCard, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
-import { knowledgeApi, LanguageResource as Resource, Perm, refusal, ReviewDetail, ReviewList, ReviewState, TranslationStatus, UatDetails } from '@/lib/assistant-knowledge';
+import { knowledgeApi, LanguageResource as Resource, Perm, QueueItem, refusal, ReviewDetail, ReviewList, ReviewQueue, ReviewState, TranslationStatus, UatDetails } from '@/lib/assistant-knowledge';
+import { Filters, ItemNotes, UatSummary } from './queue';
 import { errorText, has, muted, Query, sectionTitle, Tone, useAk } from './common';
 
-const STATE_TONE: Record<ReviewState, Tone> = { pending: 'gray', approve: 'success', amend: 'success', hold: 'warning', pass: 'success', fail: 'danger', blocked: 'warning' };
-const STATES: ReviewState[] = ['pending', 'approve', 'amend', 'hold', 'pass', 'fail', 'blocked'];
-const UAT = ['pass', 'fail', 'blocked'];
+const STATE_TONE: Record<ReviewState, Tone> = { pending: 'gray', approve: 'success', amend: 'success', hold: 'warning', pass: 'success', fail: 'danger', blocked: 'warning', retest_required: 'warning' };
+const STATES: ReviewState[] = ['pending', 'approve', 'amend', 'hold', 'pass', 'fail', 'blocked', 'retest_required'];
+const UAT = ['pass', 'fail', 'blocked', 'retest_required'];
+const GROUPS = ['business', 'wording', 'translation', 'uat'] as const;
 
 function StateTag({ state, stale }: { state: ReviewState; stale?: boolean }) {
   const { k, kx } = useAk();
@@ -34,6 +36,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [missing, setMissing] = useState<string[]>([]);
   const load = useCallback(async () => {
     setError(null);
     try { setData(await knowledgeApi.reviewItem(ak.token, id)); } catch (e) { setError(errorText(ak, e)); }
@@ -46,8 +49,8 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
   const uat = item.decisions.includes('pass');
   const may = has(permissions, item.needs);
   const save = async () => {
-    setFormError(null); setSaved(false);
-    if (!decision) { setFormError(k('ak.wk.needDecision')); return; }
+    setFormError(null); setSaved(false); setMissing([]);
+    if (!decision) { setFormError(uat ? k('ak.wk.result.choose') : k('ak.wk.needDecision')); return; }
     if (reason.trim().length < 3) { setFormError(k('ak.wk.needReason')); return; }
     if (decision === 'amend' && amendment.trim().length < 3) { setFormError(k('ak.wk.needAmendment')); return; }
     setBusy(true);
@@ -57,12 +60,14 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
       await load();
     } catch (e) {
       const r = refusal(e);
-      const missing = Array.isArray(r.body.missing) ? ` ${(r.body.missing as unknown[]).map(String).join(', ')}` : '';
-      setFormError(`${errorText(ak, e)}${missing}`);
+      // The server names the fields still needed; they are shown in words, never as field names.
+      const missing = Array.isArray(r.body.missing) ? (r.body.missing as unknown[]).map(f => kx('ak.wk.f.', String(f), '')).filter(Boolean) : [];
+      setMissing(Array.isArray(r.body.missing) ? (r.body.missing as unknown[]).map(String) : []);
+      setFormError(missing.length ? `${k('ak.wk.missing')} ${missing.join(', ')}.` : errorText(ak, e));
     } finally { setBusy(false); }
   };
   const field = (key: keyof UatDetails, label: AkLabel, extra: { type?: string; hint?: string; testId: string }) => (
-    <Field label={k(label)} hint={extra.hint}><Input type={extra.type ?? 'text'} value={d[key] ?? ''} maxLength={500} onChange={e => setD(v => ({ ...v, [key]: e.target.value }))} data-testid={extra.testId} /></Field>
+    <Field label={k(label)} hint={extra.hint} error={missing.includes(key) ? `${k('ak.wk.missing')} ${kx('ak.wk.f.', key)}` : undefined}><Input type={extra.type ?? 'text'} value={d[key] ?? ''} maxLength={500} onChange={e => setD(v => ({ ...v, [key]: e.target.value }))} data-testid={extra.testId} /></Field>
   );
   return (
     <div className="space-y-5" data-testid="ak-wk-detail" data-item={item.id}>
@@ -78,6 +83,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
         {item.ask && <Block title={k('ak.wk.ask')}><span lang="en">{item.ask}</span>{item.persona ? ` · ${k('ak.wk.persona')}: ${item.persona}` : ''}{item.language ? ` · ${k('ak.wk.lang')}: ${item.language}` : ''}</Block>}
         {item.preconditions && <Block title={k('ak.wk.pre')}>{item.preconditions}</Block>}
         {item.steps && <Block title={k('ak.wk.steps')}>{item.steps}</Block>}
+        {item.turns && item.turns.length > 0 && <div data-testid="ak-wk-turns"><h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.rq.uat.turns')}</h3><ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-[var(--color-fg-secondary)]">{item.turns.map((t, i) => <li key={i} className="break-words">{t}</li>)}</ol></div>}
         {item.expected && <Block title={k('ak.wk.expected')} testId="ak-wk-expected">{item.expected}</Block>}
         {item.evidenceRequired && <Block title={k('ak.wk.evidenceRequired')}>{item.evidenceRequired}</Block>}
         <Block title={uat ? k('ak.wk.col.state') : k('ak.wk.proposed')} testId="ak-wk-proposed">{item.proposedAnswer}</Block>
@@ -113,7 +119,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
         {!may ? <p className={muted} data-testid="ak-wk-cannot">{k('ak.wk.cannot')} {kx('ak.scope.', item.needs)}</p> : (
           <form className="space-y-3" onSubmit={e => { e.preventDefault(); void save(); }} noValidate data-testid="ak-wk-form">
             <Field label={uat ? k('ak.wk.result') : k('ak.wk.decision')}>
-              <Select value={decision} onChange={e => setDecision(e.target.value)} data-testid="ak-wk-decision"><option value="">—</option>{item.decisions.map(x => <option key={x} value={x}>{kx('ak.wk.d.', x)}</option>)}</Select>
+              <Select value={decision} onChange={e => setDecision(e.target.value)} data-testid="ak-wk-decision"><option value="">{uat ? k('ak.wk.result.choose') : '—'}</option>{item.decisions.map(x => <option key={x} value={x}>{kx('ak.wk.d.', x)}</option>)}</Select>
             </Field>
             {decision === 'amend' && <Field label={k('ak.wk.amendment')}><Textarea rows={3} value={amendment} maxLength={4000} onChange={e => setAmendment(e.target.value)} data-testid="ak-wk-amendment" /></Field>}
             {uat && UAT.includes(decision) && (
@@ -124,7 +130,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
                 {field('tester', 'ak.wk.u.tester', { testId: 'ak-wk-u-tester' })}
                 {field('performedOn', 'ak.wk.u.date', { type: 'date', testId: 'ak-wk-u-date' })}
                 {field('defectReference', 'ak.wk.u.defect', { hint: k('ak.wk.u.defect.hint'), testId: 'ak-wk-u-defect' })}
-                <div className="md:col-span-2"><Field label={k('ak.wk.u.actual')}><Textarea rows={2} value={d.actualResult ?? ''} maxLength={500} onChange={e => setD(v => ({ ...v, actualResult: e.target.value }))} data-testid="ak-wk-u-actual" /></Field></div>
+                <div className="md:col-span-2"><Field label={k('ak.wk.u.actual')} error={missing.includes('actualResult') ? `${k('ak.wk.missing')} ${k('ak.wk.f.actualResult')}` : undefined}><Textarea rows={2} value={d.actualResult ?? ''} maxLength={500} onChange={e => setD(v => ({ ...v, actualResult: e.target.value }))} data-testid="ak-wk-u-actual" /></Field></div>
                 <div className="md:col-span-2">{field('evidence', 'ak.wk.u.evidence', { testId: 'ak-wk-u-evidence' })}</div>
               </div>
             )}
@@ -135,6 +141,8 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: Perm[]; 
           </form>
         )}
       </FormSection>
+
+      <ItemNotes id={id} permissions={permissions} />
 
       <section className="space-y-2" data-testid="ak-wk-history">
         <h3 className={sectionTitle}>{k('ak.wk.history')}</h3>
@@ -159,50 +167,89 @@ export function Decisions({ q, permissions }: { q: Query; permissions: Perm[] })
   const ak = useAk();
   const { k, kx, when } = ak;
   const [data, setData] = useState<ReviewList | null>(null);
+  const [queue, setQueue] = useState<ReviewQueue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const type = q.get('type'); const state = q.get('state'); const articleKey = q.get('for'); const item = q.get('item');
+  const group = q.get('group'); const mine = q.get('mine') === '1'; const overdue = q.get('overdue') === '1';
   const load = useCallback(async () => {
     setError(null);
-    try { setData(await knowledgeApi.reviewItems(ak.token, { type, state, articleKey })); } catch (e) { setError(errorText(ak, e)); }
+    try {
+      const [list, rq] = await Promise.all([knowledgeApi.reviewItems(ak.token, { type, state, articleKey }), knowledgeApi.reviewQueue(ak.token)]);
+      setData(list); setQueue(rq);
+    } catch (e) { setError(errorText(ak, e)); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ak.token, type, state, articleKey, item]);
   useEffect(() => { void load(); }, [load]);
   if (item) return <Detail key={item} id={item} permissions={permissions} onBack={() => q.set({ item: null })} />;
   if (error) return <ErrorState title={k('ak.error.title')} message={error} onRetry={load} retryLabel={k('ak.retry')} />;
-  if (!data) return <SkeletonCard lines={6} />;
+  if (!data || !queue) return <SkeletonCard lines={6} />;
+  // The list the filters give, in the queue's order (overdue first, then priority), with reviewer and dates.
+  const wanted = new Set(data.items.map(i => i.id));
+  const items: QueueItem[] = queue.items.filter(i => wanted.has(i.id) && (!group || i.group === group) && (!mine || (i.assignedToMe && i.open)) && (!overdue || i.overdue));
+  const chip = (on: boolean) => `min-h-11 rounded-full border px-4 text-sm font-medium ${on ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-600)] text-white' : 'border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] text-[var(--color-fg-primary)]'}`;
   return (
     <div className="space-y-5" data-testid="ak-wk">
       <Alert tone="info"><span data-testid="ak-wk-intro">{k('ak.wk.intro')}</span></Alert>
-      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" data-testid="ak-wk-types">
-        {data.types.map(t => (
-          <li key={t.key}><button type="button" onClick={() => q.set({ type: type === t.key ? null : t.key })} aria-pressed={type === t.key} data-testid="ak-wk-type" data-type={t.key}
-            className={`w-full rounded-[var(--radius-lg)] border p-3 text-left ${type === t.key ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)]' : 'border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)]'}`}>
-            <span className="block text-sm font-semibold text-[var(--color-fg-primary)]">{t.name}</span>
-            <span className="text-xs text-[var(--color-fg-tertiary)]">{t.items} · {t.pending} {k('ak.wk.pendingCount')}</span>
-          </button></li>
-        ))}
-      </ul>
-      <p className={muted} data-testid="ak-wk-waiting">{k('ak.wk.waiting')}: {data.articles.waitingForADecision} {k('ak.wk.of')} {data.articles.drafts}</p>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Field label={k('ak.wk.type')}><Select value={type} onChange={e => q.set({ type: e.target.value || null })} data-testid="ak-wk-f-type"><option value="">{k('ak.wk.all')}</option>{data.types.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
-        <Field label={k('ak.wk.state')}><Select value={state} onChange={e => q.set({ state: e.target.value || null })} data-testid="ak-wk-f-state"><option value="">{k('ak.wk.all')}</option>{STATES.map(s => <option key={s} value={s}>{kx('ak.wk.st.', s)}</option>)}</Select></Field>
-        <Field label={k('ak.wk.article')} hint={k('ak.wk.article.hint')}><Input defaultValue={articleKey} onBlur={e => q.set({ for: e.target.value.trim() || null })} onKeyDown={e => { if (e.key === 'Enter') q.set({ for: (e.target as HTMLInputElement).value.trim() || null }); }} data-testid="ak-wk-f-article" /></Field>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={k('ak.rq.groups')} data-testid="ak-rq-groups">
+        <button type="button" className={chip(!group)} aria-pressed={!group} onClick={() => q.set({ group: null, type: null })} data-testid="ak-rq-group" data-group="all">{k('ak.rq.g.all')}</button>
+        {GROUPS.map(g => { const c = queue.groups.find(x => x.key === g); return (
+          <button key={g} type="button" className={chip(group === g)} aria-pressed={group === g} onClick={() => q.set({ group: group === g ? null : g, type: null })} data-testid="ak-rq-group" data-group={g} data-open={c?.open ?? 0}>{kx('ak.rq.g.', g)} · {c?.open ?? 0} {k('ak.rq.open')}</button>
+        ); })}
       </div>
-      {data.items.length === 0 ? <EmptyState title={k('ak.wk.empty')} /> : (
-        <Table aria-label={k('ak.wk.table')} data-testid="ak-wk-table">
-          <THead><Tr><Th>{k('ak.wk.col.id')}</Th><Th>{k('ak.wk.col.title')}</Th><Th>{k('ak.wk.col.owner')}</Th><Th>{k('ak.wk.col.articles')}</Th><Th>{k('ak.wk.col.state')}</Th><Th>{k('ak.wk.col.last')}</Th><Th><span className="sr-only">{k('ak.open')}</span></Th></Tr></THead>
-          <TBody>{data.items.map(i => (
-            <Tr key={i.id} data-testid="ak-wk-row" data-item={i.id} data-state={i.state}>
-              <Td className="whitespace-nowrap font-medium">{i.id.length > 12 ? `${i.id.slice(0, 2)}…` : i.id}</Td>
-              <Td className="max-w-[26rem]">{i.title}{i.area && <span className="block text-xs text-[var(--color-fg-tertiary)]">{i.area}</span>}</Td>
-              <Td className="max-w-[14rem]">{i.owner}</Td>
-              <Td>{i.dependentArticles.length || (i.plannedArticles.length ? `${i.plannedArticles.length}*` : '')}</Td>
-              <Td><StateTag state={i.state} stale={i.decidedOnCurrentWording === false} /></Td>
-              <Td className="whitespace-nowrap text-xs">{i.lastDecision ? when(i.lastDecision.at) : ''}</Td>
-              <Td><Button type="button" size="sm" variant="secondary" onClick={() => q.set({ item: i.id })} data-testid="ak-wk-open">{k('ak.open')}</Button></Td>
-            </Tr>
-          ))}</TBody>
-        </Table>
+      <div className="flex flex-wrap gap-2" data-testid="ak-rq-quick">
+        <button type="button" className={chip(mine)} aria-pressed={mine} onClick={() => q.set({ mine: mine ? null : '1' })} data-testid="ak-rq-mine" data-count={queue.myPending}>{k('ak.rq.mine')} · {queue.myPending}</button>
+        <button type="button" className={chip(overdue)} aria-pressed={overdue} onClick={() => q.set({ overdue: overdue ? null : '1' })} data-testid="ak-rq-overdue" data-count={queue.overdue}>{k('ak.rq.overdue')} · {queue.overdue}</button>
+        <p className="self-center text-sm text-[var(--color-fg-tertiary)]" data-testid="ak-rq-unassigned">{k('ak.rq.unassigned')}: {queue.unassigned}</p>
+      </div>
+      {group === 'uat' && <UatSummary />}
+      <p className={muted} data-testid="ak-wk-waiting">{k('ak.wk.waiting')}: {data.articles.waitingForADecision} {k('ak.wk.of')} {data.articles.drafts}</p>
+      <Filters testId="ak-wk-filters">
+        <div className="space-y-3">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="ak-wk-types">
+            {data.types.map(t => (
+              <li key={t.key}><button type="button" onClick={() => q.set({ type: type === t.key ? null : t.key })} aria-pressed={type === t.key} data-testid="ak-wk-type" data-type={t.key}
+                className={`min-h-11 w-full rounded-[var(--radius-lg)] border p-3 text-left ${type === t.key ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)]' : 'border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)]'}`}>
+                <span className="block text-sm font-semibold text-[var(--color-fg-primary)]">{t.name}</span>
+                <span className="text-xs text-[var(--color-fg-tertiary)]">{t.items} · {t.pending} {k('ak.wk.pendingCount')}</span>
+              </button></li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <Field label={k('ak.wk.type')}><Select value={type} onChange={e => q.set({ type: e.target.value || null })} data-testid="ak-wk-f-type"><option value="">{k('ak.wk.all')}</option>{data.types.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
+            <Field label={k('ak.wk.state')}><Select value={state} onChange={e => q.set({ state: e.target.value || null })} data-testid="ak-wk-f-state"><option value="">{k('ak.wk.all')}</option>{STATES.map(s => <option key={s} value={s}>{kx('ak.wk.st.', s)}</option>)}</Select></Field>
+            <Field label={k('ak.wk.article')} hint={k('ak.wk.article.hint')}><Input defaultValue={articleKey} onBlur={e => q.set({ for: e.target.value.trim() || null })} onKeyDown={e => { if (e.key === 'Enter') q.set({ for: (e.target as HTMLInputElement).value.trim() || null }); }} data-testid="ak-wk-f-article" /></Field>
+          </div>
+        </div>
+      </Filters>
+      {items.length === 0 ? <EmptyState title={k('ak.wk.empty')} /> : (
+        // Stacked cards at every width: nothing scrolls sideways on a phone, and the primary action is always in view.
+        <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2" aria-label={k('ak.wk.table')} data-testid="ak-wk-table">
+          {items.map(i => (
+            <li key={i.id} className={`rounded-[var(--radius-lg)] border bg-[var(--color-bg-primary)] p-4 ${i.overdue ? 'border-[var(--color-error-300)]' : 'border-[var(--color-border-secondary)]'}`} data-testid="ak-wk-row" data-item={i.id} data-state={i.state} data-group={i.group} data-overdue={i.overdue ? 'yes' : 'no'} data-priority={i.priority}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0"><p className="break-all text-xs font-semibold text-[var(--color-fg-tertiary)]">{i.id} · {kx('ak.rq.g.', i.group)}</p><h3 className="break-words text-sm font-semibold text-[var(--color-fg-primary)]">{i.title}</h3></div>
+                <Button type="button" size="sm" onClick={() => q.set({ item: i.id })} data-testid="ak-wk-open" aria-label={`${k('ak.open')}: ${i.title}`}>{k('ak.open')}</Button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <StateTag state={i.state} stale={i.decidedOnCurrentWording === false} />
+                {i.overdue && <span data-testid="ak-rq-overdue-tag"><Badge tone="danger">{k('ak.rq.overdue.tag')}</Badge></span>}
+                {i.priority !== 'normal' && <Badge tone={i.priority === 'high' ? 'warning' : 'gray'}>{k('ak.rq.priority')}: {kx('ak.rq.p.', i.priority)}</Badge>}
+                {i.assignedToMe && <Badge tone="brand">{k('ak.rq.you')}</Badge>}
+              </div>
+              <details className="mt-2">
+                <summary className="min-h-11 cursor-pointer py-2 text-sm text-[var(--color-fg-secondary)]" data-testid="ak-rq-more"><span data-testid="ak-rq-reviewer">{i.assignee ?? k('ak.rq.reviewer.none')}</span> · <span data-testid="ak-rq-target-date">{i.targetDate ?? k('ak.rq.target.none')}</span></summary>
+                <dl className="grid grid-cols-1 gap-1 text-sm text-[var(--color-fg-secondary)] sm:grid-cols-2">
+                  <div><dt className="inline font-medium">{k('ak.wk.col.owner')}: </dt><dd className="inline break-words">{i.owner}</dd></div>
+                  {i.area && <div><dt className="inline font-medium">{k('ak.wk.col.title')}: </dt><dd className="inline">{i.area}</dd></div>}
+                  <div data-testid="ak-rq-dependent" data-count={i.dependentArticleCount}>{i.dependentArticleCount || (i.plannedArticles.length ? `${i.plannedArticles.length}*` : 0)} {k('ak.rq.dependent')}</div>
+                  <div data-testid="ak-rq-unblock" data-count={i.wouldUnblockCount}>{i.wouldUnblockCount} {k('ak.rq.unblock')}</div>
+                  <div data-testid="ak-rq-comment-count" data-count={i.comments}>{i.comments} {k('ak.rq.comments')}</div>
+                  {i.lastDecision && <div>{k('ak.wk.col.last')}: {when(i.lastDecision.at)}</div>}
+                </dl>
+              </details>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -229,6 +276,9 @@ export function TranslationStatusPanel() {
 }
 
 const STATUSES = ['human_supplied', 'approved', 'rejected', 'synthetic_proposed', 'engineering_baseline'];
+/** A engineering resource, B AI-generated proposal, C supplied by a person, D approved by a person. */
+const originOf = (e: { origin: string; status: string }) => (e.status === 'approved' ? 'approved' : e.origin);
+
 export function LanguageResource({ q, permissions }: { q: Query; permissions: Perm[] }) {
   const ak = useAk();
   const { k, kx } = ak;
@@ -285,13 +335,18 @@ export function LanguageResource({ q, permissions }: { q: Query; permissions: Pe
       {msg && <p className={`text-sm ${msg.ok ? 'text-[var(--color-success-700)]' : 'text-[var(--color-error-700)]'}`} role={msg.ok ? 'status' : 'alert'} data-testid="ak-lg-msg">{msg.text}</p>}
       {status === 'human_supplied' && mayReview && data.entries.length > 0 && <Field label={k('ak.lg.reviewer')}><Input value={reviewer} maxLength={120} onChange={e => setReviewer(e.target.value)} data-testid="ak-lg-reviewer" /></Field>}
       <p className={muted}>{k('ak.lg.showing')}: {kx('ak.lg.s.', status)} ({data.entries.length})</p>
+      {/* Engineering resources, AI proposals, people's expressions and approved ones are counted apart. */}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--color-fg-secondary)]" aria-label={k('ak.lg.origins')} data-testid="ak-lg-origins">
+        {(['engineering', 'ai_generated', 'staff', 'approved'] as const).map(o => { const n = data.entries.filter(e => originOf(e) === o).length; return n ? <li key={o} data-testid="ak-lg-origin" data-origin={o} data-count={n}>{kx('ak.lg.o.', o)}: {n}</li> : null; })}
+      </ul>
       {data.entries.length === 0 ? <p className={muted} data-testid="ak-lg-empty">{k('ak.lg.empty')}</p> : (
         <Table aria-label={k('ak.lg.table')} data-testid="ak-lg-table">
-          <THead><Tr><Th>{k('ak.lg.col.text')}</Th><Th>{k('ak.lg.col.means')}</Th><Th>{k('ak.lg.language')}</Th><Th>{k('ak.lg.col.status')}</Th><Th>{k('ak.lg.col.who')}</Th><Th>{k('ak.lg.col.use')}</Th><Th><span className="sr-only">{k('ak.lg.review')}</span></Th></Tr></THead>
+          <THead><Tr><Th>{k('ak.lg.col.text')}</Th><Th>{k('ak.lg.col.means')}</Th><Th>{k('ak.lg.language')}</Th><Th>{k('ak.lg.col.status')}</Th><Th>{k('ak.lg.col.origin')}</Th><Th>{k('ak.lg.col.who')}</Th><Th>{k('ak.lg.col.use')}</Th><Th><span className="sr-only">{k('ak.lg.review')}</span></Th></Tr></THead>
           <TBody>{data.entries.slice(0, 300).map(e => (
-            <Tr key={e.id} data-testid="ak-lg-row" data-status={e.status} data-in-use={e.inUse ? 'yes' : 'no'}>
+            <Tr key={e.id} data-testid="ak-lg-row" data-status={e.status} data-origin={originOf(e)} data-in-use={e.inUse ? 'yes' : 'no'}>
               <Td><span lang={e.language === 'sw' ? 'sw' : 'en'}>{e.text}</span></Td><Td>{e.means}</Td><Td>{kx('ak.lg.lang.', e.language, e.language)}</Td>
               <Td><Badge tone={e.status === 'approved' ? 'success' : e.status === 'synthetic_proposed' || e.status === 'human_supplied' ? 'warning' : 'gray'}>{kx('ak.lg.s.', e.status)}</Badge></Td>
+              <Td className="text-xs">{kx('ak.lg.o.', originOf(e), e.origin)}</Td>
               <Td className="text-xs">{[e.suppliedBy, e.reviewedBy].filter(Boolean).join(' / ') || e.source || ''}</Td>
               <Td>{e.inUse ? k('ak.yes') : k('ak.no')}</Td>
               <Td>{e.status === 'human_supplied' && mayReview && (

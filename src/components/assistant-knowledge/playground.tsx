@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, FormSection, Input, KeyValueList, Segmented, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
 import { EligibilityClass, FeedbackSummary, knowledgeApi, Options, Perm, PlaygroundOptions, PlaygroundTurn, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
 import { AkKey, assistantKnowledgeMessages } from '@/lib/i18n-assistant-knowledge';
+import { CustomerPreview } from './preview';
 import { errorText, has, LangBadge, muted, sectionTitle, useAk } from './common';
 
 const KINDS = ['answer', 'clarify', 'say_more', 'no_answer', 'sign_in_required', 'not_for_role', 'not_available', 'unavailable_now', 'unsupported', 'handoff'];
@@ -528,16 +529,17 @@ const classTone = (c: EligibilityClass): 'success' | 'warning' | 'gray' => (c ==
 
 export function Playground({ options, permissions }: { options: Options; permissions: Perm[] }) {
   const { k } = useAk();
-  const [mode, setMode] = useState<'basic' | 'advanced' | 'test'>('basic');
+  const [mode, setMode] = useState<'basic' | 'advanced' | 'test' | 'preview'>('basic');
   return (
     <div className="space-y-5" data-testid="ak-playground" data-mode={mode}>
       <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>
       <p className={muted} data-testid="ak-pg-views">{k('ak.pg.views')}</p>
       <div role="group" aria-label={k('ak.pg.mode')} data-testid="ak-pg-mode">
-        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['test', k('ak.pg.mode.test')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced' | 'test')} />
+        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['preview', k('ak.pg.mode.preview')], ['test', k('ak.pg.mode.test')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced' | 'test' | 'preview')} className="flex-wrap" />
       </div>
       {/* Both stay mounted so switching modes loses nothing. */}
       <div hidden={mode !== 'basic'}><Basic options={options} /></div>
+      <div hidden={mode !== 'preview'}>{mode === 'preview' && <CustomerPreview permissions={permissions} />}</div>
       <div hidden={mode !== 'test'}>{mode === 'test' && <Tester options={options} permissions={permissions} />}</div>
       <div hidden={mode !== 'advanced'}><Advanced options={options} /></div>
     </div>
