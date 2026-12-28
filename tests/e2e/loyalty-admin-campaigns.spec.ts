@@ -108,6 +108,9 @@ test.describe('M7-4 admin governance, flag on', () => {
     await page.getByTestId('ac-reason').fill('Please make the reward clearer');
     await page.getByTestId('ac-change-field-0').selectOption('rewardDescription');
     await page.getByTestId('ac-change-msg-0').fill('Say which smoothie sizes are included');
+    await expect(page.getByTestId('ac-reject-go')).toBeDisabled(); // D-R129: a category is required too
+    await page.getByTestId('ac-reject-category').selectOption('reward_details');
+    await expect(page.getByTestId('ac-reject-go')).toBeEnabled();
     await page.getByTestId('ac-change-add').click();
     await page.getByTestId('ac-change-field-1').selectOption('stampsRequired');
     await page.getByTestId('ac-change-msg-1').fill('Ask for at least 5 visits');
@@ -206,6 +209,27 @@ test.describe('M7-4 admin governance, flag on', () => {
     };
     await propose('Rewards not honoured');
     await expect(page.getByTestId('ac-term-yours')).toBeVisible();
+    // D-R132: a proposal alone changes nothing for members; with the M7-5 defect contract the gym is told, neutrally, that a review is open
+    {
+      const ov = (await ownerView('term')).campaign;
+      expect(ov.status).toBe('active');
+      expect(JSON.stringify(ov)).not.toContain('partner_breach');
+      expect(JSON.stringify(ov)).not.toContain('Rewards not honoured');
+      if (ov.terminationReview !== undefined) {
+        expect(ov.terminationReview.underReview).toBe(true);
+        expect(ov.primaryStatus).toBe('termination_review');
+        expect(ov.operations).toEqual({ enrolment: true, earning: true, redemption: true });
+        const po = await browser.newPage(); await signIn(po, ownerC());
+        await po.goto(`/owner/campaigns?g=${S.G.term}&c=${S.C.term}`);
+        await expect(po.getByTestId('pc-l-status')).toHaveAttribute('data-primary', 'termination_review');
+        await expect(po.getByTestId('pc-standing-primary')).toContainText('FitFlex is reviewing this campaign. You will be informed when the review is complete.');
+        await expect(po.getByTestId('pc-standing-ops').locator('[data-op="redemption"]')).toHaveAttribute('data-open', 'yes');
+        await expect(po.getByText(/breach|honour|fraud/i)).toHaveCount(0);
+        await noRawText(po);
+        await shot(po, 'pc-en-1280-under-review');
+        await po.close();
+      }
+    }
     await expect(page.getByTestId('ac-term-approve-open')).toHaveCount(0);
     const t = (await api('GET', `/admin/loyalty/campaigns/${S.C.term}/termination`, A1())).body.termination.current;
     const self = await api('POST', `/admin/loyalty/campaigns/${S.C.term}/termination/approve`, A1(), { version: (await adminView('term')).version, terminationId: t.id, impactFingerprint: t.impactFingerprint });
@@ -252,6 +276,23 @@ test.describe('M7-4 admin governance, flag on', () => {
     expect(v.terminated).toBe(true);
     await expect(p2.locator('[data-ind="ac.ind.terminated"]')).toBeVisible();
     await shot(p2, 'ac-en-1280-term-done');
+    // D-R133: what the gym sees after FitFlex ends a campaign
+    {
+      const po = await browser.newPage(); await signIn(po, ownerC());
+      await po.goto(`/owner/campaigns?g=${S.G.term}&c=${S.C.term}`);
+      await expect(po.getByTestId('pc-l-status')).toHaveAttribute('data-primary', 'terminated');
+      for (const b of await po.getByTestId('pc-primary').all()) await expect(b).toHaveAttribute('data-status', 'terminated');
+      await expect(po.getByText('Ending', { exact: true })).toHaveCount(0); // never "Ending" beside "Ended by FitFlex"
+      await expect(po.getByTestId('pc-terminated-owed')).toBeVisible();
+      await expect(po.getByTestId('pc-terminated-reconciling')).toBeVisible();
+      await expect(po.getByText(/partner_breach|Rewards refused a third time/)).toHaveCount(0);
+      await noRawText(po);
+      await shot(po, 'pc-en-1280-terminated');
+      await po.goto(`/owner/campaigns?g=${S.G.term}`);
+      await expect(po.getByTestId('pc-dashboard')).toBeVisible();
+      await shot(po, 'pc-en-1280-terminated-dashboard');
+      await po.close();
+    }
     // history records every step, by role
     await expect(p2.getByTestId('ac-h').first()).toBeVisible();
     await p2.close();

@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Button, Card, CardContent, Field, KeyValueList, Spinner, Tabs, TabPanel, Textarea } from '@/components/shared';
-import { campaignApi, editableTerms, formatTzs, stageOf, STAGES, type Campaign, type Handover, type HistoryEntry, type Settings, type Terms } from '@/lib/loyalty-campaigns';
+import { campaignApi, editableTerms, formatTzs, rejectionOf, stageOf, STAGES, type Campaign, type Handover, type HistoryEntry, type Settings, type Terms } from '@/lib/loyalty-campaigns';
 import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, StatusBadge, useTx } from './common';
 import { MemberPreviewPanel } from './preview';
 import { StatusExplainer, TermsPanel } from './lifecycle';
+import { PrimaryBadge, RejectionFeedback } from './feedback';
+import { standingOf } from '@/lib/loyalty-campaigns';
 import { Operations } from './operations';
 
 const TABS = ['overview', 'manage', 'preview', 'history'] as const;
@@ -17,7 +19,7 @@ type Tab = typeof TABS[number];
  * "send to the owner", the owner's review / return / submission, the member preview and the campaign history. Buttons
  * follow the server's capabilities; the server checks again on every call.
  */
-export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId: string; campaignId: string; settings: Settings; onBack: () => void; onEdit: () => void }) {
+export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId: string; campaignId: string; settings: Settings; onBack: () => void; onEdit: (field?: string | null) => void }) {
   const { token, locale } = useApp(); const tx = useTx();
   const [c, setC] = useState<Campaign | null>(null); const [h, setH] = useState<Handover | null>(null); const [hist, setHist] = useState<HistoryEntry[] | null>(null);
   const [err, setErr] = useState<string | null>(null); const [msg, setMsg] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
@@ -53,7 +55,9 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
   const shown: Terms | null = c.openTerms ?? c.currentTerms;
   const ready = h.current?.status === 'ready' && !h.current.changedSince;
   const stage = stageOf(c, ready);
-  const rejected = [...(c.termsVersions ?? [])].reverse().find(t => t.status === 'rejected' && t.requiredChanges?.length);
+  // D-R129: the last rejected version, whether or not it carries structured changes (an older one may have none).
+  const rejected = [...(c.termsVersions ?? [])].reverse().find(t => t.status === 'rejected');
+  const primary = standingOf(c).primary;
   const showChanges = rejected && draft && (c.displayStatus === 'rejected' || (draft.version ?? 0) > (rejected.version ?? 0));
   const lastReturn = h.history.find(x => x.status === 'returned');
   const isOwner = caps.includes('campaign.submit');
@@ -66,7 +70,7 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
           <h1 className="text-2xl font-bold" data-testid="pc-d-name">{pickBi(shown?.name, locale) || '—'}</h1>
           <p className="text-sm text-[var(--color-fg-tertiary)]">{pickBi(shown?.rewardName, locale)}</p>
         </div>
-        <StatusBadge status={c.displayStatus} tx={tx} />
+        {primary && primary !== 'active' ? <PrimaryBadge status={primary} tx={tx} /> : <StatusBadge status={c.displayStatus} tx={tx} />}
       </div>
 
       <section aria-labelledby="pc-stage-h">
@@ -87,15 +91,12 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
       <Tabs label={tx('pc.d.stage')} idBase="pcd" value={tab} onChange={k => setTab(k)} items={TABS.filter(k => k !== 'manage' || !!c.currentTerms).map(k => ({ key: k, label: tx(k === 'overview' ? 'pc.d.stage' : `pc.d.${k}`) }))} />
       <TabPanel idBase="pcd" tabKey="overview" active={tab === 'overview'}>
         <div className="space-y-4">
-          {showChanges && <Alert tone="warning"><div data-testid="pc-changes">
-            <p className="font-semibold">{tx('pc.d.changes.title')}</p>
-            <ul className="mt-1 list-disc ps-5">{rejected!.requiredChanges!.map((r, i) => <li key={i}>{r.message}</li>)}</ul>
-            <p className="mt-1 text-xs">{tx('pc.d.changes.hint')}</p>
-          </div></Alert>}
+          {showChanges && <RejectionFeedback rejection={rejectionOf(rejected)!} tx={tx} title={tx('pc.d.changes.title')} next={tx('pc.d.changes.hint')}
+            onFix={caps.includes('campaign.manage') ? field => onEdit(field) : undefined} />}
           {c.status === 'pending_approval' && <Alert tone="info"><span data-testid="pc-pending">{tx('pc.d.pending')}</span></Alert>}
           {/* M7-3: once terms have been approved, the lifecycle view explains the state and compares any change. */}
           {c.currentTerms && <StatusExplainer c={c} tx={tx} />}
-          {c.currentTerms && <TermsPanel c={c} settings={settings} tx={tx} onChanged={load} onRevise={onEdit} />}
+          {c.currentTerms && <TermsPanel c={c} settings={settings} tx={tx} onChanged={load} onRevise={field => onEdit(field)} />}
 
           {draft && <Card><CardContent className="space-y-3 p-4" data-testid="pc-actions">
             {/* Manager: send to the owner (D-R99) */}
@@ -127,7 +128,7 @@ export function Detail({ gymId, campaignId, settings, onBack, onEdit }: { gymId:
                   onClick={() => void run('return', () => campaignApi.returnHandover(token!, gymId, c.id, h.current!.id, reason.trim()), 'pc.d.return.done')}>{tx('pc.d.return')}</Button>
               </div>}
             </>}
-            {caps.includes('campaign.manage') && <Button variant="secondary" onClick={onEdit} data-testid="pc-edit">{tx('pc.d.edit')}</Button>}
+            {caps.includes('campaign.manage') && <Button variant="secondary" onClick={() => onEdit()} data-testid="pc-edit">{tx('pc.d.edit')}</Button>}
           </CardContent></Card>}
 
           {shown && !c.currentTerms && <KeyValueList items={[

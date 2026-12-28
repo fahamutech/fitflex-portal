@@ -258,9 +258,10 @@ export function Redeem({ gymId, gymName, reception, onOutage, onShowHistory, onR
             <p className="mt-1 text-sm">{tx('pr.gym.at', { gym: gymName })}</p>
           </Alert>
           <div className="mt-4 flex flex-wrap gap-2">
+            {/* While a check is running a press here would be ignored (confirm) or undone by its answer (cancel): wait for it. */}
             {step.result === 'not_recorded' ? <>
-              <Button type="button" size={reception ? 'lg' : 'md'} onClick={() => confirm(step.v, step.validationId, step.key)} data-testid="pr-pending-confirm">{tx('pr.pending.confirmNow')}</Button>
-              <Button type="button" variant="secondary" size={reception ? 'lg' : 'md'} onClick={() => dropPending(step)} data-testid="pr-pending-cancel">{tx('pr.pending.cancel')}</Button>
+              <Button type="button" size={reception ? 'lg' : 'md'} disabled={step.asking} onClick={() => confirm(step.v, step.validationId, step.key)} data-testid="pr-pending-confirm">{tx('pr.pending.confirmNow')}</Button>
+              <Button type="button" variant="secondary" size={reception ? 'lg' : 'md'} disabled={step.asking} onClick={() => dropPending(step)} data-testid="pr-pending-cancel">{tx('pr.pending.cancel')}</Button>
               <Button type="button" variant="ghost" loading={step.asking} onClick={() => enquire(step)} data-testid="pr-pending-check">{tx('pr.pending.checkAgain')}</Button>
             </> : <>
               <Button type="button" size={reception ? 'lg' : 'md'} loading={step.asking} onClick={() => enquire(step)} data-testid="pr-pending-check">{step.result ? tx('pr.pending.checkAgain') : tx('pr.pending.check')}</Button>

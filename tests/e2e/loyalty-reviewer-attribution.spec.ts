@@ -63,6 +63,8 @@ test.describe('D-R120 reviewer attribution (integrated RC backend + portal)', ()
     const a = await browser.newPage(); await signIn(a, adm(S.reviewerA));
     await openAdmin(a);
     await a.getByTestId('ac-reject-open').click();
+    // D-R129: a correctable rejection needs a category before it can be sent.
+    await a.getByTestId('ac-reject-category').selectOption('reward_details');
     await a.getByTestId('ac-reason').fill('One change please');
     await a.getByTestId('ac-change-field-0').selectOption('terms');
     await a.getByTestId('ac-change-msg-0').fill('Say which reception desk');
