@@ -16,6 +16,7 @@ import { Playground } from './playground';
 import { Readiness } from './readiness';
 import { Decisions, LanguageResource, TranslationStatusPanel } from './workspace';
 import { KiswahiliDrafts } from './queue';
+import { KiswahiliEngineeringReview, TranslationDashboard } from './ai3b';
 
 const VIEWS = ['overview', 'decisions', 'library', 'review', 'translations', 'language', 'products', 'playground', 'readiness'] as const;
 type View = typeof VIEWS[number];
@@ -77,7 +78,7 @@ export function AssistantKnowledge() {
                   : v === 'review' ? <ReviewQueues q={q} lookup={lookup} onOpen={row => openArticle(row.id)} />
                   : v === 'decisions' ? <Decisions q={q} permissions={permissions} />
                   : v === 'language' ? <LanguageResource q={q} permissions={permissions} />
-                  : v === 'translations' ? <div className="space-y-5"><TranslationStatusPanel /><KiswahiliDrafts permissions={permissions} /><TranslationCentre q={q} lookup={lookup} onOpen={row => q.set({ article: row.id, tab: 'translation', v: null })} /></div>
+                  : v === 'translations' ? <div className="space-y-5"><TranslationDashboard /><TranslationStatusPanel /><KiswahiliEngineeringReview /><KiswahiliDrafts permissions={permissions} /><TranslationCentre q={q} lookup={lookup} onOpen={row => q.set({ article: row.id, tab: 'translation', v: null })} /></div>
                   : v === 'products' ? <ProductRegister q={q} />
                   : v === 'playground' ? <Playground options={options} permissions={permissions} />
                   : <Readiness q={q} onOpenArticle={openArticle} />
