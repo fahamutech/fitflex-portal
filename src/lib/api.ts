@@ -908,8 +908,14 @@ export const api = {
     request<{ archived: boolean }>(`${groupsBase(orgId)}/${encodeURIComponent(id)}/archive`, { method: 'POST' }, token),
   corporateGroupMember: (token: string, id: string, userId: string, action: GroupMemberAction, orgId?: string) =>
     request<{ group: SocialGroup; members: GroupMember[] }>(`${groupsBase(orgId)}/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/${action}`, { method: 'POST' }, token),
-  socialReports: (token: string, status: SocialReportStatus) =>
-    request<{ reports: SocialReport[] }>(`/admin/social/reports?${new URLSearchParams({ status })}`, {}, token),
+  /** One page of the report queue. `open` comes oldest first, the other statuses newest first; `nextCursor` is null on the last page. */
+  socialReports: (token: string, status: SocialReportStatus, page: { limit?: number; cursor?: string | null } = {}) =>
+    request<{ reports: SocialReport[]; nextCursor?: string | null }>(
+      `/admin/social/reports?${new URLSearchParams({ status, ...(page.limit ? { limit: String(page.limit) } : {}), ...(page.cursor ? { cursor: page.cursor } : {}) })}`, {}, token),
+  /** Hide a product review, or put a hidden one back (admin, scope `social`). 400 invalid_action, 404 review_not_found. */
+  moderateProductReview: (token: string, id: string, action: 'hide' | 'restore') =>
+    request<{ ok: boolean; reviewId: string; status: 'hidden' | 'published' }>(
+      `/admin/product-reviews/${encodeURIComponent(id)}/moderate`, { method: 'POST', body: JSON.stringify({ action }) }, token),
   resolveSocialReport: (token: string, id: string, action: 'remove' | 'dismiss' | 'clear_username') =>
     request<{ resolved: boolean }>(`/admin/social/reports/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }, token),
   // ─── Gym and trainer reviews ───
@@ -3305,11 +3311,18 @@ export interface SocialReport {
   status: SocialReportStatus;
   createdAt: string;
   reporter: string | null;
+  /** Reviews and threads only (absent on the four original types). The reporter's role; null when the account is gone. */
+  reporterRole?: string | null;
+  /** Reviews: true when the reporter is the reviewed gym, trainer or vendor (or its staff). null for a thread or a review that is gone. */
+  reporterIsSubjectOwner?: boolean | null;
+  /** Threads: which side of the conversation reported it. null for a review or a thread that is gone. */
+  reporterParty?: SocialReportPartyRole | null;
   /**
    * What was reported; null when it no longer exists. One loose shape for every type:
    * comment { text, author, authorUsername, removed } · user { displayName, username } · group { name, archived } ·
    * activity { owner, type, title } · reviews { text, rating, author, subjectId, subjectName, status } ·
    * trainer_enquiry { status, parties, messages } · shop_enquiry { status, subject, parties, messages } (last 50 messages).
+   * A thread's `messages` and `subject` are sent only while its report is open; afterwards the keys are absent.
    */
   target: {
     text?: string | null; author?: string | null; authorUsername?: string | null; removed?: boolean;
