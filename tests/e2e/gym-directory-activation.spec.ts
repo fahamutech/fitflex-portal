@@ -38,6 +38,8 @@ test.describe('flag on', () => {
   /** What the owner and the visit still have to do, done through the real verification routes. */
   async function finish({ id, owner }: { id: string; owner: Claims }) {
     await sql(`UPDATE "Gym" SET images = $2, amenities = $3, equipment = $4, coordinates = $5 WHERE id = $1`, [id, ['/storage/x/a.webp'], ['Showers'], ['Racks'], JSON.stringify({ lat: -6.75, lng: 39.27 })]);
+    // The verification history names who recorded the visit, so that admin needs an account.
+    await sql(`INSERT INTO "User" (id, "userType", "displayName", "accountStatus", "updatedAt") VALUES ($1, 'admin', 'E2E Partner team', 'active', now()) ON CONFLICT (id) DO NOTHING`, [ROOT.sub]);
     const visit = await api('POST', `/admin/kyc/gyms/${id}/site-visit`, { result: 'passed', score: 80, maxScore: 100, tier: 'midtier' }, ROOT);
     expect(visit.status, JSON.stringify(visit.body)).toBeLessThan(300);
     const { body } = await api('GET', '/me/kyc/agreements', undefined, owner);
