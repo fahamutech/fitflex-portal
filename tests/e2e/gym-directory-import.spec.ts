@@ -16,7 +16,7 @@ test('a file is checked, corrected, added as drafts and undone; what someone tou
   await page.getByTestId('gi-file').setInputFiles(file('bad.csv', 'region', 'Arusha')); await page.getByTestId('gi-check').click();
   await expect(page.getByText('The file has no “name” column.')).toBeVisible();
   const own = String((Number(digits) + 577_215) % 1e6).padStart(6, '0');
-  await page.getByTestId('gi-file').setInputFiles(file('gyms.csv', 'Gym name,Region,Phone,Price', `${name('Sinza')},Dar es Salaam,0766 ${own},50000`, `${name('Tabata')},Dar es Salaam,,`, `${name('Nowhere')},Atlantis,,`, `${name('Kijitonyama')},,,`));
+  await page.getByTestId('gi-file').setInputFiles(file('gyms.csv', 'Gym name,Region,Phone,Price', `${name('Sinza')},Dar es Salaam,0766 ${own},50000`, `${name('Tandale')},Dar es Salaam,,`, `${name('Nowhere')},Atlantis,,`, `${name('Kijitonyama')},,,`));
   await page.getByTestId('gi-check').click();
   await expect(page.getByText('These columns were not used: Price')).toBeVisible();
   await expect(page.getByTestId('gi-row')).toHaveCount(4);
@@ -27,15 +27,15 @@ test('a file is checked, corrected, added as drafts and undone; what someone tou
   await page.getByTestId('gi-add').click();
   await expect(page.getByTestId('gi-status')).toHaveText('Added');
   await expect(page.getByTestId('gi-view-added')).toContainText('2');
-  const [sinza] = await named('Sinza'); const [tabata] = await named('Tabata');
+  const [sinza] = await named('Sinza'); const [tandale] = await named('Tandale');
   expect(await get(sinza.id)).toMatchObject({ listingVisibility: 'draft', ownershipStatus: 'unclaimed' });
   // Someone checks one of them; the undo leaves it alone.
-  expect((await act(tabata.id, 'verified', {})).status).toBe(200);
+  expect((await act(tandale.id, 'verified', {})).status).toBe(200);
   await page.getByTestId('gi-undo').click(); await page.getByTestId('gi-undo-dialog-confirm').click();
   await expect(page.getByTestId('gd-reason')).toHaveAttribute('aria-invalid', 'true');
   await page.getByTestId('gd-reason').fill('An old list'); await page.getByTestId('gi-undo-dialog-confirm').click();
   await expect(page.getByText('Undone: 1 archived, 1 kept')).toBeVisible();
-  expect((await get(sinza.id)).archivedAt).toBeTruthy(); expect((await get(tabata.id)).archivedAt).toBeNull();
+  expect((await get(sinza.id)).archivedAt).toBeTruthy(); expect((await get(tandale.id)).archivedAt).toBeNull();
   await page.getByTestId('gi-back').click();
   await expect(page.getByTestId('gi-file-row').first()).toContainText('gyms.csv');
   await page.setViewportSize({ width: 320, height: 568 }); await noSidewaysScroll(page);
