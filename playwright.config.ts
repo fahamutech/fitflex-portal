@@ -137,10 +137,13 @@ export default defineConfig({
       timeout: 180_000
     },
     {
-      command: `npx next dev -p ${portalPort}`,
+      // DIAGNOSTIC ONLY (not for merging): print the development server's output with a clock, and its memory use
+      // every 5 seconds, to see what it is doing during the 20-30 s pause on the first promotion-analytics visit.
+      command: `node -e "setInterval(()=>console.log(new Date().toISOString().slice(11,19),'[diag] free MB',Math.round(require('os').freemem()/1048576),'load',require('os').loadavg()[0].toFixed(2)),5000)" & npx next dev -p ${portalPort} 2>&1 | while IFS= read -r l; do printf '%s %s\\n' "$(date -u +%H:%M:%S)" "$l"; done`,
       env: { ...publicPortalEnv(), NEXT_PUBLIC_API_BASE: apiURL },
       port: portalPort,
       reuseExistingServer,
+      stdout: 'pipe' as const,
       timeout: 120_000
     }
   ],
