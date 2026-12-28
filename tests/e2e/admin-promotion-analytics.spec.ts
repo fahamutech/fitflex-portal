@@ -60,6 +60,19 @@ async function setup(page: Page, user: Json, state: State, locale = 'en') {
     return route.fulfill({ json: [] });
   });
 }
+// The portal under test is `next dev`, which compiles a page when it is first asked for and drops pages that have not
+// been used for a while. By the time this file runs, the three pages it opens have been compiled once (by the
+// every-admin-page checks) and dropped again, and compiling a dropped page is slow on CI: 18.6 s was measured for
+// /admin/promotion-analytics, inside a test whose whole budget is 30 s. Ask for the three pages once here, where the
+// compile has its own allowance, so no test below is timed on the compiler. Nothing is asserted or relaxed here, and a
+// page that cannot be served still fails the tests that open it.
+test.beforeAll(async ({ playwright }, testInfo) => {
+  testInfo.setTimeout(180_000);
+  const server = await playwright.request.newContext({ baseURL: testInfo.project.use.baseURL });
+  for (const path of ['/admin/promotion-analytics/', '/admin/promotions/', '/admin/promotion-campaigns/']) await server.get(path, { timeout: 120_000 });
+  await server.dispose();
+});
+
 const SUPER = { id: 'admin-1', userType: 'admin' };
 const staff = (id: string, ...scopes: string[]) => ({ id, userType: 'admin', portalUser: true, aclPermissions: scopes });
 const lastCall = (s: State, path: string) => [...s.calls].reverse().find(c => c.path === path) ?? { path, search: '' };
