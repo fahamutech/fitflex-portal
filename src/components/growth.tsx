@@ -463,7 +463,11 @@ function Distribution() {
   const text = (v: string | null | undefined) => (v ? <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{v}</span> : <span className="text-[var(--color-fg-quaternary)]">{t('growth.dist.noText')}</span>);
   const state = data.expiry?.state ?? 'unknown';
   const days = data.expiry?.daysLeft;
-  const expiryLabel = fmt(t(`growth.expiry.${state}` as MessageKey), { days: days ?? '—' });
+  // "1 day left" has its own wording in both languages; every other count uses the {days} form.
+  const oneDay = days === 1;
+  const expiryLabel = oneDay && state !== 'expired' && state !== 'unknown'
+    ? t('growth.expiry.left.one')
+    : fmt(t(`growth.expiry.${state}` as MessageKey), { days: days ?? '—' });
   const expiryAlert: { tone: 'warning' | 'error'; key: MessageKey } | null =
     state === 'expired' ? { tone: 'error', key: 'growth.expiry.alert.expired' }
     : state === 'warn_7' ? { tone: 'error', key: 'growth.expiry.alert.warn_7' }
@@ -541,7 +545,7 @@ function Distribution() {
 
   return (
     <>
-      {expiryAlert && <Alert tone={expiryAlert.tone}><span data-testid="growth-expiry-alert">{fmt(t(expiryAlert.key), { days: days ?? '—' })}</span></Alert>}
+      {expiryAlert && <Alert tone={expiryAlert.tone}><span data-testid="growth-expiry-alert">{fmt(t(oneDay && (expiryAlert.key === 'growth.expiry.alert.warn_7' || expiryAlert.key === 'growth.expiry.alert.warn_14') ? `${expiryAlert.key}.one` as MessageKey : expiryAlert.key), { days: days ?? '—' })}</span></Alert>}
       {conflict && (
         <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2" data-testid="growth-conflict">{t(conflict)}
           <Button size="sm" variant="secondary" onClick={reload} data-testid="growth-conflict-reload">{t('growth.err.reload')}</Button></span></Alert>

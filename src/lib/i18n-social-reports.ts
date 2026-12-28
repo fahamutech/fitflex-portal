@@ -143,7 +143,7 @@ const sw: Record<keyof typeof en, string> = {
   'socialReports.type.other': 'Nyingine',
 
   'socialReports.gone': 'Kilichoripotiwa hakipo tena.',
-  'socialReports.unknown.body': 'Aina hii ya ripoti haiwezi kuonyeshwa hapa bado. Unaweza kuitupilia mbali, au kuiacha wazi hadi tovuti hii isasishwe.',
+  'socialReports.unknown.body': 'Aina hii ya ripoti haiwezi kuonyeshwa hapa bado. Unaweza kuitupilia mbali, au kuiacha wazi hadi portal isasishwe.',
 
   'socialReports.review.of.gym_review': 'Maoni kuhusu gym',
   'socialReports.review.of.trainer_review': 'Maoni kuhusu mkufunzi',
@@ -156,7 +156,7 @@ const sw: Record<keyof typeof en, string> = {
   'socialReports.review.authorUnknown': 'Mtoa maoni hapatikani',
   'socialReports.review.status': 'Hali ya maoni',
   'socialReports.review.status.published': 'Yamechapishwa',
-  'socialReports.review.status.flagged': 'Yamewekewa alama',
+  'socialReports.review.status.flagged': 'Yamewekwa kwenye uangalizi',
   'socialReports.review.status.hidden': 'Yamefichwa',
 
   'socialReports.thread.privateNotice': 'Haya ni mazungumzo ya faragha. Unaweza kuyasoma kwa sababu tu mmoja wa watu wawili waliomo ameyaripoti.',
@@ -189,7 +189,7 @@ const sw: Record<keyof typeof en, string> = {
   'socialReports.confirm.closeThread.body': 'Mazungumzo yatawekwa kuwa yamefungwa. Jumbe zake hazifutwi, na yatafunguka tena mmoja wa watu hao wawili akiandika tena. Hatua hii inarekodiwa.',
 
   'socialReports.title': 'Usimamizi wa maudhui',
-  'socialReports.description': 'Ripoti kuhusu maoni mafupi, shughuli zilizoshirikiwa, watu na vikundi, pamoja na maoni ya tathmini na mazungumzo ya faragha. Nyingi hutumwa na wanachama; wakufunzi, wauzaji na akaunti za gym pia wanaweza kuripoti tathmini au mazungumzo wanayoshiriki.',
+  'socialReports.description': 'Ripoti kuhusu maoni mafupi, shughuli zilizoshirikiwa, watu na vikundi, pamoja na maoni kuhusu gym, wakufunzi na bidhaa, na mazungumzo ya faragha. Nyingi hutumwa na wanachama; wakufunzi, wauzaji na akaunti za gym pia wanaweza kuripoti maoni au mazungumzo yanayowahusu.',
   'socialReports.refresh': 'Onyesha upya',
   'socialReports.tabs.label': 'Hali ya ripoti',
   'socialReports.tab.open': 'Zilizo wazi',
@@ -219,7 +219,7 @@ const sw: Record<keyof typeof en, string> = {
   'socialReports.reportedBy': 'Imeripotiwa na {name}',
   'socialReports.reporter.member': 'mwanachama',
   'socialReports.reporter.someone': 'akaunti ambayo jina lake halipatikani',
-  'socialReports.action.removeComment': 'Ondoa maoni',
+  'socialReports.action.removeComment': 'Ondoa maoni mafupi',
   'socialReports.action.closeGroup': 'Funga kikundi',
   'socialReports.action.stopSharing': 'Acha kuishirikisha',
   'socialReports.action.clearUsername': 'Futa jina la mtumiaji',

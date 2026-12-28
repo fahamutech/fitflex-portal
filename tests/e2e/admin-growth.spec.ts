@@ -240,7 +240,7 @@ test.describe('flag on', () => {
       await expect(note).toBeVisible();
       await expect(note).toContainText('Do not use these figures to pay partners.');
       await expect(note).toContainText('reported by the visitor’s own device and are not verified by FitFlex');
-      await expect(note).toContainText('never to credit a partner or to work out a commission, reward or payout');
+      await expect(note).toContainText('never to count registrations for a partner or to work out a commission, reward or payout');
     }
     // Shown with an empty table as well: the warning is about the figures, whatever they are.
     state.overview = { ...state.overview, partners: [] };
@@ -305,6 +305,12 @@ test.describe('flag on', () => {
     await page.reload();
     await expect(page.getByTestId('growth-expiry-badge')).toHaveText('60 days left');
     await expect(page.getByTestId('growth-expiry-alert')).toHaveCount(0);
+
+    // One day left is singular, on the badge and in the warning.
+    state.distribution = { ...state.distribution, expiry: { daysLeft: 1, state: 'warn_7' } };
+    await page.reload();
+    await expect(page.getByTestId('growth-expiry-badge')).toHaveText('1 day left');
+    await expect(page.getByTestId('growth-expiry-alert')).toContainText('expires in 1 day.');
   });
 
   test('the form stops a link that is not https or not on the TestFlight host, and asks for a reason', async ({ page }) => {
@@ -799,7 +805,7 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('growth-campaigns-row').nth(1)).toContainText('(hakuna)');
     await expect(page.getByTestId('growth-campaigns-row').nth(1).getByTestId('growth-campaigns-cell-paid')).toHaveText('Haionyeshwi');
     await expect(page.getByTestId('growth-campaigns-hidden-note')).toContainText('hufichwa kwa vikundi vyenye usajili chini ya 5');
-    await expect(page.getByTestId('growth-campaigns-trust')).toContainText('Usitumie takwimu hizi kuwalipa wabia.');
+    await expect(page.getByTestId('growth-campaigns-trust')).toContainText('Usitumie takwimu hizi kuwalipa washirika.');
     await page.getByRole('tab', { name: 'Viungo vya programu' }).click();
     await expect(page.getByRole('heading', { name: 'Ukurasa wa kujiunga unawapeleka watu wapi' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Historia ya mabadiliko' })).toBeVisible();
@@ -814,6 +820,12 @@ test.describe('flag on', () => {
     await page.getByTestId('growth-edit-iosAvailable').uncheck();
     await page.getByTestId('growth-edit-review').click();
     await expect(page.getByTestId('growth-confirm-consequence')).toContainText('Wageni wa iPhone kwenye fitflex.africa/join hawatapata kiungo cha kusakinisha');
+
+    // One day left has its own Swahili wording.
+    state.distribution = { ...state.distribution, expiry: { daysLeft: 1, state: 'warn_7' } };
+    await page.goto('/admin/growth/?tab=distribution');
+    await expect(page.getByTestId('growth-expiry-badge')).toHaveText('Imebaki siku 1');
+    await expect(page.getByTestId('growth-expiry-alert')).toContainText('linaisha muda baada ya siku 1.');
   });
 
   test('every string has English and Swahili, and no Swahili value is a copy of a sentence', async () => {

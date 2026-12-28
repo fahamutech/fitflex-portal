@@ -471,7 +471,7 @@ test('Swahili: the page chrome, the original types, who reported, the closed con
   const comment = row(page, 'rpt_comment');
   await expect(comment).toContainText('“neno” na mwanachama (yameondolewa)');
   await expect(comment).toContainText('Imeripotiwa na Neema K.');
-  await expect(comment.getByRole('button', { name: 'Ondoa maoni' })).toBeVisible();
+  await expect(comment.getByRole('button', { name: 'Ondoa maoni mafupi' })).toBeVisible();
   await expect(comment.getByRole('button', { name: 'Tupilia mbali' })).toBeVisible();
   await expect(page.getByTestId('report-owner-caution-rpt_gym')).toContainText('Yameripotiwa na gym inayohusika na maoni haya.');
   await expect(page.getByTestId('report-reporter-rpt_gym')).toHaveText('Nafasi ya aliyeripoti: Mmiliki wa gym');
