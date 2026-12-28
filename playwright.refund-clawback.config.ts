@@ -9,6 +9,8 @@ const portalPort = Number(process.env.FITFLEX_PORTAL_PORT || 3115);
 const apiURL = process.env.FITFLEX_API_URL || 'http://localhost:3000';
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   testMatch: /admin-refund-clawback\.spec\.ts$/,
   timeout: 90_000,

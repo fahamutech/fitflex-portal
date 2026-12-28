@@ -1,0 +1,196 @@
+// Flexi · AI Assistant Management for FitFlex staff (AI-2C). Talks to fitflex-functions /admin/assistant/knowledge/*
+// (docs/ai/flexi-ai2b-retrieval-and-admin-api.md there). The server decides every permission; this file only asks.
+import { ApiError, qs, request } from './api';
+
+const B = '/admin/assistant/knowledge';
+export const KNOWLEDGE_PERMISSIONS = ['knowledge_view', 'knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish'] as const;
+export type Perm = typeof KNOWLEDGE_PERMISSIONS[number];
+/** Only a super-admin may grant these three (the server refuses anyone else). */
+export const APPROVAL_PERMISSIONS: Perm[] = ['knowledge_translation_review', 'knowledge_review', 'knowledge_publish'];
+export const TZ = 'Africa/Dar_es_Salaam';
+
+export type LangView = 'missing' | 'draft' | 'pending_native_review' | 'approved' | 'outdated';
+export type VersionRow = {
+  id: string; articleId: string; version: number; status: string; displayState: string; productKey: string; audience: string; authorisedRoles: string[];
+  sensitivity: string; approvalPolicy: 'standard' | 'enhanced'; capability: string; sourceRef: string | null; sourceVerifiedAt: string | null;
+  effectiveAt: string | null; expiresAt: string | null; revision: number; authorId: string | null; updatedAt: string | null;
+  languages: { locale: string; title: string; reviewStatus: string }[]; languageStatus: Record<string, LangView>;
+};
+export type ArticleRow = {
+  id: string; articleKey: string; categoryKey: string; updatedAt: string; title: string | null; state: string | null; inForceVersionId: string | null; inForceVersion: number | null;
+  inForceExpiresAt: string | null; ownLanguageOnly: boolean; synthetic: boolean; versions: VersionRow[];
+};
+export type ArticlePage = { articles: ArticleRow[]; total: number; limit: number; offset: number };
+export type Translation = {
+  locale: string; title: string; question: string; answer: string; alternativeQuestions: string[] | null; keywords: string[] | null;
+  reviewStatus: 'draft' | 'pending_native_review' | 'approved'; translatedBy: string | null; reviewedBy: string | null; reviewedAt?: string | null; updatedAt?: string | null;
+};
+export type VersionFull = {
+  id: string; version: number; status: string; displayState: string; revision: number; audience: string; authorisedRoles: string[] | null; productKey: string;
+  requiredFlags: string[] | null; sensitivity: string; capability: string; approvalPolicy: 'standard' | 'enhanced'; sourceRef: string | null; sourceVersion: string | null;
+  sourceVerifiedAt: string | null; authorId: string | null; reviewerId: string | null; publishedBy: string | null; publishedAt: string | null;
+  effectiveAt: string | null; expiresAt: string | null; translations: Translation[];
+};
+export type KbEvent = { articleId?: string; versionId: string | null; action: string; actorId: string | null; at: string; fromStatus: string | null; toStatus: string | null; reason: string | null; articleKey?: string | null; synthetic?: boolean };
+export type ArticleFull = { article: { id: string; articleKey: string; categoryKey: string; updatedAt: string }; versions: VersionFull[]; events: KbEvent[]; inForceVersionId: string | null; synthetic: boolean; actors: Record<string, string | null> };
+export type Options = {
+  categories: { key: string; name: string; sensitive: boolean }[]; locales: string[]; statuses: string[]; displayStates: string[]; audiences: string[]; sensitivities: string[];
+  capabilities: string[]; roles: string[]; translationViews: LangView[]; requiredFlags: string[]; confirmationLevels: string[]; products: { key: string; name: string }[];
+  simulatedCallers: string[]; environments: string[]; classifications: string[];
+};
+export type StateCounts = { articles: number; byState: Record<string, number>; inForce: number; awaitingTranslation: number; awaitingNativeReview: number; englishAwaitingApproval: number; sensitive: number; englishApproved: number; kiswahiliApproved: number };
+export type Overview = {
+  generatedAt: string; knowledge: StateCounts; synthetic: StateCounts;
+  byCategory: { key: string; name: string; sensitive: boolean; articles: number; inForce: number; planned: number }[];
+  recentActivity: KbEvent[]; actors: Record<string, string | null>;
+  upcomingExpirations: { articleId: string; articleKey: string; title: string | null; expiresAt: string; synthetic: boolean }[];
+  products: { total: number; confirmed: number; awaitingConfirmation: number; declined: number };
+  /** Each planned question is in exactly one of drafted / awaitingDrafting / blocked (AI-2D2). */
+  planning: { planned: number; drafted: number; awaitingDrafting: number; blocked: number; originallyReady: number; returnedToBlocked: number; written: number; readyToDraft: number; inForce: number };
+  pipeline: {
+    written: number; awaitingReview: number; changesRequested: number; awaitingBusinessDecisions: number; approved: number; publicationReady: number;
+    published: number; customerEligible: number; translation: { english: number; kiswahili: number; of: number };
+  };
+  customerChannel: CustomerChannel;
+  usage: { available: boolean; reason: string };
+};
+export type Activity = { events: KbEvent[]; actors: Record<string, string | null>; total: number; limit: number; offset: number };
+export type CustomerChannel = { available: boolean; reason: string };
+/** How a simulated or previewed reply stands. Only `customer_eligible` means a real customer could receive it. */
+export type EligibilityClass = 'not_an_answer' | 'simulation_only' | 'draft_preview_only' | 'approved_but_restricted' | 'eligible_under_simulated_conditions' | 'customer_eligible';
+export type PlanItem = {
+  planningState: 'drafted' | 'awaiting_drafting' | 'blocked'; originalReadiness?: 'ready_to_draft' | 'blocked';
+  statusHistory?: { date: string; from: string; to: string; decidedBy: string; reason: string; decision: string | null }[];
+  number: number; articleKey: string; categoryKey: string; categoryName: string | null; question: string; audience: string; sourceRef: string; hasSource: boolean; verification: string;
+  readiness: 'ready_to_draft' | 'blocked'; missingDecision: string | null; businessOwner: string; translation: string; sensitivity: string;
+  article: { id: string; state: string | null; inForce: boolean } | null;
+};
+export type Readiness = {
+  source: string; isPlanningData: true;
+  totals: { planned: number; drafted: number; awaitingDrafting: number; originallyReady: number; returnedToBlocked: number; readyToDraft: number; blocked: number; missingDecision: number; missingSource: number; written: number; inForce: number; needsEnglish: number; needsKiswahili: number };
+  bySensitivity: Record<string, number>; byOwner: Record<string, number>; byCategory: Record<string, number>; byAudience: Record<string, number>; items: PlanItem[];
+};
+export type Decision = { allowed: boolean; reasons: string[] };
+export type Product = {
+  productKey: string; name: string; classification: string; controls: string[]; controlsNow: Record<string, boolean | null>; permissions: string[]; personalRoles: string[];
+  eligibility: boolean; commercial: boolean; confirmation: 'unconfirmed' | 'confirmed' | 'declined';
+  confirmationLevel: { recorded: string | null; effective: string; confirmedPermissions: string[] }; confirmedBy: string | null; confirmedAt: string | null; evidence: string | null;
+  authoritativeService: string | null; audienceNote: string | null; commercialRestrictions: string | null; proposedOwner: string | null; decisionRequired: string | null;
+  guestDecisions: Record<string, Decision>;
+};
+export type Products = { environment: string; environmentProblem: string | null; runtimeControls: Record<string, boolean>; readOnly: true; confirmationLevels: Record<string, string[]>; products: Product[] };
+export type CustomerReply = { kind: string; locale: string; text: string; notice: string | null; article: { articleKey: string; version: number; locale: string; title: string; question: string } | null; options: { articleKey: string; version: number; locale: string; title: string }[]; actions: string[] };
+/** How ONE version would read to a customer (AI-2D1). Built from that version's stored words; retrieval is not used. */
+export type DraftPreview = {
+  preview: true; mode: 'draft_preview' | 'in_force'; customerEligible: boolean; classification: EligibilityClass; channel: CustomerChannel; synthetic: boolean; locale: string; languageStatus: string;
+  article: { articleId: string; articleKey: string; categoryKey: string };
+  version: { versionId: string; version: number; status: string; displayState: string; sourceRef: string | null };
+  response: { kind: 'answer'; locale: string; title: string; question: string; text: string } | null;
+  outstanding: string[];
+};
+export type Simulation = {
+  subject: { articleKey: string; version: number; productKey: string; capability: string | null; sourceRef: string | null; sourceVerifiedAt: string | null; sensitivity: string | null;
+    languageStatus: Record<string, LangView> | null; classification: string | null; confirmation: string | null; confirmationLevel: string | null; controls: Record<string, boolean> } | null;
+  simulated: true; outcome: string; caller: { as: string; role: string | null; signedIn: boolean; locale: string };
+  assumptions: { environment: string; environmentIsAssumed: boolean; controlsAssumed: Record<string, boolean>; productsAssumed: string[]; pilotMember: boolean | null; eligible: boolean | null; commerciallyAvailable: boolean | null };
+  matched: { articleKey: string; version: number; language: string; matchedInLanguage: string; matchReason: string; matchPoints: number } | null;
+  restrictions: { articleKey: string; version: number; productKey: string; matchPoints: number; reasons: string[]; classification: string | null }[];
+  availability: { productKey: string | null; allowed: boolean; classification: string; reasons: string[] } | null;
+  productPermissions: Record<string, Decision> | null; reasonCodes: string[];
+  candidates: { articleKey: string; version: number; productKey: string; score: number; matchReason: string; servedLocale: string }[];
+  considered: number; showable: number; proposedCustomerResponse: CustomerReply; customerDisplay: {
+    /** The knowledge rules served this for the simulated request. NOT a statement about real customers. */
+    eligible: boolean; kind: string; classification: EligibilityClass; actualCustomerEligible: boolean;
+    checks: { servedByKnowledgeRules: boolean; actualRecord: boolean; realConditions: boolean; customerChannel: boolean }; channel: CustomerChannel;
+  }; matchPointsAreNotProbabilities: true;
+};
+export type SimulationRequest = {
+  query?: string; key?: string; locale: string; as: string; filters?: { productKey?: string; categoryKey?: string };
+  assume?: { environment?: string; controls?: Record<string, boolean>; products?: Record<string, { classification?: string; confirmation?: string; confirmationLevel?: string }>; pilotMember?: boolean; eligible?: boolean; commerciallyAvailable?: boolean };
+};
+export type ControlsInput = {
+  audience: string; authorisedRoles: string[]; productKey: string; requiredFlags: string[]; sensitivity: string; capability: string; sourceRef: string; sourceVersion?: string | null;
+  sourceVerifiedAt: string | null; effectiveAt: string | null; expiresAt: string | null;
+};
+export type WordsInput = { title: string; question: string; answer: string; alternativeQuestions: string[]; keywords: string[] };
+export type ListQuery = {
+  q?: string; categoryKey?: string; productKey?: string; status?: string; state?: string; audience?: string; sensitivity?: string; sensitive?: string; synthetic?: string;
+  locale?: string; translation?: string; expiringWithinDays?: string | number; limit?: number; offset?: number;
+};
+export type LifecycleAction = 'submit' | 'request-changes' | 'approve' | 'reopen' | 'publish' | 'schedule' | 'unschedule' | 'suspend' | 'resume' | 'withdraw' | 'discard' | 'archive';
+type Written = { articleId?: string; versionId?: string; version?: number; status?: string; revision?: number };
+
+const send = <T>(method: string, path: string, token: string, body?: unknown) =>
+  request<T>(`${B}${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, token);
+
+export const knowledgeApi = {
+  me: (token: string) => send<{ userId: string; permissions: Perm[]; all: Perm[] }>('GET', '/me', token),
+  options: (token: string) => send<Options>('GET', '/categories', token),
+  overview: (token: string) => send<Overview>('GET', '/overview', token),
+  activity: (token: string, query: { limit?: number; offset?: number }) => send<Activity>('GET', `/activity${qs(query)}`, token),
+  readiness: (token: string) => send<Readiness>('GET', '/readiness', token),
+  products: (token: string) => send<Products>('GET', '/products', token),
+  list: (token: string, query: ListQuery) => send<ArticlePage>('GET', `/articles${qs(query)}`, token),
+  article: (token: string, id: string) => send<ArticleFull>('GET', `/articles/${encodeURIComponent(id)}`, token),
+  create: (token: string, body: { articleKey: string; categoryKey: string; translations: (WordsInput & { locale: string })[] } & ControlsInput) => send<Written>('POST', '/articles', token, body),
+  newVersion: (token: string, articleId: string, fromVersionId?: string) => send<Written>('POST', `/articles/${encodeURIComponent(articleId)}/versions`, token, fromVersionId ? { fromVersionId } : {}),
+  saveControls: (token: string, versionId: string, body: Partial<ControlsInput> & { expectedRevision: number }) => send<Written>('PUT', `/versions/${encodeURIComponent(versionId)}`, token, body),
+  saveWords: (token: string, versionId: string, locale: string, body: WordsInput & { expectedRevision: number; forNativeReview?: boolean }) => send<Written>('PUT', `/versions/${encodeURIComponent(versionId)}/translations/${locale}`, token, body),
+  approveWords: (token: string, versionId: string, locale: string, expectedRevision: number) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/translations/${locale}/approve`, token, { expectedRevision }),
+  act: (token: string, versionId: string, action: LifecycleAction, body: { reason?: string; effectiveAt?: string; expectedRevision?: number } = {}) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/${action}`, token, body),
+  simulate: (token: string, body: SimulationRequest) => send<Simulation>('POST', '/simulate', token, body),
+  previewDraft: (token: string, versionId: string, locale: string) => send<DraftPreview>('POST', `/versions/${encodeURIComponent(versionId)}/preview`, token, { locale }),
+};
+
+/** The server's refusal as { code, status, body }. */
+export function refusal(e: unknown): { code: string; status: number; body: Record<string, unknown> } {
+  if (e instanceof ApiError) {
+    const body = (e.body && typeof e.body === 'object' ? e.body : {}) as Record<string, unknown>;
+    return { code: typeof body.error === 'string' ? body.error : `http_${e.status}`, status: e.status, body };
+  }
+  return { code: 'network', status: 0, body: {} };
+}
+
+// ── time: always East Africa Time, whatever the device is set to ────────────────
+export function eat(value: string | null | undefined, locale = 'en'): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(+d)) return '';
+  return `${new Intl.DateTimeFormat(locale === 'sw' ? 'sw-TZ' : 'en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)} EAT`;
+}
+const EAT_MS = 3 * 3_600_000;
+/** ISO time → the value of a datetime-local input, read as East Africa Time. */
+export const toEatInput = (iso: string | null | undefined) => (iso && !Number.isNaN(+new Date(iso)) ? new Date(+new Date(iso) + EAT_MS).toISOString().slice(0, 16) : '');
+/** A datetime-local value, typed as East Africa Time → ISO, or null when empty. */
+export const fromEatInput = (value: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? new Date(`${value.slice(0, 16)}:00+03:00`).toISOString() : null);
+
+// ── text checks for translators ─────────────────────────────────────────────
+/** Placeholders an answer may carry: {name}, {{name}}, %s, %d, %1$s. */
+export const placeholdersOf = (text: string) => [...new Set(text.match(/\{\{\s*[\w.]+\s*\}\}|\{\s*[\w.]+\s*(?:,[^{}]*(?:\{[^{}]*\}[^{}]*)*)?\}|%(?:\d+\$)?[sd]/g) ?? [])].map(p => p.replace(/\s+/g, ' '));
+const nameOf = (placeholder: string) => (placeholder.startsWith('%') ? placeholder : placeholder.replace(/^\{+\s*/, '').replace(/[\s,}].*$/s, ''));
+/** Placeholders in the English that the translation lacks, and ones the translation adds. */
+export function placeholderProblems(english: string, translated: string) {
+  const a = placeholdersOf(english).map(nameOf); const b = placeholdersOf(translated).map(nameOf);
+  return { missing: [...new Set(a.filter(p => !b.includes(p)))], extra: [...new Set(b.filter(p => !a.includes(p)))] };
+}
+/** Does the text use a singular/plural form ({count, plural, …})? */
+export const hasPlural = (text: string) => /\{\s*[\w.]+\s*,\s*plural\s*,/.test(text);
+/** The forms of the first {name, plural, one {…} other {…}} in a text, or null. */
+export function pluralForms(text: string): { name: string; forms: Record<string, string> } | null {
+  const start = text.search(/\{\s*[\w.]+\s*,\s*plural\s*,/);
+  if (start < 0) return null;
+  let depth = 0; let end = -1;
+  for (let i = start; i < text.length; i += 1) { if (text[i] === '{') depth += 1; else if (text[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } } }
+  if (end < 0) return null;
+  const inner = text.slice(start + 1, end); const name = inner.split(',')[0].trim(); const forms: Record<string, string> = {};
+  for (const m of inner.matchAll(/(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g)) forms[m[1]] = m[2];
+  return Object.keys(forms).length ? { name, forms } : null;
+}
+/** A text with its plural block shown for a count (English-style choice: =n, then one for 1, else other). A preview aid only. */
+export function pluralPreview(text: string, count: number): string | null {
+  const found = pluralForms(text); if (!found) return null;
+  const form = found.forms[`=${count}`] ?? (count === 1 ? found.forms.one : undefined) ?? found.forms.other ?? Object.values(found.forms)[0];
+  return text.replace(/\{\s*[\w.]+\s*,\s*plural\s*,(?:[^{}]|\{[^{}]*\})*\}/, form.replace(/#/g, String(count)));
+}
+export const lines = (text: string) => text.split('\n').map(s => s.trim()).filter(Boolean);
+export const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v.startsWith('[') ? (() => { try { return (JSON.parse(v) as unknown[]).map(String); } catch { return []; } })() : []);

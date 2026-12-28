@@ -44,6 +44,7 @@ import {
   HandCoins,
   SlidersHorizontal,
   Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -59,7 +60,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { AI_KNOWLEDGE_ADMIN, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
@@ -257,6 +258,9 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
   // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
   ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
+  // Flexi · AI Assistant Management (AI-2C): only in builds with NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true, and only for people who hold a
+  // knowledge permission on their own account. Super-admins are not an exception (see the menu filter below).
+  ...(AI_KNOWLEDGE_ADMIN ? [{ href: '/admin/assistant-knowledge', labelKey: 'admin.nav.assistantKnowledge' as const, icon: BookOpenCheck, groupKey: 'nav.group.trust', aclScope: 'knowledge_view', aclAny: ['knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish'] }] : []),
   ...(LOYALTY_REDEMPTION_CASES ? [{ href: '/admin/loyalty-cases', labelKey: 'admin.nav.loyaltyCases', icon: Scale, groupKey: 'nav.group.trust', aclScope: 'loyalty', aclAny: ['loyalty_redemption_admin'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
@@ -333,7 +337,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
-  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
+  ['nav.group.trust',          ['/admin/moderation', '/admin/assistant-knowledge', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
   ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
@@ -881,6 +885,8 @@ export function Shell({ children }: { children: ReactNode }) {
         if (item.href === '/admin/tax-rates' && !taxRatesOn) return false;
         if (item.href === '/admin/events' && !adminEvents.available) return false;
         if (item.href === '/admin/event-rewards' && !(adminEvents.available && eventRewardsOn)) return false;
+        // Knowledge permissions are held on purpose by named people: a super-admin without one does not get the entry either.
+        if (item.href === '/admin/assistant-knowledge') return scopesOf(item).some(s => (user?.aclPermissions ?? []).includes(s));
         if (!item.aclScope) return true;             // no scope = super-admin only (overview)
         if (!isPortalStaff) return true;             // super-admin sees everything
         return scopesOf(item).some(hasPermission);   // portal staff: check ACL

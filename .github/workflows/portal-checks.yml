@@ -331,6 +331,30 @@ jobs:
           LOYALTY_CAMPAIGNS_FLAG: 'false'
         run: npx playwright test --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns-off --reporter=list
 
+      # Flexi AI Assistant Management, AI-2C (owner approval in the AI-2C conditional acceptance): real backend on its own throw-away database,
+      # synthetic staff accounts and synthetic "demo-" articles only. The config starts the backend with AI_KNOWLEDGE_ADMIN
+      # on and every customer AI switch forced off; there is no AI provider in the code and no key or secret is used.
+      - name: Run e2e (assistant knowledge, flag on)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_assistant_knowledge
+          AI_KNOWLEDGE_FLAG: 'true'
+        run: |
+          if ! grep -q "'/versions/:versionId/preview'" "$FITFLEX_FUNCTIONS_DIR/functions/assistant-knowledge-admin.mjs" 2>/dev/null; then
+            echo "::error::The backend under test has no draft preview route (AI-2D1). Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
+          npx playwright test --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge --reporter=list
+
+      - name: Run e2e (assistant knowledge, flag off)
+        if: ${{ !cancelled() }}
+        working-directory: portal
+        env:
+          FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_assistant_knowledge
+          AI_KNOWLEDGE_FLAG: 'false'
+        run: npx playwright test --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge-off --reporter=list
+
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v4
