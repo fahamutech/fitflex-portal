@@ -3293,15 +3293,33 @@ export interface ReviewSummary {
   distribution: Record<string, number>;
 }
 export type SocialReportStatus = 'open' | 'actioned' | 'dismissed';
+/** The targets the report queue knows how to show. The last five arrive only when the server's UGC_REPORTS_EXTENDED is on. */
+export type SocialReportTargetType = 'user' | 'activity' | 'comment' | 'group' | 'gym_review' | 'trainer_review' | 'product_review' | 'trainer_enquiry' | 'shop_enquiry';
+export type SocialReportPartyRole = 'member' | 'trainer' | 'customer' | 'vendor';
 export interface SocialReport {
   id: string;
-  targetType: 'user' | 'activity' | 'comment' | 'group';
+  /** A type this portal does not know yet is still listed (a neutral row), so the union is open. */
+  targetType: SocialReportTargetType | (string & {});
   targetId: string;
   reason: string | null;
   status: SocialReportStatus;
   createdAt: string;
   reporter: string | null;
-  target: { text?: string; author?: string | null; authorUsername?: string | null; removed?: boolean; displayName?: string | null; username?: string | null; name?: string; archived?: boolean; owner?: string | null; type?: string; title?: string | null } | null;
+  /**
+   * What was reported; null when it no longer exists. One loose shape for every type:
+   * comment { text, author, authorUsername, removed } · user { displayName, username } · group { name, archived } ·
+   * activity { owner, type, title } · reviews { text, rating, author, subjectId, subjectName, status } ·
+   * trainer_enquiry { status, parties, messages } · shop_enquiry { status, subject, parties, messages } (last 50 messages).
+   */
+  target: {
+    text?: string | null; author?: string | null; authorUsername?: string | null; removed?: boolean;
+    displayName?: string | null; username?: string | null; name?: string; archived?: boolean;
+    owner?: string | null; type?: string; title?: string | null;
+    rating?: number | null; subjectId?: string | null; subjectName?: string | null; status?: string | null;
+    subject?: string | null;
+    parties?: { role: SocialReportPartyRole; name: string | null }[];
+    messages?: { from: SocialReportPartyRole; text: string | null; at: string | null }[];
+  } | null;
 }
 export type RewardType = 'points' | 'discount' | 'gym_pass' | 'trainer_session' | 'vendor_voucher' | 'corporate_reward' | 'badge' | 'certificate' | 'other';
 export type RewardRule = 'finishers' | 'top' | 'team';

@@ -6334,6 +6334,7 @@ export const messages = {
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
     ...growthMessages.en,
+    ...socialReportMessages.en,
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
@@ -12821,6 +12822,7 @@ export const messages = {
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
     ...growthMessages.sw,
+    ...socialReportMessages.sw,
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
@@ -12982,6 +12984,7 @@ import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
 import { growthMessages } from './i18n-growth';
+import { socialReportMessages } from './i18n-social-reports';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';
