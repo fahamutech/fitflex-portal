@@ -87,7 +87,7 @@ test('admin prepares a statement: adjustment, submit, and cannot approve their o
   await page.getByTestId('settlement-adjust-reason').fill('Visit voided after payment');
   await page.getByTestId('settlement-adjust-submit').click();
   await expect(page.getByTestId('settlement-adjustments')).toContainText('Visit voided after payment');
-  expect(state.calls.at(-1)).toMatchObject({ path: '/admin/settlements/statements/st-1/adjustments', body: { amountTzs: -3500, type: 'clawback' } });
+  await expect.poll(() => state.calls.at(-1)).toMatchObject({ path: '/admin/settlements/statements/st-1/adjustments', body: { amountTzs: -3500, type: 'clawback' } });
 
   // A proposed adjustment blocks submitting, and its proposer cannot apply it.
   await expect(page.getByTestId('settlement-submit')).toBeDisabled();
@@ -150,7 +150,7 @@ test('voiding takes two people: one requests with a reason, another confirms; am
   await expect(page.getByTestId('settlement-reason-submit')).toBeDisabled();
   await page.getByTestId('settlement-reason').fill('Gym left the network');
   await page.getByTestId('settlement-reason-submit').click();
-  expect(state.calls.at(-1)).toEqual({ path: '/admin/settlements/statements/st-1/void-request', body: { reason: 'Gym left the network' } });
+  await expect.poll(() => state.calls.at(-1)).toEqual({ path: '/admin/settlements/statements/st-1/void-request', body: { reason: 'Gym left the network' } });
 
   // Requested, not voided: the requester can't confirm, and approving is off the table.
   await expect(page.getByTestId('settlement-void-requested')).toContainText('Void requested on 2 Nov: Gym left the network. Someone else has to confirm it.');
@@ -213,5 +213,5 @@ test('recording a payment only takes an https:// receipt link', async ({ page })
   await page.getByTestId('settlement-pay-receipt').fill('https://receipts.example.com/r/1');
   await page.getByTestId('settlement-pay-submit').click();
   await expect(page.getByText('Payment recorded.')).toBeVisible();
-  expect(state.calls.at(-1)).toMatchObject({ path: '/admin/settlements/statements/st-1/pay', body: { paymentReference: 'MPESA QX12AB34', receiptUrl: 'https://receipts.example.com/r/1' } });
+  await expect.poll(() => state.calls.at(-1)).toMatchObject({ path: '/admin/settlements/statements/st-1/pay', body: { paymentReference: 'MPESA QX12AB34', receiptUrl: 'https://receipts.example.com/r/1' } });
 });
