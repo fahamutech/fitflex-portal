@@ -230,7 +230,15 @@ test.describe('flag on', () => {
     }
     await expect(page.getByTestId('pr-pending-text')).toContainText('No confirmation was recorded');
     await shot(page, 'en-08b-not-recorded');
-    expect(await serverState(m.rewardId)).toEqual(before); // three enquiries, no change
+    // While another check is running, "confirm" and "cancel" wait for its answer instead of ignoring the press.
+    let answer = () => {}; const held = new Promise<void>(r => { answer = r; });
+    await page.route('**/redemptions/validations/*/status', async route => { await held; await route.continue(); }, { times: 1 });
+    await page.getByTestId('pr-pending-check').click();
+    await expect(page.getByTestId('pr-pending-confirm')).toBeDisabled();
+    await expect(page.getByTestId('pr-pending-cancel')).toBeDisabled();
+    answer();
+    await expect(page.getByTestId('pr-pending-confirm')).toBeEnabled();
+    expect(await serverState(m.rewardId)).toEqual(before); // four enquiries, no change
     expect(confirms).toHaveLength(1);
     await page.getByTestId('pr-pending-confirm').click();
     await expect(page.getByTestId('pr-success')).toBeVisible();
