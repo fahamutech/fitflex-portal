@@ -44,6 +44,7 @@ import {
   HandCoins,
   SlidersHorizontal,
   Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -59,8 +60,8 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
-import { PARTNER_ACCOUNT, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
+import { AI_KNOWLEDGE_ADMIN, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -162,6 +163,9 @@ const OPERATOR_NAV: NavItem[] = [
   { href: '/owner/reviews', labelKey: 'nav.reviews', icon: Star, aclScope: 'gyms' },
   // Owners always; gym staff only with the payments permission (read-only).
   { href: '/owner/statements', labelKey: 'nav.statements', icon: HandCoins, aclScope: 'payments' },
+  // Plans & billing (P6): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE=true. Owners and every staff member; the
+  // server shows staff what the gym's plan includes and nothing about money.
+  ...(PARTNER_COMMERCIAL_CENTRE ? [{ href: '/owner/billing', labelKey: 'pcc.nav' as const, icon: CreditCard }] : []),
   // My account: only in builds with NEXT_PUBLIC_PARTNER_ACCOUNT=true. Owners and every staff member (their own details).
   ...(PARTNER_ACCOUNT ? [{ href: '/owner/account', labelKey: 'pa.nav' as const, icon: CircleUser }] : []),
   // Verification centre: only in builds with NEXT_PUBLIC_PARTNER_VERIFICATION=true, and only for the gym owner (staff
@@ -183,6 +187,8 @@ const TRAINER_NAV: NavItem[] = [
   { href: '/trainer/gyms', labelKey: 'tr.nav.gyms', icon: Building2 },
   { href: '/trainer/passes', labelKey: 'tr.nav.passes', icon: BadgeCheck },
   { href: '/trainer/payouts', labelKey: 'tr.nav.payouts', icon: HandCoins },
+  // Plans & billing (P6): only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE=true.
+  ...(PARTNER_COMMERCIAL_CENTRE ? [{ href: '/trainer/billing', labelKey: 'pcc.nav' as MessageKey, icon: CreditCard }] : []),
   { href: '/trainer/reviews', labelKey: 'nav.reviews', icon: Star },
   // Verification centre: only in builds with NEXT_PUBLIC_PARTNER_VERIFICATION=true.
   ...(PARTNER_VERIFICATION ? [{ href: '/trainer/verification', labelKey: 'tr.nav.verification' as MessageKey, icon: ShieldCheck }] : []),
@@ -191,10 +197,10 @@ const TRAINER_NAV: NavItem[] = [
 
 // A business that sells on FitFlex (vendor portal, S2): each item needs its permission.
 function vendorNav(permissions: string[], tools: VendorTools | null | undefined, lowCount: number | null, waitingCount: number | null, bannersOn = false): NavItem[] {
-  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell, '/vendor/account': CircleUser };
-  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav', '/vendor/notifications': 'pin.nav', '/vendor/account': 'pa.nav' };
+  const icons: Record<string, React.ElementType> = { '/vendor': LayoutDashboard, '/vendor/products': ShoppingBag, '/vendor/purchases': Truck, '/vendor/promotions': Megaphone, '/vendor/orders': ClipboardList, '/vendor/sales': Receipt, '/vendor/customers': Users, '/vendor/reports': BarChart3, '/vendor/import': FileUp, '/vendor/payouts': HandCoins, '/vendor/settings/tax': Landmark, '/vendor/enquiries': MessagesSquare, '/vendor/staff': UserCog, '/vendor/profile': Store, '/vendor/verification': BadgeCheck, '/vendor/brand-media': ImageUp, '/vendor/notifications': Bell, '/vendor/account': CircleUser, '/vendor/billing': CreditCard };
+  const labels: Record<string, string> = { '/vendor': 'vendor.nav.dashboard', '/vendor/products': 'vendor.nav.products', '/vendor/purchases': 'vendor.nav.purchases', '/vendor/promotions': 'merch.nav', '/vendor/orders': 'vendor.nav.orders', '/vendor/sales': 'vendor.nav.sales', '/vendor/customers': 'vendor.nav.customers', '/vendor/reports': 'vendor.nav.reports', '/vendor/import': 'vendor.nav.import', '/vendor/payouts': 'vendor.nav.payouts', '/vendor/settings/tax': 'vendor.tax.title', '/vendor/enquiries': 'vw.nav.enquiries', '/vendor/staff': 'vw.nav.staff', '/vendor/profile': 'vw.nav.profile', '/vendor/verification': 'pv.nav', '/vendor/brand-media': 'pom.nav', '/vendor/notifications': 'pin.nav', '/vendor/account': 'pa.nav', '/vendor/billing': 'pcc.nav' };
   // S5: Settings → Tax details (VAT on; owner or staff with `payments`).
-  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings', '/vendor/verification': 'vendor.nav.group.settings', '/vendor/brand-media': 'vendor.nav.group.settings', '/vendor/account': 'vendor.nav.group.settings' };
+  const groups: Record<string, string> = { '/vendor/settings/tax': 'vendor.nav.group.settings', '/vendor/profile': 'vendor.nav.group.settings', '/vendor/verification': 'vendor.nav.group.settings', '/vendor/brand-media': 'vendor.nav.group.settings', '/vendor/account': 'vendor.nav.group.settings', '/vendor/billing': 'vendor.nav.group.settings' };
   return VENDOR_AREAS.filter(a => a.nav !== false && vendorAreaOpen(a, permissions, tools) && (a.href !== '/vendor/promotions' || bannersOn)).map(a => ({
     href: a.href, labelKey: labels[a.href], icon: icons[a.href], ...(groups[a.href] ? { groupKey: groups[a.href] } : {}),
     ...(a.href === '/vendor/products' && lowCount ? { count: { n: lowCount, labelKey: 'vendor.nav.productsLow' as MessageKey, tone: 'warning' as const } } : {}),
@@ -250,6 +256,11 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
+  // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
+  ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
+  // Flexi · AI Assistant Management (AI-2C): only in builds with NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true, and only for people who hold a
+  // knowledge permission on their own account. Super-admins are not an exception (see the menu filter below).
+  ...(AI_KNOWLEDGE_ADMIN ? [{ href: '/admin/assistant-knowledge', labelKey: 'admin.nav.assistantKnowledge' as const, icon: BookOpenCheck, groupKey: 'nav.group.trust', aclScope: 'knowledge_view', aclAny: ['knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish'] }] : []),
   ...(LOYALTY_REDEMPTION_CASES ? [{ href: '/admin/loyalty-cases', labelKey: 'admin.nav.loyaltyCases', icon: Scale, groupKey: 'nav.group.trust', aclScope: 'loyalty', aclAny: ['loyalty_redemption_admin'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
@@ -326,7 +337,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
-  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
+  ['nav.group.trust',          ['/admin/moderation', '/admin/assistant-knowledge', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
   ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
@@ -874,6 +885,8 @@ export function Shell({ children }: { children: ReactNode }) {
         if (item.href === '/admin/tax-rates' && !taxRatesOn) return false;
         if (item.href === '/admin/events' && !adminEvents.available) return false;
         if (item.href === '/admin/event-rewards' && !(adminEvents.available && eventRewardsOn)) return false;
+        // Knowledge permissions are held on purpose by named people: a super-admin without one does not get the entry either.
+        if (item.href === '/admin/assistant-knowledge') return scopesOf(item).some(s => (user?.aclPermissions ?? []).includes(s));
         if (!item.aclScope) return true;             // no scope = super-admin only (overview)
         if (!isPortalStaff) return true;             // super-admin sees everything
         return scopesOf(item).some(hasPermission);   // portal staff: check ACL
@@ -967,7 +980,7 @@ export function Shell({ children }: { children: ReactNode }) {
       if (matchedItem?.aclScope && !scopesOf(matchedItem).some(hasPermission)) {
         const firstAllowed = ADMIN_NAV.find(i => !i.aclScope || scopesOf(i).some(hasPermission));
         const to = firstAllowed?.href ?? '/admin';
-        return to === path ? null : to;
+          return to === path ? null : to;
       }
     }
     return null;

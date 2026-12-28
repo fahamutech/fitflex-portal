@@ -47,8 +47,10 @@ if (flagOn) {
 process.env.FITFLEX_API_URL = apiURL;
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
-  testMatch: /loyalty-(campaigns|lifecycle|operations)\.spec\.ts$/,
+  testMatch: /loyalty-(campaigns|lifecycle|operations|admin-campaigns|acceptance|reviewer-attribution)\.spec\.ts$/,
   timeout: 120_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,

@@ -6323,11 +6323,13 @@ export const messages = {
     ...securityIncidentsMessages.en,
     ...gymPassMessages.en,
     ...gymDirectoryMessages.en,
+    ...assistantKnowledgeMessages.en,
     ...loyaltyCaseMessages.en,
     ...loyaltyPartnerMessages.en,
     ...loyaltyCampaignMessages.en,
     ...loyaltyLifecycleMessages.en,
     ...loyaltyOperationsMessages.en,
+    ...loyaltyAdminCampaignMessages.en,
     ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
@@ -6337,6 +6339,7 @@ export const messages = {
     ...partnerCostMessages.en,
     ...partnerProviderMessages.en,
     ...partnerIntelligenceMessages.en,
+    ...partnerCentreMessages.en,
     ...memberMessages.en,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.en,
@@ -12806,11 +12809,13 @@ export const messages = {
     ...securityIncidentsMessages.sw,
     ...gymPassMessages.sw,
     ...gymDirectoryMessages.sw,
+    ...assistantKnowledgeMessages.sw,
     ...loyaltyCaseMessages.sw,
     ...loyaltyPartnerMessages.sw,
     ...loyaltyCampaignMessages.sw,
     ...loyaltyLifecycleMessages.sw,
     ...loyaltyOperationsMessages.sw,
+    ...loyaltyAdminCampaignMessages.sw,
     ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
@@ -12820,6 +12825,7 @@ export const messages = {
     ...partnerCostMessages.sw,
     ...partnerProviderMessages.sw,
     ...partnerIntelligenceMessages.sw,
+    ...partnerCentreMessages.sw,
     ...memberMessages.sw,
     // Owner/staff pages, shared widgets, HR and organisation pages (portal#52).
     ...ownerMessages.sw,
@@ -12963,11 +12969,13 @@ import { vendorImportMessages } from './i18n-vendor-import';
 import { securityIncidentsMessages } from './i18n-security-incidents';
 import { gymPassMessages } from './i18n-gym-passes';
 import { gymDirectoryMessages } from './i18n-gym-directory';
+import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';
 import { loyaltyCaseMessages } from './i18n-loyalty-cases';
 import { loyaltyPartnerMessages } from './i18n-loyalty-partner';
 import { loyaltyCampaignMessages } from './i18n-loyalty-campaigns';
 import { loyaltyLifecycleMessages } from './i18n-loyalty-lifecycle';
 import { loyaltyOperationsMessages } from './i18n-loyalty-operations';
+import { loyaltyAdminCampaignMessages } from './i18n-loyalty-admin-campaigns';
 import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
@@ -12977,6 +12985,7 @@ import { partnerUsageMessages } from './i18n-partner-usage';
 import { partnerCostMessages } from './i18n-partner-costs';
 import { partnerProviderMessages } from './i18n-partner-provider';
 import { partnerIntelligenceMessages } from './i18n-partner-intelligence';
+import { partnerCentreMessages } from './i18n-partner-centre';
 import { memberMessages } from './i18n-member';
 import { ownerMessages } from './i18n-owner';
 import { ownerMembersMessages } from './i18n-owner-members';

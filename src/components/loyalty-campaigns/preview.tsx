@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Badge, Button, Segmented, Spinner } from '@/components/shared';
-import { campaignApi, type FieldError, type MemberPreview } from '@/lib/loyalty-campaigns';
+import { campaignApi, fieldLabelKey, type FieldError, type MemberPreview } from '@/lib/loyalty-campaigns';
 import { explain, fieldError, useTx } from './common';
 
 /** The server's D-R102 worked examples (R.standardPreviewScenarios). */
@@ -43,7 +43,7 @@ export function MemberPreviewPanel({ gymId, campaignId, version }: { gymId: stri
       <div className={`rounded-[var(--radius-lg)] p-4 ${check.valid ? 'bg-[var(--color-success-50)]' : 'bg-[var(--color-warning-50)]'}`} data-testid="pc-check" data-valid={String(check.valid)}>
         <p className="font-semibold">{tx('pc.check.title')}</p>
         <p className="text-sm">{tx(check.valid ? 'pc.check.ok' : 'pc.check.bad')}</p>
-        {!check.valid && <ul className="mt-2 list-disc ps-5 text-sm">{check.fields.map(f => <li key={f.path}>{tx(`pc.f.${f.path.split('.')[0] === 'stampsRequired' ? 'stamps' : f.path.split('.')[0]}`)}: {fieldError([f], f.path, tx)}</li>)}</ul>}
+        {!check.valid && <ul className="mt-2 list-disc ps-5 text-sm">{check.fields.map(f => <li key={f.path}>{tx(fieldLabelKey(f.path))}: {fieldError([f], f.path, tx) ?? tx('pc.fe.other')}</li>)}</ul>}
         <Button size="sm" variant="ghost" onClick={() => setN(x => x + 1)}>{tx('pc.check.run')}</Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">

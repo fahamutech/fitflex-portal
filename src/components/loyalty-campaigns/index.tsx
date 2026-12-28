@@ -10,19 +10,20 @@ import { Dashboard } from './dashboard';
 import { Builder } from './builder';
 import { Detail } from './detail';
 
-type View = { kind: 'dashboard' } | { kind: 'new' } | { kind: 'edit'; id: string } | { kind: 'detail'; id: string };
+type View = { kind: 'dashboard' } | { kind: 'new' } | { kind: 'edit'; id: string; field?: string | null } | { kind: 'detail'; id: string };
 /** ?g=<gym>&c=<campaign>&edit=1 or ?g=<gym>&new=1 — queries, not paths: the portal is a static export. The gym travels in
  * the link so a notice or a bookmark opens the campaign under its own gym. */
 const fromUrl = (): View => {
   const p = new URLSearchParams(window.location.search);
   const c = p.get('c');
   if (p.get('new') === '1') return { kind: 'new' };
-  if (c && p.get('edit') === '1') return { kind: 'edit', id: c };
+  // &f=<field>: opened from a required change (D-R129); the builder opens the step holding that field.
+  if (c && p.get('edit') === '1') return { kind: 'edit', id: c, field: p.get('f') };
   if (c) return { kind: 'detail', id: c };
   return { kind: 'dashboard' };
 };
 const urlOf = (v: View, g: string) => {
-  const q = v.kind === 'new' ? 'new=1' : v.kind === 'edit' ? `c=${encodeURIComponent(v.id)}&edit=1` : v.kind === 'detail' ? `c=${encodeURIComponent(v.id)}` : '';
+  const q = v.kind === 'new' ? 'new=1' : v.kind === 'edit' ? `c=${encodeURIComponent(v.id)}&edit=1${v.field ? `&f=${encodeURIComponent(v.field)}` : ''}` : v.kind === 'detail' ? `c=${encodeURIComponent(v.id)}` : '';
   return g ? `?g=${encodeURIComponent(g)}${q ? `&${q}` : ''}` : q ? `?${q}` : '';
 };
 const gymInUrl = () => new URLSearchParams(window.location.search).get('g') || '';
@@ -84,10 +85,10 @@ export function PartnerCampaigns() {
           {view.kind === 'dashboard' && <Dashboard key={gym.id} gymId={gym.id} settings={settings} onNew={() => go({ kind: 'new' }, gym.id)} onOpen={id => go({ kind: 'detail', id }, gym.id)} />}
           {view.kind === 'new' && <Builder key={`new-${gym.id}`} gymId={gym.id} campaignId={null} settings={settings}
             onBack={() => go({ kind: 'dashboard' })} onSaved={id => window.history.replaceState(null, '', `${window.location.pathname}${urlOf({ kind: 'edit', id }, gym.id)}`)} onDone={id => go({ kind: 'detail', id })} />}
-          {view.kind === 'edit' && <Builder key={`edit-${view.id}`} gymId={gym.id} campaignId={view.id} settings={settings}
+          {view.kind === 'edit' && <Builder key={`edit-${view.id}-${view.field ?? ''}`} gymId={gym.id} campaignId={view.id} settings={settings} focusField={view.field ?? null}
             onBack={() => go({ kind: 'detail', id: view.id })} onSaved={() => undefined} onDone={id => go({ kind: 'detail', id })} />}
           {view.kind === 'detail' && <Detail key={`d-${view.id}`} gymId={gym.id} campaignId={view.id} settings={settings}
-            onBack={() => go({ kind: 'dashboard' })} onEdit={() => go({ kind: 'edit', id: view.id })} />}
+            onBack={() => go({ kind: 'dashboard' })} onEdit={field => go({ kind: 'edit', id: view.id, field: field ?? null })} />}
         </>}
     </div>
   );

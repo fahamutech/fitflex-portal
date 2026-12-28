@@ -154,6 +154,12 @@ const en = {
   'om.err.displayName_required': 'Enter a name.',
   'om.err.startDate_and_endDate_required': 'The dates are missing. Try again.',
   'om.err.forbidden': 'You do not have permission to do this.',
+  // FBS-1.0b refusals (STRICT_GYM_SCOPE / STAFF_SESSION_REVOCATION), which used to show the generic message.
+  'om.err.not_your_gym': 'This gym is not one of yours. Choose one of your own gyms and try again.',
+  'om.err.trainer_not_at_your_gym': 'This trainer no longer works at any of your gyms.',
+  'om.staff.err.sharedWithOtherOwner': '{name} also works at a gym owned by someone else. Their permissions and account status apply at both gyms, so you can\'t change them here. You can still change their name and which of your gyms they work at.',
+  'om.staff.err.emailInUse': 'This email already belongs to a staff account that can\'t be added to your gym.',
+  'om.staff.reinstated': '{name} was added back on the FitFlex account they already had. They keep signing in with their own PIN, so the PIN you typed was not used.',
 } as const;
 
 // SWAHILI PLACEHOLDER (see the note at the top): English, pending native-speaker review.

@@ -1,0 +1,19 @@
+{
+  "//": "Used only by Playwright (see `tsconfig` in every playwright*.config.ts). `next dev` rewrites tsconfig.json when it starts with a build folder it has not seen (NEXT_DIST_DIR), and Playwright loading its test files at that moment read an empty file and stopped before running a test. Next.js never touches this file. Keep compilerOptions in step with tsconfig.json.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] }
+  }
+}

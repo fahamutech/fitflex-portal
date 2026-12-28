@@ -32,7 +32,59 @@ export type Terms = {
   rewardType?: string; passVisitsRequired?: number; passWindowDays?: number; welcomeCredits?: number; objective?: string | null;
   proposedEndsAt?: string | null; submittedAt?: string | null; decidedAt?: string | null; decisionReason?: string | null;
   requiredChanges?: { field?: string; message: string }[] | null; createdAt?: string;
+  rejectionCategory?: string | null; rejection?: Rejection | null;
 };
+/** D-R129: what the gym may read about a rejected version. `explanation` is null when no publishable text exists. */
+export type RequiredChange = { field: string | null; scope: 'field' | 'campaign'; message: string };
+export type Rejection = { category: string | null; explanation: string | null; explanationAvailable: boolean; requiredChanges: RequiredChange[]; legacy: boolean };
+export const REJECTION_CATEGORIES = ['information_unclear', 'reward_details', 'eligibility_rules', 'dates_duration', 'stock_or_cost', 'content_or_image', 'policy_compliance', 'other'];
+/**
+ * The rejection feedback of a terms version. The server's `rejection` is used as it is. An answer without one (an older
+ * backend) gives the structured changes only: free text is never shown unless the server says it was written for the gym.
+ */
+export function rejectionOf(t: Terms | null | undefined): Rejection | null {
+  if (!t || t.status !== 'rejected') return null;
+  if (t.rejection) return t.rejection;
+  return { category: null, explanation: null, explanationAvailable: false, legacy: true,
+    requiredChanges: (t.requiredChanges ?? []).map(r => ({ field: r.field ?? null, scope: r.field ? 'field' as const : 'campaign' as const, message: r.message })) };
+}
+/** Campaign fields a required change or a validation answer can name → the label key. Unknown fields get the generic label. */
+const FIELD_LABELS: Record<string, string> = {
+  name: 'pc.f.name', description: 'pc.f.description', rewardName: 'pc.f.rewardName', rewardDescription: 'pc.f.rewardDescription', terms: 'pc.f.terms',
+  rewardImageUrl: 'pc.fl.rewardImageUrl', qualifyingSources: 'pc.fl.qualifyingSources', eligibleCategories: 'pc.fl.eligibleCategories', stampsRequired: 'pc.f.stamps',
+  rewardValidityDays: 'pc.f.validity', estimatedCostTzs: 'pc.fl.estimatedCostTzs', visibility: 'pc.fl.visibility', passVisitsRequired: 'pc.f.passVisits',
+  passWindowDays: 'pc.fl.passWindowDays', welcomeCredits: 'pc.f.welcome', objective: 'pc.fl.objective', startsAt: 'pc.f.startsAt', endsAt: 'pc.f.endsAt',
+  inventoryTotal: 'pc.f.inventory', rewardType: 'pc.f.rewardType', version: 'pc.fl.version',
+};
+export const fieldLabelKey = (path: string | null | undefined): string => FIELD_LABELS[String(path ?? '').split('.')[0]] ?? 'pc.fl.other';
+/** Fields the builder can open directly (a required change links to them). */
+export const EDITABLE_FIELDS = ['name', 'description', 'rewardName', 'rewardDescription', 'terms', 'eligibleCategories', 'stampsRequired', 'rewardValidityDays',
+  'estimatedCostTzs', 'passVisitsRequired', 'passWindowDays', 'welcomeCredits', 'objective', 'startsAt', 'endsAt', 'inventoryTotal', 'rewardType'];
+
+/** D-R131: the single primary business status and what each restriction means. */
+export type PrimaryStatus = 'terminated' | 'fitflex_restricted' | 'termination_review' | 'gym_paused' | 'enrolment_closed' | 'active';
+export type Operations = { enrolment: boolean | null; earning: boolean | null; redemption: boolean | null };
+export type Standing = { primary: PrimaryStatus | null; restrictions: PrimaryStatus[]; operations: Operations; underReview: boolean };
+type StandingSource = { status: string; holdBy?: string | null; holdKind?: string | null; redemptionWhileHeld?: string | null; enrolmentClosed?: boolean; terminated?: boolean;
+  primaryStatus?: PrimaryStatus | null; restrictions?: PrimaryStatus[]; operations?: Operations; terminationReview?: { underReview: boolean; since: string | null } | null };
+/**
+ * The server's standing when it sends one; otherwise the same precedence worked out from the fields every backend
+ * sends (terminated > FitFlex restricted > [review: server only] > gym paused > enrolment closed > active).
+ */
+export function standingOf(c: StandingSource): Standing {
+  if (c.restrictions && c.operations) return { primary: c.primaryStatus ?? null, restrictions: c.restrictions, operations: c.operations, underReview: Boolean(c.terminationReview?.underReview) };
+  const running = ['active', 'paused'].includes(c.status);
+  const restrictions: PrimaryStatus[] = [];
+  if (c.terminated) restrictions.push('terminated');
+  if (c.status === 'paused' && c.holdBy && c.holdBy !== 'owner') restrictions.push('fitflex_restricted');
+  if (c.status === 'paused' && c.holdBy === 'owner') restrictions.push('gym_paused');
+  if (c.enrolmentClosed && running) restrictions.push('enrolment_closed');
+  const blocked = c.status === 'paused' && c.redemptionWhileHeld === 'blocked';
+  const operations: Operations = c.terminated ? { enrolment: false, earning: false, redemption: ['completed', 'cancelled'].includes(c.status) ? null : !blocked }
+    : running || c.status === 'closing' ? { enrolment: c.status === 'active' && !c.enrolmentClosed, earning: c.status === 'active', redemption: !blocked }
+      : { enrolment: null, earning: null, redemption: null };
+  return { primary: restrictions[0] ?? (c.status === 'active' ? 'active' : null), restrictions, operations, underReview: false };
+}
 export type Campaign = {
   id: string; gymId: string; status: string; displayStatus: string; holdBy?: string | null; holdKind?: string | null; endReason?: string | null;
   startsAt: string; endsAt: string; inventoryTotal: number; committedCount: number; version: number; createdAt?: string; updatedAt?: string;
@@ -41,6 +93,8 @@ export type Campaign = {
   holdReason?: string | null; holdReasonCategory?: string | null; redemptionWhileHeld?: string | null; attendanceCutoffAt?: string | null; finalisedAt?: string | null;
   enrolmentClosedAt?: string | null; enrolmentCloseCategory?: string | null; terminated?: boolean; terminatedAt?: string | null;
   passExposureReviewedInventory?: number | null; inventory?: Inventory;
+  // D-R131 / D-R132 (sent by backends that have them)
+  primaryStatus?: PrimaryStatus | null; restrictions?: PrimaryStatus[]; operations?: Operations; terminationReview?: { underReview: boolean; since: string | null } | null;
 };
 /** D-R117: the server's inventory breakdown (one source for partner and admin). committed = reserved + issued + under review + redeemed. */
 export type Inventory = {
@@ -65,6 +119,9 @@ export type OverviewRow = {
   id: string; status: string; displayStatus: string; name: Bi | null; rewardName: Bi | null; objective?: string | null; startsAt: string; endsAt: string;
   version: number; openChange?: string | null; activeMembers: number; inventory?: { total: number; committed: number; available: number } | null;
   inventoryWarning?: 'low' | 'critical' | 'full' | null; attention: string[];
+  holdBy?: string | null; holdKind?: string | null; enrolmentClosed?: boolean; terminated?: boolean; terminatedAt?: string | null; finalisedAt?: string | null;
+  outstandingCommitments?: number; primaryStatus?: PrimaryStatus | null; restrictions?: PrimaryStatus[]; operations?: Operations;
+  terminationReview?: { underReview: boolean; since: string | null } | null;
 };
 export type Overview = { gymId: string; asOf: string; totals: { campaigns: number; live: number; needsAttention: number; activeMembers: number; committed: number; available: number }; campaigns: OverviewRow[] };
 export type Settings = {
