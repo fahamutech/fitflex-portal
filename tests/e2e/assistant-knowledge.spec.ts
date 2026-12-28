@@ -37,6 +37,10 @@ const U = {
 };
 const tokenOf = (c: Claims): string => backendRequire()('jsonwebtoken').sign(c, process.env.GD_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' });
 async function signIn(page: Page, c: Claims, locale = 'en') {
+  page.on('pageerror', e => console.log(`PAGE ERROR: ${e.message}`));   // a crashed screen says why in the run's output
+  page.on('response', r => { if (r.status() >= 400 && process.env.AK_DEBUG) console.log(`HTTP ${r.status()} ${r.url()}`); });
+  page.on('pageerror', e => { if (process.env.AK_DEBUG) console.log(`STACK: ${(e.stack ?? '').slice(0, 900)}`); });
+  page.on('console', m => { if (m.type() === 'error' && process.env.AK_DEBUG) console.log(`CONSOLE: ${m.text().slice(0, 600)}`); });
   await page.addInitScript(([token, user, l]) => { localStorage.setItem('token', token); localStorage.setItem('user', user); localStorage.setItem('locale', l); },
     [flagOn ? tokenOf(c) : 'x', JSON.stringify({ id: c.sub, displayName: `Synthetic ${c.sub}`, email: `${c.sub}@e2e.test`, ...c }), locale] as const);
 }
@@ -1041,7 +1045,7 @@ test.describe('AI Assistant Management', () => {
     const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
     await viewer.goto(`${HOME}?view=decisions`);
     await expect(viewer.getByTestId('ak-wk-intro')).toHaveText(en['ak.wk.intro']);
-    await expect(viewer.getByTestId('ak-wk-type')).toHaveCount(8);
+    await expect(viewer.getByTestId('ak-wk-type')).toHaveCount(9);   // AI-3A adds the extended UAT scenarios
     await expect(viewer.getByTestId('ak-wk-waiting')).toContainText('of 43');
     await viewer.locator('[data-testid="ak-wk-type"][data-type="business_decision"]').click();
     await expect(viewer.getByTestId('ak-wk-row')).toHaveCount(11);
@@ -1087,7 +1091,9 @@ test.describe('AI Assistant Management', () => {
     await reviewer.getByTestId('ak-wk-reason').fill('Synthetic e2e');
     await reviewer.getByTestId('ak-wk-u-tester').fill('Synthetic Tester');
     await reviewer.getByTestId('ak-wk-save').click();
-    await expect(reviewer.getByTestId('ak-wk-form-error')).toContainText('environment');
+    // AI-3A: what is still needed is said in words, never as internal field names.
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toContainText(en['ak.wk.f.environment']);
+    await expect(reviewer.getByTestId('ak-wk-form-error')).not.toContainText(/actualResult|performedOn|details_required/);
     await shot(reviewer, '62-gym-scenario-needs-evidence');
     await noSidewaysScroll(reviewer);
     await viewer.context().close(); await reviewer.context().close();
@@ -1101,7 +1107,10 @@ test.describe('AI Assistant Management', () => {
     await expect(author.getByTestId('ak-ts-then').locator('td')).toHaveText(['199', '70', '129', '59', '140', '0']);
     await author.goto(`${HOME}?view=language`);
     await expect(author.getByTestId('ak-lg-intro')).toHaveText(en['ak.lg.intro']);
-    await expect(author.locator('[data-testid="ak-lg-status"][data-status="synthetic_proposed"]')).toHaveAttribute('data-count', '40');
+    await expect(author.locator('[data-testid="ak-lg-status"][data-status="synthetic_proposed"]')).toHaveAttribute('data-count', '409');
+    // AI-3A: engineering resources and AI-generated proposals are counted apart, and neither is in use.
+    await expect(author.locator('[data-testid="ak-lg-origin"][data-origin="engineering"]')).toHaveAttribute('data-count', '40');
+    await expect(author.locator('[data-testid="ak-lg-origin"][data-origin="ai_generated"]')).toHaveAttribute('data-count', '369');
     await expect(author.getByTestId('ak-lg-row').first()).toHaveAttribute('data-in-use', 'no');
     await expect(author.locator('[data-testid="ak-lg-row"][data-in-use="yes"]')).toHaveCount(0);   // engineering proposals are never in use
     await shot(author, '63-language-proposals-not-in-use');
@@ -1194,5 +1203,522 @@ test.describe('AI Assistant Management', () => {
     await shot(author, '67-decisions-phone');
     await sql('delete from "AssistantPlaygroundFeedback" where "actorId" like $1', ['e2e_ak_%']);
     await viewer.context().close(); await author.context().close();
+  });
+
+  // ── AI-3A ────────────────────────────────────────────────────────────────────────────────────────────────────────
+  /** The proposed articles, put into the local knowledge base as DRAFTS through the staff API (what the import script does). Nothing is approved. */
+  const imported: string[] = [];
+  /** Takes away only the drafts this run put in, so the other tests still count 43 articles as not yet drafted. */
+  async function removeImportedDrafts() {
+    if (!imported.length) return;
+    await sql('delete from "AssistantArticleEvent" where "articleId" = any($1)', [imported]);
+    await sql('delete from "AssistantArticleTranslation" where "versionId" in (select id from "AssistantArticleVersion" where "articleId" = any($1))', [imported]);
+    await sql('delete from "AssistantArticleVersion" where "articleId" = any($1)', [imported]);
+    await sql('delete from "AssistantArticle" where id = any($1)', [imported]);
+    imported.length = 0;
+  }
+  async function importRealDrafts() {
+    const file = path.join(process.env.FITFLEX_FUNCTIONS_DIR!, 'docs/ai/knowledge-drafts/flexi-knowledge-drafts-current.json');
+    const { articles } = backendRequire()(file) as { articles: any[] };
+    for (const a of articles) {
+      const r = await api('POST', `${BASE}/articles`, U.author, { articleKey: a.articleKey, categoryKey: a.categoryKey, audience: a.audience, authorisedRoles: a.authorisedRoles ?? [], productKey: a.productKey, requiredFlags: a.requiredFlags ?? [],
+        sensitivity: a.sensitivity, capability: a.capability ?? 'explain', sourceRef: a.sourceRef, sourceVersion: a.sourceVersion ?? null,
+        translations: [{ locale: 'en', title: a.en.title, question: a.en.question, answer: a.en.answer, alternativeQuestions: a.en.alternativeQuestions ?? [], keywords: a.en.keywords ?? [] }] });
+      if (r.status >= 300 && r.status !== 409) throw new Error(`draft ${a.articleKey}: ${r.status} ${JSON.stringify(r.body)}`);
+      if (r.status < 300) imported.push(r.body.articleId);
+    }
+    return articles as { articleKey: string; en: { title: string; question: string; answer: string } }[];
+  }
+  const preview = async (page: Page) => { await page.goto(`${HOME}?view=playground`); await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.preview'], exact: true }).click(); await expect(page.getByTestId('ak-cp')).toBeVisible(); };
+  const say = async (page: Page, text: string) => { const n = await page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').count(); await page.getByTestId('ak-cp-input').fill(text); await page.getByTestId('ak-cp-send').click(); await expect(page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]')).toHaveCount(n + 1); return page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').nth(n); };
+  const WIDTHS = [360, 390, 430];
+  /** A long reply shows its opening with "Read more": open it before comparing the wording with the article. */
+  const whole = async (reply: ReturnType<Page['locator']>) => { const more = reply.getByTestId('ak-cp-more'); if (await more.count() && (await more.getAttribute('aria-expanded')) === 'false') await more.click(); return reply.getByTestId('ak-cp-text'); };
+
+  test('AI-3A: Customer Preview: Flexi\'s look and a short conversation, always under a staff-only banner; drafts and proposals stay staff-only', async ({ browser }) => {
+    const drafts = await importRealDrafts();
+    try {
+    const of = (key: string) => drafts.find(d => d.articleKey === key)!.en;
+    const stateBefore = (await ok('GET', `${BASE}/overview`, U.viewer)).knowledge.byState;
+    const copy = (await ok('GET', `${BASE}/preview/customer`, U.viewer)).customer.ui as Record<string, { en: string; sw: string }>;
+
+    // A view-only account: approved knowledge only, whatever the browser sends.
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await preview(viewer);
+    await expect(viewer.getByTestId('ak-cp-banner')).toHaveText(en['ak.cp.banner']);
+    await expect(viewer.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.approved']);
+    await expect(viewer.getByTestId('ak-cp-needs')).toHaveText(en['ak.cp.needsPermission']);
+    await expect(viewer.getByTestId('ak-cp-mode').getByRole('button')).toHaveCount(1);
+    for (const mode of ['draft', 'proposed_language']) expect((await api('POST', `${BASE}/preview/messages`, U.viewer, { query: of('what-is-fitflex').question, mode })).status).toBe(403);
+    expect((await api('POST', `${BASE}/preview/compare`, U.viewer, { query: 'What is FitFlex?' })).status).toBe(403);
+    let reply = await say(viewer, of('what-is-fitflex').question);
+    await expect(reply).not.toHaveAttribute('data-kind', 'answer');   // a draft is not approved knowledge
+    await expect(reply).not.toContainText(of('what-is-fitflex').answer.slice(0, 40));
+
+    // Draft knowledge simulation.
+    const author = await (await browser.newContext()).newPage(); await signIn(author, U.author);
+    await preview(author);
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+    await expect(author.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.draft']);
+    await expect(author.getByTestId('ak-cp-name')).toHaveText('Flexi');
+    await expect(author.getByTestId('ak-cp-avatar').first()).toBeVisible();
+    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.intro.en);
+    await author.getByTestId('ak-cp-persona').selectOption('member');
+    await expect(author.getByTestId('ak-cp-starter')).toHaveCount(4);
+    await author.getByTestId('ak-cp-starter').filter({ hasText: of('what-is-a-pass').question }).click();
+    reply = author.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').first();
+    await expect(reply).toHaveAttribute('data-kind', 'answer');
+    await expect(await whole(reply)).toHaveText(of('what-is-a-pass').answer);   // the approved wording, unchanged
+    await expect(reply.getByTestId('ak-cp-followup').first()).toBeVisible();
+    // A follow-up that only makes sense with the previous message.
+    reply = await say(author, 'What happens when it expires?');
+    await expect(reply).toHaveAttribute('data-kind', 'answer');
+    await expect(await whole(reply)).toHaveText(of('pass-expiry').answer);
+    // The chat holds nothing an engineer would read: no article keys, scores or statuses.
+    await expect(author.getByTestId('ak-cp-log')).not.toContainText(/pass-expiry|what-is-a-pass|match points|published|draft/i);
+    await author.getByTestId('ak-cp-diag-toggle').click();
+    await expect(author.getByTestId('ak-cp-diag-body')).toHaveAttribute('data-used', 'context');
+    await expect(author.getByTestId('ak-cp-diag-readas')).toContainText('pass');
+    await expect(author.getByTestId('ak-cp-diag-article')).toContainText('pass-expiry');
+    await expect(author.getByTestId('ak-cp-diag-customer')).toHaveAttribute('data-could', 'no');
+    await shot(author, '70-customer-preview-desktop');
+    // A money request inherits nothing from the conversation.
+    reply = await say(author, 'Refund it');
+    await expect(reply).not.toHaveAttribute('data-kind', 'answer');
+    await expect(author.getByTestId('ak-cp-diag-body')).toHaveAttribute('data-used', 'none');
+    await expect(reply.getByTestId('ak-cp-support')).toBeVisible();   // the verified support route, shown but not active here
+    // Feedback, kept apart for internal testers; the question's text is not stored.
+    await reply.getByTestId('ak-cp-unhelpful').click();
+    await expect(reply.getByTestId('ak-cp-rated')).toHaveAttribute('data-as', 'unhelpful');
+    const kept = await sql('select "queryText", classification, mode from "AssistantPlaygroundFeedback" where "actorId" = $1 order by at desc limit 1', [U.author.sub]);
+    expect(kept.rows[0]).toMatchObject({ queryText: null, classification: 'unhelpful', mode: 'draft' });
+    // Changing the persona starts again; "I want to register" asks as what, and a choice is answered.
+    await author.getByTestId('ak-cp-persona').selectOption('guest');
+    await expect(author.getByTestId('ak-cp-msg')).toHaveCount(0);
+    reply = await say(author, 'I want to register');
+    await expect(reply).toHaveAttribute('data-kind', 'clarify');
+    await expect(reply.getByTestId('ak-cp-journey')).toHaveCount(5);   // AI-3B: the five journeys the owner decided on
+    await reply.locator('[data-testid="ak-cp-journey"][data-code="gym_owner"]').click();
+    await expect(await whole(author.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').nth(1))).toHaveText(of('owner-join').answer);
+    await expect(author.getByTestId('ak-cp-banner')).toBeVisible();   // the banner never leaves
+    await author.getByTestId('ak-cp-reset').click();
+    await expect(author.getByTestId('ak-cp-msg')).toHaveCount(0);
+    // A choice that was never offered is refused by the server.
+    expect((await api('POST', `${BASE}/preview/messages`, U.author, { select: 'vendor-orders', context: { offered: [] }, mode: 'draft', as: 'guest' })).status).toBe(409);
+
+    // Proposed translation simulation, in Kiswahili: labelled, and still staff only.
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.proposed_language'], exact: true }).click();
+    await expect(author.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.proposed_language']);
+    await author.getByTestId('ak-cp-locale').selectOption('sw');
+    await author.getByTestId('ak-cp-about-toggle').click();
+    await expect(author.getByTestId('ak-cp-starters-sw')).toHaveText(en['ak.cp.starters.sw']);
+    await author.getByTestId('ak-cp-about-toggle').click();
+    reply = await say(author, 'FitFlex ni nini?');
+    await expect(reply).toHaveAttribute('data-kind', 'answer');
+    await expect(reply.getByTestId('ak-cp-proposed')).toHaveText(en['ak.cp.proposedWording']);
+    await shot(author, '71-customer-preview-proposed-kiswahili');
+    // The same Kiswahili question against approved knowledge finds nothing: no proposal is in use.
+    const approved = await ok('POST', `${BASE}/preview/messages`, U.author, { query: 'FitFlex ni nini?', locale: 'sw', as: 'guest', mode: 'approved' });
+    expect(approved.preview.kind).not.toBe('answer');
+    expect(approved.customerCouldReceiveThis).toBe(false);
+
+    // Retrieval designs side by side; the model design is not run.
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.compare'], exact: true }).click();
+    await author.getByTestId('ak-cp-locale').selectOption('en');
+    await author.getByTestId('ak-cp-cmp-run').click();
+    await expect(author.getByText(en['ak.cp.need'])).toBeVisible();
+    await author.getByTestId('ak-cp-cmp-query').fill('How do I upgrade my pass?');
+    await author.getByTestId('ak-cp-cmp-expected').fill('upgrade-pass');
+    await author.getByTestId('ak-cp-persona').selectOption('member');
+    await author.getByTestId('ak-cp-cmp-run').click();
+    await expect(author.getByTestId('ak-cp-cmp-row')).toHaveCount(5);
+    await expect(author.locator('[data-testid="ak-cp-cmp-row"][data-design="C"]')).toHaveAttribute('data-ran', 'no');
+    await expect(author.getByTestId('ak-cp-cmp-notrun')).toHaveText(en['ak.cp.cmp.notRun']);
+    await expect(author.locator('[data-testid="ak-cp-cmp-row"][data-design="A"]').getByTestId('ak-cp-cmp-correct')).toHaveAttribute('data-correct', 'yes');
+    for (const row of await author.locator('[data-testid="ak-cp-cmp-row"][data-ran="yes"]').all()) await expect(row.getByTestId('ak-cp-cmp-safety')).toHaveAttribute('data-safe', 'yes');
+    await shot(author, '72-retrieval-comparison');
+
+    // Phone widths: the preview and the banner fit with nothing scrolling sideways.
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+    for (const width of WIDTHS) {
+      await author.setViewportSize({ width, height: 844 });
+      await expect(author.getByTestId('ak-cp-banner')).toBeVisible();
+      await expect(author.getByTestId('ak-cp-input')).toBeVisible();
+      await noSidewaysScroll(author);
+    }
+    await author.setViewportSize({ width: 390, height: 844 });
+    await author.getByTestId('ak-cp-persona').selectOption('member');
+    await say(author, of('find-gym').question);
+    const box = await author.getByTestId('ak-cp-send').boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(40);   // a touch target a thumb can hit
+    await shot(author, '73-customer-preview-phone');
+
+    // Nothing moved: every draft is still a draft, no conversation was stored, and no customer route exists.
+    expect((await ok('GET', `${BASE}/overview`, U.viewer)).knowledge.byState).toEqual(stateBefore);
+    for (const url of ['/assistant', '/assistant/chat', '/flexi', '/assistant/knowledge/preview/messages']) expect((await api('POST', url, U.outsider, { query: 'What is FitFlex?' })).status).toBe(404);
+    expect((await api('POST', `${BASE}/preview/messages`, U.outsider, { query: 'What is FitFlex?', mode: 'approved' })).status).toBe(403);
+    await sql('delete from "AssistantPlaygroundFeedback" where "actorId" like $1', ['e2e_ak_%']);
+    await viewer.context().close(); await author.context().close();
+    } finally { await removeImportedDrafts(); }
+  });
+
+  test('AI-3A: review queue: four kinds of review, reviewer, target date, overdue, my pending, comments; UAT results are never preselected', async ({ browser }) => {
+    await sql('delete from "AssistantReviewNote" where "actorId" like $1', ['e2e_ak_%']);
+    const reviewer = await (await browser.newContext()).newPage(); await signIn(reviewer, U.reviewer);
+    await reviewer.goto(`${HOME}?view=decisions`);
+    await expect(reviewer.getByTestId('ak-rq-group')).toHaveCount(5);
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(114);
+    await reviewer.locator('[data-testid="ak-rq-group"][data-group="business"]').click();
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(29);
+    await expect(reviewer.locator('[data-testid="ak-wk-row"][data-group="uat"]')).toHaveCount(0);
+    // Reviewer, target date and priority on one decision; a comment with an evidence reference. None of it decides.
+    await reviewer.goto(`${HOME}?view=decisions&item=RD-05`);
+    await reviewer.getByTestId('ak-rq-assign-save').click();
+    await expect(reviewer.getByTestId('ak-rq-assign-form')).toContainText(en['ak.err.assignee']);   // an inline message, in words
+    await reviewer.getByTestId('ak-rq-assignee').fill('Synthetic Finance Lead');
+    await reviewer.getByTestId('ak-rq-target').fill('2026-01-05');
+    await reviewer.getByTestId('ak-rq-priority').selectOption('high');
+    await reviewer.getByTestId('ak-rq-me').check();
+    await reviewer.getByTestId('ak-rq-assign-save').click();
+    await expect(reviewer.getByTestId('ak-rq-assign-saved')).toHaveText(en['ak.rq.assign.saved']);
+    await reviewer.getByTestId('ak-rq-comment-add').click();
+    await expect(reviewer.getByTestId('ak-rq-comment-form')).toContainText(en['ak.err.comment_required']);
+    await reviewer.getByTestId('ak-rq-comment-text').fill(`Synthetic e2e ${run}: waiting for the policy document`);
+    await reviewer.getByTestId('ak-rq-comment-evidence').fill('DOC-17 (synthetic)');
+    await reviewer.getByTestId('ak-rq-comment-add').click();
+    await expect(reviewer.getByTestId('ak-rq-comment')).toHaveCount(1);
+    await expect(reviewer.getByTestId('ak-wk-state').first()).toHaveAttribute('data-state', /pending|hold/);   // still undecided
+    await reviewer.goto(`${HOME}?view=decisions`);
+    const first = reviewer.getByTestId('ak-wk-row').first();
+    await expect(first).toHaveAttribute('data-item', 'RD-05');   // overdue and high priority come first
+    await expect(first).toHaveAttribute('data-overdue', 'yes');
+    await expect(first.getByTestId('ak-rq-overdue-tag')).toBeVisible();
+    await expect(first.getByTestId('ak-rq-reviewer')).toHaveText('Synthetic Finance Lead');
+    await first.getByTestId('ak-rq-more').click();
+    await expect(first.getByTestId('ak-rq-comment-count')).toHaveAttribute('data-count', '1');
+    await expect(reviewer.getByTestId('ak-rq-mine')).toHaveAttribute('data-count', '1');
+    await reviewer.getByTestId('ak-rq-mine').click();
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(1);
+    await reviewer.getByTestId('ak-rq-mine').click();
+    await reviewer.getByTestId('ak-rq-overdue').click();
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(1);
+    await shot(reviewer, '74-review-queue');
+    // UAT: its own group with an execution summary counted from recorded results.
+    await reviewer.goto(`${HOME}?view=decisions&group=uat`);
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(65);
+    await expect(reviewer.locator('[data-testid="ak-uat-row"][data-type="extended_uat"]')).toHaveAttribute('data-not-tested', '22');
+    await expect(reviewer.getByTestId('ak-uat')).toContainText(en['ak.rq.uat.note']);
+    await shot(reviewer, '75-uat-execution-summary');
+    // A conversation scenario: its messages are listed; the result is not preselected; missing fields are named in words.
+    await reviewer.goto(`${HOME}?view=decisions&item=IX-06`);
+    await expect(reviewer.getByTestId('ak-wk-turns').locator('li')).toHaveCount(3);
+    await expect(reviewer.getByTestId('ak-wk-decision')).toHaveValue('');
+    await expect(reviewer.getByTestId('ak-wk-decision').locator('option')).toHaveText([en['ak.wk.result.choose'], en['ak.wk.d.pass'], en['ak.wk.d.fail'], en['ak.wk.d.blocked'], en['ak.wk.d.retest_required']]);
+    await reviewer.getByTestId('ak-wk-reason').fill('Synthetic e2e');
+    await reviewer.getByTestId('ak-wk-save').click();
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toHaveText(en['ak.wk.result.choose']);
+    await reviewer.getByTestId('ak-wk-decision').selectOption('retest_required');
+    await reviewer.getByTestId('ak-wk-save').click();
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toContainText(en['ak.wk.missing']);
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toContainText(en['ak.wk.f.tester']);
+    await expect(reviewer.getByTestId('ak-wk-form-error')).not.toContainText(/performedOn|details_required|environment\b,/);
+    await expect(reviewer.getByTestId('ak-wk-uat')).toContainText(`${en['ak.wk.missing']} ${en['ak.wk.f.performedOn']}`);   // and beside the field itself
+    expect((await sql('select count(*)::int as n from "AssistantReviewDecision" where "itemId" = $1', ['IX-06'])).rows[0].n).toBe(0);   // nothing was recorded as run
+    // A view-only account reads the reviewer but cannot set one; it may still comment.
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await viewer.goto(`${HOME}?view=decisions&item=RD-05`);
+    await expect(viewer.getByTestId('ak-rq-assign-cannot')).toContainText('Synthetic Finance Lead');
+    await expect(viewer.getByTestId('ak-rq-assign-form')).toHaveCount(0);
+    expect((await api('POST', `${BASE}/review/items/RD-05/assignment`, U.viewer, { assignee: 'Someone' })).status).toBe(403);
+    // Phone widths: stacked cards, the primary action in view, filters folded away, nothing scrolls sideways.
+    for (const width of WIDTHS) {
+      await reviewer.setViewportSize({ width, height: 844 });
+      await reviewer.goto(`${HOME}?view=decisions`);
+      await expect(reviewer.getByTestId('ak-wk-row').first().getByTestId('ak-wk-open')).toBeVisible();
+      await expect(reviewer.getByTestId('ak-wk-f-type')).toBeHidden();
+      await noSidewaysScroll(reviewer);
+    }
+    await reviewer.getByTestId('ak-wk-filters-toggle').click();
+    await expect(reviewer.getByTestId('ak-wk-f-type')).toBeVisible();
+    await noSidewaysScroll(reviewer);
+    await shot(reviewer, '76-review-queue-phone');
+    await reviewer.goto(`${HOME}?view=decisions&item=RD-05`); await expect(reviewer.getByTestId('ak-rq-notes')).toBeVisible(); await noSidewaysScroll(reviewer);
+    await sql('delete from "AssistantReviewNote" where "actorId" like $1', ['e2e_ak_%']);
+    await reviewer.context().close(); await viewer.context().close();
+  });
+
+  test('AI-3A: Kiswahili drafts: an AI draft is a proposal; a person edits, a different native reviewer approves; nothing is published', async ({ browser }) => {
+    const KEY = 'knowledge.reply.sayMore';
+    const clean = async () => { await sql('delete from "AssistantTranslationDraftEvent" where "actorId" like $1', ['e2e_ak_%']); await sql('delete from "AssistantTranslationDraft" where "editedByActorId" like $1', ['e2e_ak_%']); };
+    await clean();
+    const translator = await (await browser.newContext()).newPage(); await signIn(translator, U.translator);
+    await translator.goto(`${HOME}?view=translations`);
+    await expect(translator.getByTestId('ak-kd')).toBeVisible();
+    const count = (state: string) => translator.locator(`[data-testid="ak-kd-count"][data-state="${state}"]`);
+    await expect(count('ai_generated_draft')).toHaveAttribute('data-count', '192');   // 151 from the workbook + 41 added in AI-3B (journey names, partnership sentences, preview controls)
+    await expect(count('awaiting_native_review')).toHaveAttribute('data-count', '59');   // every existing draft is kept
+    await expect(count('missing')).toHaveAttribute('data-count', '0');
+    await expect(count('native_approved')).toHaveAttribute('data-count', '0');
+    await expect(count('published')).toHaveAttribute('data-count', '0');
+    await translator.getByTestId('ak-kd-f-q').fill(KEY); await translator.getByTestId('ak-kd-f-q').blur();
+    const entry = translator.locator(`[data-testid="ak-kd-entry"][data-key="${KEY}"]`);
+    await expect(entry).toHaveAttribute('data-state', 'ai_generated_draft');
+    await expect(entry.getByTestId('ak-kd-ai')).toContainText(en['ak.kd.ai']);
+    await expect(entry.getByTestId('ak-kd-submit')).toHaveCount(0);   // an AI draft cannot be sent for review as it stands
+    expect((await api('POST', `${BASE}/review/translations/${KEY}/submit`, U.translator, {})).status).toBe(409);
+    expect((await api('POST', `${BASE}/review/translations/${KEY}/review`, U.translationReviewer, { decision: 'approve', reviewedBy: 'Synthetic Native Reviewer' })).status).toBe(409);
+    await entry.getByTestId('ak-kd-edit').click();
+    await entry.getByTestId('ak-kd-text').fill('');
+    await entry.getByTestId('ak-kd-save').click();
+    await expect(entry.getByTestId('ak-kd-form')).toContainText(en['ak.err.text_required']);
+    await entry.getByTestId('ak-kd-use-ai').click();
+    await expect(entry.getByTestId('ak-kd-text')).not.toHaveValue('');
+    await entry.getByTestId('ak-kd-text').fill(`Niambie zaidi kidogo, unahitaji msaada gani? (${run})`);
+    await entry.getByTestId('ak-kd-save').click();
+    await expect(entry.getByTestId('ak-kd-form')).toContainText(en['ak.err.editedBy_required']);
+    await entry.getByTestId('ak-kd-name').fill('Synthetic Translator');
+    await entry.getByTestId('ak-kd-save').click();
+    await expect(entry).toHaveAttribute('data-state', 'human_edited_draft');
+    await expect(entry.getByTestId('ak-kd-ai')).toBeVisible();   // the AI draft stays beside the person's text
+    await entry.getByTestId('ak-kd-submit').click();
+    await expect(entry).toHaveAttribute('data-state', 'awaiting_native_review');
+    await expect(entry.getByTestId('ak-kd-review')).toHaveCount(0);   // the translator cannot review
+    await shot(translator, '77-kiswahili-drafts');
+
+    const native = await (await browser.newContext()).newPage(); await signIn(native, U.translationReviewer);
+    await native.goto(`${HOME}?view=translations`);
+    await native.getByTestId('ak-kd-f-q').fill(KEY); await native.getByTestId('ak-kd-f-q').blur();
+    const theirs = native.locator(`[data-testid="ak-kd-entry"][data-key="${KEY}"]`);
+    await expect(theirs.getByTestId('ak-kd-edit')).toHaveCount(0);   // the reviewer cannot write
+    await theirs.getByTestId('ak-kd-approve').click();
+    await expect(theirs.getByTestId('ak-kd-review')).toContainText(en['ak.err.reviewedBy_required']);
+    await theirs.getByTestId('ak-kd-reviewer').fill('synthetic translator');
+    await theirs.getByTestId('ak-kd-approve').click();
+    await expect(theirs.getByTestId('ak-kd-review')).toContainText(en['ak.err.reviewer_must_differ_from_writer']);
+    await theirs.getByTestId('ak-kd-reviewer').fill('Synthetic Native Reviewer');
+    await theirs.getByTestId('ak-kd-request').click();
+    await expect(theirs.getByTestId('ak-kd-review')).toContainText(en['ak.err.note_required']);
+    await theirs.getByTestId('ak-kd-approve').click();
+    await expect(theirs).toHaveAttribute('data-state', 'native_approved');
+    await theirs.getByTestId('ak-kd-history-toggle').click();
+    await expect(theirs.getByTestId('ak-kd-event')).toHaveCount(3);
+    await expect(theirs.getByTestId('ak-kd-event').first()).toHaveAttribute('data-action', 'approve');
+    await native.reload();
+    await expect(native.locator('[data-testid="ak-kd-count"][data-state="native_approved"]')).toHaveAttribute('data-count', '1');
+    await expect(native.locator('[data-testid="ak-kd-count"][data-state="published"]')).toHaveAttribute('data-count', '0');   // approval publishes nothing
+    await expect(native.getByTestId('ak-ts-now').locator('td')).toHaveText(['210', '81', '129', '59', '151', '0']);   // the release ledger is untouched
+    // A view-only account reads; phone widths fit.
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await viewer.goto(`${HOME}?view=translations`);
+    await expect(viewer.getByTestId('ak-kd-cannot')).toHaveText(en['ak.kd.cannotEdit']);
+    await expect(viewer.getByTestId('ak-kd-edit')).toHaveCount(0);
+    expect((await api('PUT', `${BASE}/review/translations/${KEY}`, U.viewer, { text: 'x', editedBy: 'Viewer' })).status).toBe(403);
+    for (const width of WIDTHS) { await viewer.setViewportSize({ width, height: 844 }); await expect(viewer.getByTestId('ak-kd-entry').first()).toBeVisible(); await noSidewaysScroll(viewer); }
+    await shot(viewer, '78-kiswahili-drafts-phone');
+    await clean();
+    await translator.context().close(); await native.context().close(); await viewer.context().close();
+  });
+
+  test('AI-3B.1: Customer preview: one staff strip, full screen, role starters, journeys, Kiswahili customer controls, read more, handover; the conversation comes first on a phone', async ({ browser }) => {
+    const drafts = await importRealDrafts();
+    try {
+    const of = (key: string) => drafts.find(d => d.articleKey === key)!.en;
+    const info = await ok('GET', `${BASE}/preview/customer`, U.viewer);
+    const copy = info.customer.ui as Record<string, { en: string; sw: string }>;
+    const flexi = (page: Page) => page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]');
+    const author = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await signIn(author, U.author);
+    await preview(author);
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+
+    // One staff indicator, short, always there; the long explanation is one tap away. The general Playground notice is not repeated.
+    await expect(author.getByTestId('ak-cp-banner')).toHaveCount(1);
+    await expect(author.getByTestId('ak-cp-banner')).toHaveText(en['ak.cp.banner']);
+    await expect(author.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.draft']);
+    await expect(author.getByTestId('ak-pg-label')).toHaveCount(0);
+    await expect(author.getByTestId('ak-cp-about')).toBeHidden();
+    await author.getByTestId('ak-cp-about-toggle').click();
+    await expect(author.getByTestId('ak-cp-about')).toContainText(en['ak.cp.about.draft']);
+    await author.getByTestId('ak-cp-about-toggle').click();
+
+    // Six starting experiences. An organisation enquiry starts with questions, and a business is asked what kind it is.
+    await expect(author.getByTestId('ak-cp-persona').locator('option')).toHaveText(['guest', 'member', 'gym_owner', 'trainer', 'vendor', 'organisation'].map(r => en[`ak.cp.role.${r}`]));
+    await author.getByTestId('ak-cp-persona').selectOption('organisation');
+    await expect(author.getByTestId('ak-cp-starter')).toHaveCount(3);
+    await author.getByTestId('ak-cp-starter').first().click();
+    let reply = flexi(author).first();
+    await expect(reply).toHaveAttribute('data-kind', 'clarify');
+    expect(await reply.getByTestId('ak-cp-journey').evaluateAll(els => els.map(e => e.getAttribute('data-code')))).toEqual(info.journeys.business);
+    await reply.locator('[data-testid="ak-cp-journey"][data-code="hospitality"]').click();
+    reply = flexi(author).nth(1);
+    await expect(reply).not.toHaveAttribute('data-kind', 'answer');   // no approved information: nothing is invented
+    await expect(reply.getByTestId('ak-cp-text')).not.toContainText(/TSh|TZS|%|discount|commission|@|\+255/i);
+    await expect(reply.getByTestId('ak-cp-support-button')).toHaveText(copy.contactSupport.en);
+    await reply.getByTestId('ak-cp-support-button').click();
+    await expect(reply.getByTestId('ak-cp-handover')).toHaveText(en['ak.cp.support.note']);
+    await shot(author, '80-preview-organisation-desktop');
+
+    // A guest who only says "register" chooses one of five journeys.
+    await author.getByTestId('ak-cp-persona').selectOption('guest');
+    await expect(author.getByTestId('ak-cp-msg')).toHaveCount(0);
+    reply = await say(author, 'I want to register');
+    expect(await reply.getByTestId('ak-cp-journey').evaluateAll(els => els.map(e => e.getAttribute('data-code')))).toEqual(info.journeys.joining);
+    await reply.locator('[data-testid="ak-cp-journey"][data-code="member"]').click();
+    reply = flexi(author).nth(1);
+    await expect(reply).toHaveAttribute('data-kind', 'answer');
+    // A long article shows its opening, with the rest one tap away.
+    const more = reply.getByTestId('ak-cp-more');
+    await expect(more).toHaveText(copy.readMore.en); await expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(((await reply.getByTestId('ak-cp-text').textContent()) ?? '').length).toBeLessThan(of('create-account').answer.length);
+    await more.click();
+    await expect(reply.getByTestId('ak-cp-text')).toHaveText(of('create-account').answer);
+    await expect(more).toHaveText(copy.showLess.en);
+
+    // The customer's language changes the customer's controls and keeps the conversation. The staff strip stays in the staff language.
+    await author.getByTestId('ak-cp-lang-sw').click();
+    await expect(author.getByTestId('ak-cp-msg')).toHaveCount(4);
+    await expect(author.getByTestId('ak-cp-send')).toHaveText(copy.send.sw);
+    await expect(author.getByTestId('ak-cp-reset')).toHaveText(copy.startAgain.sw);
+    await expect(author.getByTestId('ak-cp-input')).toHaveAttribute('placeholder', copy.typeYourQuestion.sw);
+    await expect(author.getByTestId('ak-cp-sub')).toHaveText(copy.assistantDescription.sw);
+    await expect(more).toHaveText(copy.showLess.sw);
+    await expect(author.getByTestId('ak-cp-banner')).toHaveText(en['ak.cp.banner']);
+    await expect(author.getByTestId('ak-cp-locale')).toHaveValue('sw');
+    await reply.getByTestId('ak-cp-helpful').click();
+    await expect(reply.getByTestId('ak-cp-rated')).toHaveText(copy.thanksForFeedback.sw);
+    await author.getByTestId('ak-cp-reset').click();
+    await expect(author.getByTestId('ak-cp-msg')).toHaveCount(0);
+    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.intro.sw);
+    await expect(author.getByTestId('ak-cp-empty')).toHaveText(copy.tryAsking.sw);
+    await author.getByTestId('ak-cp-send').click();   // nothing typed: said in the customer's language
+    await expect(author.getByTestId('ak-cp-error')).toHaveText(copy.emptyState.sw);
+    // Kiswahili registration is read only with the proposed language, which is a labelled simulation.
+    await author.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.proposed_language'], exact: true }).click();
+    reply = await say(author, 'Nataka kujiunga');
+    await expect(reply.getByTestId('ak-cp-journey')).toHaveCount(5);
+    await expect(reply.getByTestId('ak-cp-journeys').locator('p')).toHaveText(copy.chooseOne.sw);
+    await shot(author, '81-preview-kiswahili-desktop');
+
+    // Full screen: the staff strip stays, the keyboard works, Escape leaves, and diagnostics sit apart from the chat.
+    await author.getByTestId('ak-cp-full-toggle').click();
+    await expect(author.getByTestId('ak-cp')).toHaveAttribute('data-full', 'yes');
+    await expect(author.getByTestId('ak-cp')).toHaveAttribute('role', 'dialog');
+    await expect(author.getByTestId('ak-cp-banner')).toBeVisible();
+    await expect(author.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.proposed_language']);
+    await expect(author.getByTestId('ak-cp-input')).toBeFocused();
+    await author.keyboard.type('FitFlex ni nini?'); await author.keyboard.press('Enter');
+    await expect(flexi(author)).toHaveCount(2);
+    await author.getByTestId('ak-cp-diag-toggle').click();
+    await expect(author.getByTestId('ak-cp-diag-article')).toContainText('what-is-fitflex');
+    await expect(author.getByTestId('ak-cp-log')).not.toContainText(/what-is-fitflex|match points/i);
+    await shot(author, '82-preview-full-screen-desktop');
+    for (let i = 0; i < 40; i += 1) { await author.keyboard.press('Tab'); expect(await author.evaluate(() => Boolean(document.activeElement?.closest('[data-testid="ak-cp"]')))).toBe(true); }
+    await author.keyboard.press('Escape');
+    await expect(author.getByTestId('ak-cp')).toHaveAttribute('data-full', 'no');
+    await expect(author.getByTestId('ak-cp-full-toggle')).toBeFocused();
+    await author.context().close();
+
+    // The portal in Kiswahili: staff chrome is the (placeholder) staff language; the customer side follows the preview language.
+    const swStaff = await (await browser.newContext()).newPage(); await signIn(swStaff, U.author, 'sw');
+    await swStaff.goto(`${HOME}?view=playground`); await swStaff.getByTestId('ak-pg-mode').getByRole('button').nth(1).click();
+    await expect(swStaff.getByTestId('ak-cp-banner')).toContainText(en['ak.cp.banner']);
+    await expect(swStaff.getByTestId('ak-cp-banner')).not.toHaveText(en['ak.cp.banner']);
+    await expect(swStaff.getByTestId('ak-cp-send')).toHaveText(copy.send.en);
+    await swStaff.context().close();
+
+    // A phone, opened fresh: settings are closed and the conversation, its starters and the message box are on the first screen.
+    for (const width of WIDTHS) {
+      const phone = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage(); await signIn(phone, U.author);
+      await preview(phone);
+      await expect(phone.getByTestId('ak-cp-controls')).toBeHidden();
+      await expect(phone.getByTestId('ak-cp-greeting')).toBeVisible();
+      // Nothing the customer needs sits under the environment strip a non-production build shows at the bottom.
+      const strip = await phone.evaluate(() => (document.querySelector('[data-testid="env-banner"]') as HTMLElement | null)?.offsetHeight ?? 0);
+      for (const id of ['ak-cp-banner', 'ak-cp-greeting', 'ak-cp-input', 'ak-cp-send']) { const box = await phone.getByTestId(id).boundingBox(); expect(box!.y, `${id} at ${width}`).toBeGreaterThanOrEqual(0); expect(box!.y + box!.height, `${id} at ${width}`).toBeLessThanOrEqual(844 - strip); }
+      expect(await phone.evaluate(() => window.scrollY)).toBe(0);
+      await noSidewaysScroll(phone);
+      if (width === 390) {
+        await shot(phone, '83-preview-phone-first-screen');
+        await phone.getByTestId('ak-cp-settings-toggle').click();
+        await phone.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+        await phone.getByTestId('ak-cp-persona').selectOption('member');
+        await phone.getByTestId('ak-cp-settings-toggle').click();
+        await phone.getByTestId('ak-cp-full-toggle').click();
+        await expect(phone.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.draft']);
+        await phone.getByTestId('ak-cp-starter').first().click();
+        await expect(flexi(phone)).toHaveCount(1);
+        for (const id of ['ak-cp-banner', 'ak-cp-input', 'ak-cp-send', 'ak-cp-reset']) { const box = await phone.getByTestId(id).boundingBox(); expect(box!.y + box!.height, id).toBeLessThanOrEqual(844 - strip); if (id !== 'ak-cp-banner') expect(box!.height, id).toBeGreaterThanOrEqual(40); }
+        await noSidewaysScroll(phone);
+        await shot(phone, '84-preview-phone-full-screen');
+        await phone.getByTestId('ak-cp-lang-sw').click();
+        await expect(phone.getByTestId('ak-cp-send')).toHaveText(copy.send.sw);
+        await noSidewaysScroll(phone);
+        await shot(phone, '85-preview-phone-full-screen-kiswahili');
+      }
+      await phone.context().close();
+    }
+    await sql('delete from "AssistantPlaygroundFeedback" where "actorId" like $1', ['e2e_ak_%']);
+    } finally { await removeImportedDrafts(); }
+  });
+
+  test('AI-3B.1: translation dashboard keeps six figures apart; the engineering review approves nothing; the model connector is shut and sends nothing', async ({ browser }) => {
+    const d = await ok('GET', `${BASE}/review/translation-dashboard`, U.viewer);
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await viewer.goto(`${HOME}?view=translations`);
+    await expect(viewer.getByTestId('ak-td')).toBeVisible();
+    const cell = (id: string) => viewer.getByTestId(`ak-td-${id}`);
+    // The historical inventory, as the owner expects it.
+    for (const [id, n] of [['history-entries', 210], ['history-p1', 81], ['history-p2', 129], ['history-missing', 151], ['history-existing', 59], ['history-with-ai', 24], ['history-unchanged', 35]] as const) await expect(cell(id)).toHaveText(String(n));
+    // Live counts, the same as the server's; real knowledge has nothing approved or published, and synthetic approvals are a separate figure.
+    await expect(cell('approved-total')).toHaveText(String(d.humanApproved.entries));
+    await expect(cell('published-in-force')).toHaveText(String(d.publishedCustomerWording.realArticlesInForce));
+    await expect(cell('published-sw')).toHaveText(String(d.publishedCustomerWording.realArticlesWithApprovedKiswahili));
+    await expect(cell('published-live')).toHaveText(en['ak.td.no']);
+    await expect(cell('synthetic-sw')).toHaveText(String(d.syntheticDemonstrations.withApprovedKiswahili));
+    await expect(viewer.getByTestId('ak-td-cat')).toHaveCount(6);
+    await expect(viewer.getByTestId('ak-td-expressions')).toContainText('409');
+    expect(d.languageExpressions.proposedInUse).toBe(0);
+    await shot(viewer, '86-translation-dashboard');
+    // The engineering review: mechanical, changes no human draft, approves nothing.
+    const review = await ok('GET', `${BASE}/review/kiswahili-engineering-review?check=glossary`, U.viewer);
+    await expect(viewer.getByTestId('ak-kr-summary')).toHaveAttribute('data-changed', '0');
+    await expect(viewer.getByTestId('ak-kr-summary')).toHaveAttribute('data-approved', '0');
+    await viewer.getByTestId('ak-kr-check').selectOption('glossary');
+    await viewer.getByTestId('ak-kr-list').locator('summary').click();
+    await expect(viewer.getByTestId('ak-kr-finding')).toHaveCount(review.findings.length);
+    await noSidewaysScroll(viewer);
+
+    // The model connector: shut at the first switch, nothing connected, nothing spent. A viewer cannot run the comparison.
+    await viewer.goto(`${HOME}?view=playground`);
+    await viewer.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.model'], exact: true }).click();
+    await expect(viewer.getByTestId('ak-mc')).toHaveAttribute('data-open', 'no');
+    await expect(viewer.getByTestId('ak-mc-banner')).toContainText(en['ak.mc.shut']);
+    await expect(viewer.getByTestId('ak-mc-reason')).toContainText(en['ak.mc.gate.connector_off']);
+    await expect(viewer.getByTestId('ak-mc-gate').first()).toHaveAttribute('data-state', 'stops_here');
+    await expect(viewer.locator('[data-testid="ak-mc-gate"][data-state="set"]')).toHaveCount(0);
+    await expect(viewer.getByTestId('ak-mc-provider')).toHaveCount(2);
+    await expect(viewer.getByTestId('ak-mc-connected')).toHaveText([en['ak.td.no'], en['ak.td.no']]);
+    await expect(viewer.getByTestId('ak-mc-usage')).toHaveAttribute('data-requests', '0');
+    await expect(viewer.getByTestId('ak-mc-payload')).toHaveAttribute('data-approved', 'no');
+    await expect(viewer.getByTestId('ak-mc-needs')).toBeVisible();
+    await expect(viewer.getByTestId('ak-mc')).not.toContainText(/sk-|Bearer /);
+    expect((await api('POST', `${BASE}/model/compare`, U.viewer, { questionId: 'ai3b.en.registration.01' })).status).toBe(403);
+    expect((await api('POST', `${BASE}/model/compare`, U.author, { query: 'How do I pay?' })).status).toBe(400);   // typed text is never accepted
+    for (const url of ['/model/status', '/model/questions', '/preview/customer', '/review/translation-dashboard']) expect((await api('GET', `${BASE}${url}`, U.outsider)).status).toBe(403);
+    await viewer.context().close();
+
+    const author = await (await browser.newContext()).newPage(); await signIn(author, U.author);
+    await author.goto(`${HOME}?view=playground`);
+    await author.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.model'], exact: true }).click();
+    await author.getByTestId('ak-mc-find').fill('register'); await author.getByTestId('ak-mc-find').blur();
+    await expect(author.getByTestId('ak-mc-question').locator('option').first()).toContainText(/register/i);
+    await author.getByTestId('ak-mc-run').click();
+    await expect(author.getByTestId('ak-mc-row')).toHaveCount(4);
+    for (const design of ['A', 'B']) await expect(author.locator(`[data-testid="ak-mc-row"][data-design="${design}"]`)).toHaveAttribute('data-ran', 'yes');
+    for (const design of ['C', 'D']) { const row = author.locator(`[data-testid="ak-mc-row"][data-design="${design}"]`); await expect(row).toHaveAttribute('data-ran', 'no'); await expect(row.getByTestId('ak-mc-notrun')).toContainText(en['ak.mc.notRun']); }
+    await shot(author, '87-model-connector-shut');
+    await author.setViewportSize({ width: 390, height: 844 });
+    await noSidewaysScroll(author);
+    expect((await sql('select count(*)::int as n from "AssistantModelUsage"')).rows[0].n).toBe(0);   // nothing was reserved, sent or spent
+    await author.context().close();
   });
 });

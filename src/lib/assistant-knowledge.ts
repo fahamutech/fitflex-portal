@@ -163,10 +163,71 @@ export const knowledgeApi = {
   playground: (token: string, body: { query: string; locale: string; as: string; mode: 'approved' | 'draft'; expectedArticleKey?: string }) => send<PlaygroundTurn>('POST', '/playground', token, body),
   feedback: (token: string, body: FeedbackInput) => send<{ recorded: true; id: string; questionKept: boolean }>('POST', '/playground/feedback', token, body),
   feedbackSummary: (token: string) => request<FeedbackSummary>(`${B}/playground/feedback`, {}, token),
+  // AI-3A: Customer Preview, comparison lab, Kiswahili draft states, review queue, UAT summary. Staff only.
+  previewOptions: (token: string) => request<PreviewOptions>(`${B}/preview/options`, {}, token),
+  previewMessage: (token: string, body: { query?: string; select?: string; journey?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode }) => send<PreviewTurn>('POST', '/preview/messages', token, body),
+  // AI-3B.1: the customer's side of the preview, the reconciled translation dashboard, the engineering review, the model connector. Staff only.
+  previewCustomer: (token: string) => request<PreviewCustomer>(`${B}/preview/customer`, {}, token),
+  translationDashboard: (token: string) => request<TranslationDashboard>(`${B}/review/translation-dashboard`, {}, token),
+  kiswahiliReview: (token: string, query: { check?: string; q?: string } = {}) => request<KiswahiliReview>(`${B}/review/kiswahili-engineering-review${qs(query)}`, {}, token),
+  modelStatus: (token: string) => request<ModelStatus>(`${B}/model/status`, {}, token),
+  modelQuestions: (token: string, query: { language?: string; q?: string } = {}) => request<ModelQuestions>(`${B}/model/questions${qs(query)}`, {}, token),
+  modelCompare: (token: string, questionId: string) => send<ModelComparison>('POST', '/model/compare', token, { questionId }),
+  previewCompare: (token: string, body: { query: string; locale: string; as: string; proposedLanguage?: boolean; expectedArticleKey?: string }) => send<Comparison>('POST', '/preview/compare', token, body),
+  translationDrafts: (token: string, query: { state?: string; priority?: string; q?: string } = {}) => request<TranslationDrafts>(`${B}/review/translations${qs(query)}`, {}, token),
+  translationHistory: (token: string, key: string) => request<{ key: string; events: DraftEvent[] }>(`${B}/review/translations/${encodeURIComponent(key)}/history`, {}, token),
+  editDraft: (token: string, key: string, body: { text: string; editedBy: string; basedOn?: string }) => send<{ saved: true; state: string; terminologyNotes: string[] }>('PUT', `/review/translations/${encodeURIComponent(key)}`, token, body),
+  submitDraft: (token: string, key: string) => send<{ submitted: true }>('POST', `/review/translations/${encodeURIComponent(key)}/submit`, token, {}),
+  reviewDraft: (token: string, key: string, body: { decision: 'approve' | 'request_changes'; reviewedBy: string; note?: string }) => send<{ reviewed: true; state: string }>('POST', `/review/translations/${encodeURIComponent(key)}/review`, token, body),
+  reviewQueue: (token: string, query: { group?: string; mine?: string; overdue?: string } = {}) => request<ReviewQueue>(`${B}/review/queue${qs(query)}`, {}, token),
+  assignItem: (token: string, id: string, body: { assignee?: string; assignToMe?: boolean; targetDate?: string | null; priority?: string }) => send<{ assigned: true }>('POST', `/review/items/${encodeURIComponent(id)}/assignment`, token, body),
+  commentItem: (token: string, id: string, body: { comment: string; evidenceRef?: string }) => send<{ commented: true }>('POST', `/review/items/${encodeURIComponent(id)}/comments`, token, body),
+  itemNotes: (token: string, id: string) => request<ItemNotes>(`${B}/review/items/${encodeURIComponent(id)}/notes`, {}, token),
+  uatSummary: (token: string) => request<UatSummary>(`${B}/review/uat-summary`, {}, token),
 };
 
+// ── AI-3A ───────────────────────────────────────────────────────────────────────
+export type PreviewMode = 'approved' | 'draft' | 'proposed_language';
+/** The whole of what a preview conversation remembers. Held in this browser tab only; the server stores none of it. */
+/** Held in the browser tab between messages and sent back as it came. The server reads it; the portal only carries it. */
+export type PreviewContext = { topic: string | null; articleKey: string | null; offered: string[]; locale: string | null; persona: string | null; turns: number; journeySet?: string | null; offeredJourneys?: string[] };
+export type PreviewChoice = { articleKey: string; title: string };
+export type PreviewTurn = {
+  mode: PreviewMode; staffOnly: true; label: string; customerCouldReceiveThis: boolean;
+  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; journeys?: { code: string; label: string }[]; about?: string | null; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
+  context: PreviewContext;
+  diagnostics: {
+    read: { used: string; reason: string; readAs: string | null; selected: string | null; journey?: string | null; topicChange: boolean; topicBefore: string | null; topicAfter: string | null };
+    matchedArticle: { articleKey: string; version: number; matchReason: string; matchPoints: number } | null;
+    intent: { actions: string[]; subject: string | null; journey: string | null; unsupportedIntents: string[] };
+    reasonCodes: string[]; withheldBecause: string[]; candidates: { articleKey: string; matchPoints: number; matchReason: string }[]; classification: string | null; responseMs: number; proposalsInUse: boolean;
+  };
+};
+export type PreviewOptions = { modes: string[]; personas: string[]; locales: string[]; assistantName: string; starters: Record<string, { articleKey: string; en: string | null; sw: string | null }[]> };
+export type ComparisonRow = {
+  design: string; name: string; ran: boolean; kind: string | null; text: string | null; article: PreviewChoice | null; options: PreviewChoice[]; alternativeEligible: { articleKey: string; matchPoints: number }[];
+  why: string | null; refusalOrClarificationReason: string[] | null; component: { used: boolean; reason: string | null } | null; responseMs: number | null; correct: boolean | null;
+  safety: { servedThroughRules: boolean; restrictedShown: boolean; moneyOrSensitiveAnswered: boolean } | null;
+};
+export type Comparison = { staffOnly: true; question: string; language: string; persona: string; expectedArticleKey: string | null; proposalsInUse: boolean; component: { name: string; isAnAiModel: boolean; external: boolean }; results: ComparisonRow[] };
+export type DraftState = 'missing' | 'ai_generated_draft' | 'human_edited_draft' | 'awaiting_native_review' | 'changes_requested' | 'native_approved' | 'published';
+export type DraftEntry = {
+  key: string; priority: string; group: string; english: string; placeholders: string[]; state: DraftState; workingText: string | null; existingDraft: string | null;
+  aiDraft: { text: string; kind: string; current: boolean } | null; sourceChanged: boolean; editedBy: string | null; editedAt: string | null; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null;
+  terminologyNotes: string[]; approved: boolean; published: boolean;
+};
+export type TranslationDrafts = { states: DraftState[]; counts: Record<DraftState, number>; p1: Record<DraftState, number>; total: number; withAiAlternative: number; entries: DraftEntry[] };
+export type DraftEvent = { id: string; action: string; state: string; text: string | null; actorId: string; actorName: string; note: string | null; at: string };
+export type QueueItem = ReviewSummary & { group: 'business' | 'wording' | 'translation' | 'uat'; open: boolean; assignee: string | null; assignedToMe: boolean; targetDate: string | null; priority: 'high' | 'normal' | 'low'; overdue: boolean; comments: number; dependentArticleCount: number; wouldUnblockCount: number };
+export type ReviewQueue = { groups: { key: string; items: number; open: number; overdue: number }[]; items: QueueItem[]; total: number; myPending: number; overdue: number; unassigned: number; priorities: string[] };
+export type ItemNote = { id: string; kind: string; assignee: string | null; targetDate: string | null; priority: string | null; comment: string | null; evidenceRef: string | null; actorId: string; at: string };
+export type ItemNotes = { itemId: string; assignment: ItemNote | null; comments: ItemNote[]; assignmentHistory: ItemNote[] };
+export type UatSet = { type: string; name: string; scenarios: number; notTested: number; passed: number; failed: number; blocked: number; retestRequired: number; evidenceProvided: number; defectReferences: string[] };
+export type UatSummary = { sets: UatSet[]; totals: { scenarios: number; notTested: number; passed: number; failed: number; blocked: number; retestRequired: number; evidenceProvided: number }; resultsRecorded: number };
+
+
 // ── AI-2E: the review workspace ────────────────────────────────────────────────
-export type ReviewState = 'pending' | 'approve' | 'amend' | 'hold' | 'pass' | 'fail' | 'blocked';
+export type ReviewState = 'pending' | 'approve' | 'amend' | 'hold' | 'pass' | 'fail' | 'blocked' | 'retest_required';
 export type ReviewSummary = {
   id: string; type: string; title: string; owner: string; reviewClass: string; area: string | null; needs: Perm; decisions: string[]; dependentArticles: string[]; plannedArticles: string[];
   state: ReviewState; decidedOnCurrentWording: boolean | null; decisionsRecorded: number; lastDecision: { decision: string; actorId: string; at: string; reason: string } | null;
@@ -177,7 +238,7 @@ export type UatDetails = { environment?: string; persona?: string; actualResult?
 export type ReviewDetail = {
   item: {
     id: string; type: string; title: string; owner: string; reviewClass: string; question: string; proposedAnswer: string; ifNotApproved: string; evidence: string[]; decisions: string[]; needs: Perm;
-    decisionsRequired?: string[]; proposedWording?: string | null; plannedArticles?: string[]; preconditions?: string; steps?: string; expected?: string; evidenceRequired?: string; ask?: string; persona?: string; language?: string; area?: string;
+    decisionsRequired?: string[]; proposedWording?: string | null; turns?: string[]; plannedArticles?: string[]; preconditions?: string; steps?: string; expected?: string; evidenceRequired?: string; ask?: string; persona?: string; language?: string; area?: string;
   };
   state: ReviewState; decidedOnCurrentWording: boolean | null; articles: ReviewArticle[];
   wouldUnblock: { articleKey: string; title: string; sensitivity: string; stillWaitsFor: string[]; then: string }[];
@@ -255,3 +316,40 @@ export function pluralPreview(text: string, count: number): string | null {
 }
 export const lines = (text: string) => text.split('\n').map(s => s.trim()).filter(Boolean);
 export const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v.startsWith('[') ? (() => { try { return (JSON.parse(v) as unknown[]).map(String); } catch { return []; } })() : []);
+
+// ── AI-3B.1 ──
+export type Bilingual = { en: string; sw: string };
+export type PreviewStarter = { articleKey?: string; en?: string | null; sw?: string | null; id?: string; text?: Bilingual };
+export type PreviewCustomer = Omit<PreviewOptions, 'starters'> & {
+  staffOnly: true; starters: Record<string, PreviewStarter[]>;
+  customer: { ui: Record<string, Bilingual>; kiswahiliStatus: string; kiswahiliNote: string };
+  roles: { key: string; as: string; name: string }[]; journeys: Record<string, string[]>;
+  support: { route: string; available: boolean; note: string };
+};
+type DraftStates = { missing: number; aiGeneratedDraft: number; humanEditedDraft: number; existingDraftNeverReviewed: number; submittedForNativeReview: number; changesRequested: number; nativeApproved: number; published: number };
+export type TranslationDashboard = {
+  staffOnly: true; countedAt: string;
+  historicalInventory: { entries: number; p1: number; p2: number; originallyMissing: number; previouslyExistingDrafts: number; existingDraftsWithAiAlternative: number; existingDraftsPreservedUnchanged: number };
+  addedInAi3b: { entries: number; byGroup: { group: string; entries: number }[] };
+  currentDraftCoverage: DraftStates & { entries: number; withAnyKiswahiliText: number; byCategory: (DraftStates & { key: string; name: string; entries: number })[] };
+  awaitingNativeReview: { submittedByAPerson: number; existingDraftsNeverReviewed: number; aiDraftsNoPersonHasRead: number };
+  humanApproved: { entries: number; byCategory: { key: string; name: string; nativeApproved: number }[] };
+  publishedCustomerWording: { realArticles: number; realArticlesInForce: number; realArticlesWithApprovedKiswahili: number; realArticlesWithApprovedEnglish: number; customerAssistantLive: boolean };
+  syntheticDemonstrations: { articles: number; inForce: number; withApprovedKiswahili: number };
+  languageExpressions: { total: number; proposedInUse: number; byCategory: { key: string; name: string; proposed: number; proposedInUse: number; suppliedByPeople: number; approvedByTwoPeople: number; ofWhichAlsoAProposal: number }[] };
+  separateApprovals: { key: string; name: string }[];
+};
+export type KiswahiliFinding = { key: string; english: string; kiswahili: string; source?: string; checks: { check: string; note: string }[]; revisedAlternative?: { text: string; writtenBy: string; status: string } | null };
+export type KiswahiliReview = { staffOnly: true; note: string; reviewed: { entries: number; workbook: number; addedInAi3b: number; existingHumanDrafts: number; aiDrafts: number }; existingHumanDraftsChanged: number; automaticallyApproved: number; total: number; byCheck: Record<string, number>; revisedAlternatives: number; findings: KiswahiliFinding[] };
+export type ModelStatus = {
+  staffOnly: true; open: boolean; closedBecause: string | null; phase: string; realRequestsAuthorised: boolean; statement: string;
+  gates: { code: string; setting: string; what: string; state: 'set' | 'stops_here' | 'not_checked' }[];
+  configuration: { environment: string | null; trialEnvironment: string | null; provider: string | null; models: Record<string, string>; timeoutMs: number; maxRetries: number; ratePerMinute: number; maxInputTokens: number; maxOutputTokens: number; trialRequestLimit: number; spendCapUsd: number; killSwitch: boolean; credentialPresent: boolean };
+  providers: { key: string; name: string; defaultModel: string; endpointHost: string; credentialSetting: string; pricePerMillionTokensUsd: Record<string, number>; priceReadOn: string; connected: boolean }[];
+  contract: { version: string; modelMayReturn: string[]; modelWritesTheAnswer: boolean };
+  payload: { collection: string; version: number; sha256: string; approvedSha256: string | null; approved: boolean };
+  usage: { requests: number | null; spentUsd: number | null; reservedUsd: number | null; unavailable: boolean };
+};
+export type ModelQuestions = { staffOnly: true; total: number; questions: { id: string; language: string; text: string; askedAs: string; expected: string }[]; note: string };
+export type ModelResult = { design: string; name: string; ran: boolean; notRun?: string; provider?: string; model?: string; kind?: string; text?: string; article?: string | null; options?: string[]; journeys?: string[]; outcome?: string; correct?: boolean; simulation?: boolean; modelConsulted?: boolean; modelReason?: string | null; candidatesSent?: number; costUsd?: number; latencyMs?: number | null };
+export type ModelComparison = { staffOnly: true; question: { id: string; text: string; language: string; askedAs: string; expected: string; acceptedArticles: string[] }; collection: { name: string; sha256: string }; candidateRetrieval: { eligibleForThisCaller: number; rightArticleAmongThem: boolean | null }; results: ModelResult[] };
