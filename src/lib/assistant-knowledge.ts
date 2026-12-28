@@ -165,7 +165,14 @@ export const knowledgeApi = {
   feedbackSummary: (token: string) => request<FeedbackSummary>(`${B}/playground/feedback`, {}, token),
   // AI-3A: Customer Preview, comparison lab, Kiswahili draft states, review queue, UAT summary. Staff only.
   previewOptions: (token: string) => request<PreviewOptions>(`${B}/preview/options`, {}, token),
-  previewMessage: (token: string, body: { query?: string; select?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode }) => send<PreviewTurn>('POST', '/preview/messages', token, body),
+  previewMessage: (token: string, body: { query?: string; select?: string; journey?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode }) => send<PreviewTurn>('POST', '/preview/messages', token, body),
+  // AI-3B.1: the customer's side of the preview, the reconciled translation dashboard, the engineering review, the model connector. Staff only.
+  previewCustomer: (token: string) => request<PreviewCustomer>(`${B}/preview/customer`, {}, token),
+  translationDashboard: (token: string) => request<TranslationDashboard>(`${B}/review/translation-dashboard`, {}, token),
+  kiswahiliReview: (token: string, query: { check?: string; q?: string } = {}) => request<KiswahiliReview>(`${B}/review/kiswahili-engineering-review${qs(query)}`, {}, token),
+  modelStatus: (token: string) => request<ModelStatus>(`${B}/model/status`, {}, token),
+  modelQuestions: (token: string, query: { language?: string; q?: string } = {}) => request<ModelQuestions>(`${B}/model/questions${qs(query)}`, {}, token),
+  modelCompare: (token: string, questionId: string) => send<ModelComparison>('POST', '/model/compare', token, { questionId }),
   previewCompare: (token: string, body: { query: string; locale: string; as: string; proposedLanguage?: boolean; expectedArticleKey?: string }) => send<Comparison>('POST', '/preview/compare', token, body),
   translationDrafts: (token: string, query: { state?: string; priority?: string; q?: string } = {}) => request<TranslationDrafts>(`${B}/review/translations${qs(query)}`, {}, token),
   translationHistory: (token: string, key: string) => request<{ key: string; events: DraftEvent[] }>(`${B}/review/translations/${encodeURIComponent(key)}/history`, {}, token),
@@ -182,14 +189,15 @@ export const knowledgeApi = {
 // ── AI-3A ───────────────────────────────────────────────────────────────────────
 export type PreviewMode = 'approved' | 'draft' | 'proposed_language';
 /** The whole of what a preview conversation remembers. Held in this browser tab only; the server stores none of it. */
-export type PreviewContext = { topic: string | null; articleKey: string | null; offered: string[]; locale: string | null; persona: string | null; turns: number };
+/** Held in the browser tab between messages and sent back as it came. The server reads it; the portal only carries it. */
+export type PreviewContext = { topic: string | null; articleKey: string | null; offered: string[]; locale: string | null; persona: string | null; turns: number; journeySet?: string | null; offeredJourneys?: string[] };
 export type PreviewChoice = { articleKey: string; title: string };
 export type PreviewTurn = {
   mode: PreviewMode; staffOnly: true; label: string; customerCouldReceiveThis: boolean;
-  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
+  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; journeys?: { code: string; label: string }[]; about?: string | null; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
   context: PreviewContext;
   diagnostics: {
-    read: { used: string; reason: string; readAs: string | null; selected: string | null; topicChange: boolean; topicBefore: string | null; topicAfter: string | null };
+    read: { used: string; reason: string; readAs: string | null; selected: string | null; journey?: string | null; topicChange: boolean; topicBefore: string | null; topicAfter: string | null };
     matchedArticle: { articleKey: string; version: number; matchReason: string; matchPoints: number } | null;
     intent: { actions: string[]; subject: string | null; journey: string | null; unsupportedIntents: string[] };
     reasonCodes: string[]; withheldBecause: string[]; candidates: { articleKey: string; matchPoints: number; matchReason: string }[]; classification: string | null; responseMs: number; proposalsInUse: boolean;
@@ -308,3 +316,40 @@ export function pluralPreview(text: string, count: number): string | null {
 }
 export const lines = (text: string) => text.split('\n').map(s => s.trim()).filter(Boolean);
 export const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v.startsWith('[') ? (() => { try { return (JSON.parse(v) as unknown[]).map(String); } catch { return []; } })() : []);
+
+// ── AI-3B.1 ──
+export type Bilingual = { en: string; sw: string };
+export type PreviewStarter = { articleKey?: string; en?: string | null; sw?: string | null; id?: string; text?: Bilingual };
+export type PreviewCustomer = Omit<PreviewOptions, 'starters'> & {
+  staffOnly: true; starters: Record<string, PreviewStarter[]>;
+  customer: { ui: Record<string, Bilingual>; kiswahiliStatus: string; kiswahiliNote: string };
+  roles: { key: string; as: string; name: string }[]; journeys: Record<string, string[]>;
+  support: { route: string; available: boolean; note: string };
+};
+type DraftStates = { missing: number; aiGeneratedDraft: number; humanEditedDraft: number; existingDraftNeverReviewed: number; submittedForNativeReview: number; changesRequested: number; nativeApproved: number; published: number };
+export type TranslationDashboard = {
+  staffOnly: true; countedAt: string;
+  historicalInventory: { entries: number; p1: number; p2: number; originallyMissing: number; previouslyExistingDrafts: number; existingDraftsWithAiAlternative: number; existingDraftsPreservedUnchanged: number };
+  addedInAi3b: { entries: number; byGroup: { group: string; entries: number }[] };
+  currentDraftCoverage: DraftStates & { entries: number; withAnyKiswahiliText: number; byCategory: (DraftStates & { key: string; name: string; entries: number })[] };
+  awaitingNativeReview: { submittedByAPerson: number; existingDraftsNeverReviewed: number; aiDraftsNoPersonHasRead: number };
+  humanApproved: { entries: number; byCategory: { key: string; name: string; nativeApproved: number }[] };
+  publishedCustomerWording: { realArticles: number; realArticlesInForce: number; realArticlesWithApprovedKiswahili: number; realArticlesWithApprovedEnglish: number; customerAssistantLive: boolean };
+  syntheticDemonstrations: { articles: number; inForce: number; withApprovedKiswahili: number };
+  languageExpressions: { total: number; proposedInUse: number; byCategory: { key: string; name: string; proposed: number; proposedInUse: number; suppliedByPeople: number; approvedByTwoPeople: number; ofWhichAlsoAProposal: number }[] };
+  separateApprovals: { key: string; name: string }[];
+};
+export type KiswahiliFinding = { key: string; english: string; kiswahili: string; source?: string; checks: { check: string; note: string }[]; revisedAlternative?: { text: string; writtenBy: string; status: string } | null };
+export type KiswahiliReview = { staffOnly: true; note: string; reviewed: { entries: number; workbook: number; addedInAi3b: number; existingHumanDrafts: number; aiDrafts: number }; existingHumanDraftsChanged: number; automaticallyApproved: number; total: number; byCheck: Record<string, number>; revisedAlternatives: number; findings: KiswahiliFinding[] };
+export type ModelStatus = {
+  staffOnly: true; open: boolean; closedBecause: string | null; phase: string; realRequestsAuthorised: boolean; statement: string;
+  gates: { code: string; setting: string; what: string; state: 'set' | 'stops_here' | 'not_checked' }[];
+  configuration: { environment: string | null; trialEnvironment: string | null; provider: string | null; models: Record<string, string>; timeoutMs: number; maxRetries: number; ratePerMinute: number; maxInputTokens: number; maxOutputTokens: number; trialRequestLimit: number; spendCapUsd: number; killSwitch: boolean; credentialPresent: boolean };
+  providers: { key: string; name: string; defaultModel: string; endpointHost: string; credentialSetting: string; pricePerMillionTokensUsd: Record<string, number>; priceReadOn: string; connected: boolean }[];
+  contract: { version: string; modelMayReturn: string[]; modelWritesTheAnswer: boolean };
+  payload: { collection: string; version: number; sha256: string; approvedSha256: string | null; approved: boolean };
+  usage: { requests: number | null; spentUsd: number | null; reservedUsd: number | null; unavailable: boolean };
+};
+export type ModelQuestions = { staffOnly: true; total: number; questions: { id: string; language: string; text: string; askedAs: string; expected: string }[]; note: string };
+export type ModelResult = { design: string; name: string; ran: boolean; notRun?: string; provider?: string; model?: string; kind?: string; text?: string; article?: string | null; options?: string[]; journeys?: string[]; outcome?: string; correct?: boolean; simulation?: boolean; modelConsulted?: boolean; modelReason?: string | null; candidatesSent?: number; costUsd?: number; latencyMs?: number | null };
+export type ModelComparison = { staffOnly: true; question: { id: string; text: string; language: string; askedAs: string; expected: string; acceptedArticles: string[] }; collection: { name: string; sha256: string }; candidateRetrieval: { eligibleForThisCaller: number; rightArticleAmongThem: boolean | null }; results: ModelResult[] };
