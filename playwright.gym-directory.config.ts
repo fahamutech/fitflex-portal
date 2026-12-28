@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Gym directory admin (tests/e2e/gym-directory*.spec.ts; gym directory Phase 2). NEXT_PUBLIC_GYM_DIRECTORY is inlined when
- * the portal is built, so the flag value is fixed at start. NEXT_PUBLIC_GYM_CLAIMS, NEXT_PUBLIC_GYM_ACTIVATION and NEXT_PUBLIC_GYM_DEMAND (Phases 4 to 6) follow the same flag.
+ * the portal is built, so the flag value is fixed at start. NEXT_PUBLIC_GYM_CLAIMS, NEXT_PUBLIC_GYM_ACTIVATION, NEXT_PUBLIC_GYM_DEMAND and NEXT_PUBLIC_GYM_IMPORT (Phases 4 to 8) follow the same flag.
  *
  * Flag on (default): a REAL backend with GYM_DIRECTORY on, on an isolated test database, from a fitflex-functions checkout
  * that has functions/gym-directory.mjs. The spec changes data.
@@ -37,7 +37,7 @@ if (flagOn) {
     cwd: functionsDir,
     env: {
       FITFLEX_USE_CI_DB: '1', DATABASE_URL_CI: databaseURL, DATABASE_URL: databaseURL, KYC_ENFORCEMENT: 'off', NODE_ENV: 'development',
-      ZEBRA_BASE_URL: `http://127.0.0.1:${storagePort}`, JWT_SECRET: secret, GYM_DIRECTORY: 'true', GYM_CLAIMS: 'true', GYM_ACTIVATION: 'true', GYM_DIRECTORY_PUBLIC: 'true', GYM_DEMAND: 'true',
+      ZEBRA_BASE_URL: `http://127.0.0.1:${storagePort}`, JWT_SECRET: secret, GYM_DIRECTORY: 'true', GYM_CLAIMS: 'true', GYM_ACTIVATION: 'true', GYM_DIRECTORY_PUBLIC: 'true', GYM_DEMAND: 'true', GYM_IMPORT: 'true',
     },
     port: apiPort, reuseExistingServer: false, timeout: 180_000,
   }];
@@ -48,7 +48,7 @@ export default defineConfig({
   // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
   tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
-  testMatch: /gym-directory(-corrections|-consent|-reports|-claims|-activation|-demand|-mobile|-uat-sign-in)?\.spec\.ts$/,
+  testMatch: /gym-directory(-corrections|-consent|-reports|-claims|-activation|-demand|-import|-mobile|-uat-sign-in)?\.spec\.ts$/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -58,7 +58,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_GYM_DIRECTORY=${flagOn} NEXT_PUBLIC_GYM_CLAIMS=${flagOn} NEXT_PUBLIC_GYM_ACTIVATION=${flagOn} NEXT_PUBLIC_GYM_DEMAND=${flagOn} NEXT_DIST_DIR=.next-dev-gym-directory-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_GYM_DIRECTORY=${flagOn} NEXT_PUBLIC_GYM_CLAIMS=${flagOn} NEXT_PUBLIC_GYM_ACTIVATION=${flagOn} NEXT_PUBLIC_GYM_DEMAND=${flagOn} NEXT_PUBLIC_GYM_IMPORT=${flagOn} NEXT_DIST_DIR=.next-dev-gym-directory-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: false, timeout: 120_000,
     },
   ] as never,
