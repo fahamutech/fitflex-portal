@@ -151,8 +151,57 @@ export const knowledgeApi = {
   approveWords: (token: string, versionId: string, locale: string, expectedRevision: number) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/translations/${locale}/approve`, token, { expectedRevision }),
   act: (token: string, versionId: string, action: LifecycleAction, body: { reason?: string; effectiveAt?: string; expectedRevision?: number } = {}) => send<Written>('POST', `/versions/${encodeURIComponent(versionId)}/${action}`, token, body),
   simulate: (token: string, body: SimulationRequest) => send<Simulation>('POST', '/simulate', token, body),
-  previewDraft: (token: string, versionId: string, locale: string) => send<DraftPreview>('POST', `/versions/${encodeURIComponent(versionId)}/preview`, token, { locale }),
+  previewDraft: (token: string, versionId: string, locale: string) => send<DraftPreview>('POST', `/versions/${encodeURIComponent(versionId)}/preview`, token, { locale }),  // AI-2E: the review workspace
+  reviewItems: (token: string, query: { type?: string; state?: string; articleKey?: string } = {}) => request<ReviewList>(`${B}/review/items${qs(query)}`, {}, token),
+  reviewItem: (token: string, id: string) => request<ReviewDetail>(`${B}/review/items/${encodeURIComponent(id)}`, {}, token),
+  decide: (token: string, id: string, body: DecisionInput) => send<{ recorded: true; id: string; at: string }>('POST', `/review/items/${encodeURIComponent(id)}/decisions`, token, body),
+  translationStatus: (token: string) => request<TranslationStatus>(`${B}/review/translation-status`, {}, token),
+  language: (token: string, query: { status?: string; language?: string } = {}) => request<LanguageResource>(`${B}/review/language${qs(query)}`, {}, token),
+  supplyLanguage: (token: string, body: { language: string; kind: string; text: string; means: string; source: string; suppliedBy: string }) => send<{ supplied: true; id: string }>('POST', '/review/language', token, body),
+  reviewLanguage: (token: string, id: string, body: { decision: 'approve' | 'reject'; reviewedBy: string; note?: string }) => send<{ reviewed: true; status: string }>('POST', `/review/language/${encodeURIComponent(id)}/review`, token, body),
+  playgroundOptions: (token: string) => request<PlaygroundOptions>(`${B}/playground/options`, {}, token),
+  playground: (token: string, body: { query: string; locale: string; as: string; mode: 'approved' | 'draft'; expectedArticleKey?: string }) => send<PlaygroundTurn>('POST', '/playground', token, body),
+  feedback: (token: string, body: FeedbackInput) => send<{ recorded: true; id: string; questionKept: boolean }>('POST', '/playground/feedback', token, body),
+  feedbackSummary: (token: string) => request<FeedbackSummary>(`${B}/playground/feedback`, {}, token),
 };
+
+// ── AI-2E: the review workspace ────────────────────────────────────────────────
+export type ReviewState = 'pending' | 'approve' | 'amend' | 'hold' | 'pass' | 'fail' | 'blocked';
+export type ReviewSummary = {
+  id: string; type: string; title: string; owner: string; reviewClass: string; area: string | null; needs: Perm; decisions: string[]; dependentArticles: string[]; plannedArticles: string[];
+  state: ReviewState; decidedOnCurrentWording: boolean | null; decisionsRecorded: number; lastDecision: { decision: string; actorId: string; at: string; reason: string } | null;
+};
+export type ReviewList = { types: { key: string; name: string; items: number; pending: number }[]; items: ReviewSummary[]; total: number; articles: { drafts: number; waitingForADecision: number }; note: string };
+export type ReviewArticle = { articleKey: string; number: number; title: string; question: string; answer: string; productKey: string; sensitivity: string; businessOwner: string | null; waitsFor: string[]; openPoints: string[]; evidence: string[] };
+export type UatDetails = { environment?: string; persona?: string; actualResult?: string; evidence?: string; tester?: string; performedOn?: string; gym?: string; defectReference?: string };
+export type ReviewDetail = {
+  item: {
+    id: string; type: string; title: string; owner: string; reviewClass: string; question: string; proposedAnswer: string; ifNotApproved: string; evidence: string[]; decisions: string[]; needs: Perm;
+    decisionsRequired?: string[]; proposedWording?: string | null; plannedArticles?: string[]; preconditions?: string; steps?: string; expected?: string; evidenceRequired?: string; ask?: string; persona?: string; language?: string; area?: string;
+  };
+  state: ReviewState; decidedOnCurrentWording: boolean | null; articles: ReviewArticle[];
+  wouldUnblock: { articleKey: string; title: string; sensitivity: string; stillWaitsFor: string[]; then: string }[];
+  history: { id: string; decision: string; reason: string; amendment: string | null; details: UatDetails | null; actorId: string; at: string; onCurrentWording: boolean }[]; effect: string;
+};
+export type DecisionInput = { decision: string; reason: string; amendment?: string; details?: UatDetails };
+export type TranslationCounts = { entries: number; p1: number; p2: number; existingDraft: number; missing: number; approved: number };
+export type TranslationStatus = { acceptedAtAi2d4: TranslationCounts; now: TranslationCounts; addedInAi2e: string[]; p1: { entries: number; existingDraft: number; missing: number; approved: number }; consistent: boolean };
+export type LanguageEntry = { id: string; language: string; kind: string; text: string; means: string; status: string; origin: string; source?: string; suppliedBy: string | null; reviewedBy: string | null; inUse: boolean; note?: string };
+export type LanguageResource = { version: string | number; statuses: Record<string, string>; meanings: string[]; counts: Record<string, number>; entries: LanguageEntry[]; note: string };
+export type PlaygroundOptions = { personas: string[]; locales: string[]; modes: string[]; classifications: string[]; draftLabel: string; suggested: { scenarioId: string; area: string; persona: string; language: string; ask: string; expected: string }[] };
+export type PlaygroundTurn = {
+  mode: 'approved' | 'draft'; staffOnly: true; label: string; draftSimulation: boolean; customerCouldReceiveThis: boolean; reply: CustomerReply;
+  diagnostics: {
+    matchedIntent: { actions: string[]; subject: string | null; subjects: string[]; instruction: boolean; unsupportedIntents: string[] };
+    matchedArticle: { articleKey: string; version: number; matchReason: string; matchPoints: number } | null; answered: boolean; withheldBecause: string[]; closestArticle?: string | null;
+    hidden?: { articleKey: string; reasons: string[] }[]; directAnswerChecks: Record<string, boolean> | null; candidates: { articleKey: string; matchPoints: number; matchReason: string }[]; classification: string | null;
+  };
+  expected: { articleKey: string; actual: string | null; matches: boolean } | null;
+};
+export type FeedbackInput = { classification: string; mode: string; locale: string; as: string; query: string; replyKind: string; matchedArticleKey?: string | null; expectedArticleKey?: string | null;
+  diagnostics?: { actions: string[]; subject: string | null; withheldBecause: string[] }; note?: string; scenarioId?: string | null; keepQuestion?: boolean };
+export type FeedbackSummary = { total: number; byClassification: Record<string, number>; note: string };
+
 
 /** The server's refusal as { code, status, body }. */
 export function refusal(e: unknown): { code: string; status: number; body: Record<string, unknown> } {

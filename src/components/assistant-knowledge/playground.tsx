@@ -3,11 +3,11 @@
 // retrieval what Flexi WOULD say to a made-up caller. No AI model is connected. Every assumption travels in the one
 // request and is forgotten after it: no switch, product, permission or article is changed, no member record is read,
 // nothing is sent and nothing is paid. Match points are shown as points, never as a probability.
-import { useState } from 'react';
-import { Alert, Badge, Button, Card, CardContent, Field, FormSection, Input, KeyValueList, Segmented, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
-import { EligibilityClass, knowledgeApi, Options, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
+import { useEffect, useState } from 'react';
+import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, FormSection, Input, KeyValueList, Segmented, Select, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
+import { EligibilityClass, FeedbackSummary, knowledgeApi, Options, Perm, PlaygroundOptions, PlaygroundTurn, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
 import { AkKey, assistantKnowledgeMessages } from '@/lib/i18n-assistant-knowledge';
-import { errorText, LangBadge, muted, sectionTitle, useAk } from './common';
+import { errorText, has, LangBadge, muted, sectionTitle, useAk } from './common';
 
 const KINDS = ['answer', 'clarify', 'say_more', 'no_answer', 'sign_in_required', 'not_for_role', 'not_available', 'unavailable_now', 'unsupported', 'handoff'];
 type Tri = '' | 'yes' | 'no';
@@ -372,21 +372,173 @@ function Basic({ options }: { options: Options }) {
   );
 }
 
+// ── AI-2E: tester mode ─────────────────────────────────────────────────────────────────────────────────────────────
+// A customer-style conversation for internal testers. Two kinds of knowledge, never mixed: approved knowledge, or a
+// DRAFT SIMULATION the server runs only for staff who write or decide (the choice is checked there, not here). Every
+// reply carries which one it was. Feedback is stored in the server's test table; the question's text only if asked.
+type TestTurn = { id: number; question: string; persona: string; locale: string; mode: 'approved' | 'draft'; scenarioId: string | null; result: PlaygroundTurn | null; error: string | null; sent?: string };
+function Tester({ options, permissions }: { options: Options; permissions: Perm[] }) {
+  const ak = useAk();
+  const { k, kx } = ak;
+  const mayDraft = has(permissions, 'knowledge_author', 'knowledge_review', 'knowledge_publish');
+  const [opts, setOpts] = useState<PlaygroundOptions | null>(null);
+  const [summary, setSummary] = useState<FeedbackSummary | null>(null);
+  const [mode, setMode] = useState<'approved' | 'draft'>('approved');
+  const [locale, setLocale] = useState('en');
+  const [persona, setPersona] = useState('guest');
+  const [expected, setExpected] = useState('');
+  const [scenario, setScenario] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [turns, setTurns] = useState<TestTurn[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [need, setNeed] = useState(false);
+  const [note, setNote] = useState<Record<number, string>>({});
+  const [keep, setKeep] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    let on = true;
+    knowledgeApi.playgroundOptions(ak.token).then(v => { if (on) setOpts(v); }).catch(() => undefined);
+    knowledgeApi.feedbackSummary(ak.token).then(v => { if (on) setSummary(v); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [ak.token]);
+  const ask = async (question: string, as = persona, scenarioId = scenario) => {
+    setBusy(true);
+    let turn: TestTurn;
+    const base = { id: Date.now(), question, persona: as, locale, mode, scenarioId };
+    try { turn = { ...base, result: await knowledgeApi.playground(ak.token, { query: question, locale, as, mode, ...(expected.trim() ? { expectedArticleKey: expected.trim() } : {}) }), error: null }; }
+    catch (e) { turn = { ...base, result: null, error: errorText(ak, e) }; }
+    setTurns(list => [...list, turn]); setBusy(false);
+  };
+  const submit = () => { const query = text.trim(); if (!query) { setNeed(true); return; } setNeed(false); setText(''); void ask(query); };
+  const rate = async (turn: TestTurn, classification: string) => {
+    if (!turn.result) return;
+    const dg = turn.result.diagnostics;
+    try {
+      await knowledgeApi.feedback(ak.token, { classification, mode: turn.mode, locale: turn.locale, as: turn.persona, query: turn.question, replyKind: turn.result.reply.kind,
+        matchedArticleKey: dg.matchedArticle?.articleKey ?? null, expectedArticleKey: turn.result.expected?.articleKey ?? null,
+        diagnostics: { actions: dg.matchedIntent.actions, subject: dg.matchedIntent.subject, withheldBecause: dg.withheldBecause }, note: note[turn.id]?.trim() || undefined, scenarioId: turn.scenarioId, keepQuestion: keep[turn.id] === true });
+      setTurns(list => list.map(t => (t.id === turn.id ? { ...t, sent: classification } : t)));
+      knowledgeApi.feedbackSummary(ak.token).then(setSummary).catch(() => undefined);
+    } catch (e) { setTurns(list => list.map(t => (t.id === turn.id ? { ...t, error: errorText(ak, e) } : t))); }
+  };
+  const reset = () => { setTurns([]); setNote({}); setKeep({}); setScenario(null); setExpected(''); };
+  const personas = opts?.personas ?? ['guest', ...options.simulatedCallers.filter(x => x !== 'guest')];
+  const classes = opts?.classifications ?? [];
+  return (
+    <div className="space-y-4" data-testid="ak-pt" data-knowledge={mode}>
+      {mode === 'draft' && <div className="sticky top-0 z-10"><Alert tone="warning"><strong data-testid="ak-pt-draft-banner">{k('ak.pt.draft.banner')}</strong></Alert></div>}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-1">
+          <p className={muted}>{k('ak.pt.intro')}</p>
+          <div role="group" aria-label={k('ak.pt.knowledge')} data-testid="ak-pt-knowledge">
+            <p className="mb-1 text-sm font-medium text-[var(--color-fg-primary)]">{k('ak.pt.knowledge')}</p>
+            <Segmented value={mode} options={mayDraft ? [['approved', k('ak.pt.mode.approved')], ['draft', k('ak.pt.mode.draft')]] : [['approved', k('ak.pt.mode.approved')]]} onChange={v => setMode(v as 'approved' | 'draft')} />
+            {!mayDraft && <p className="mt-1 text-xs text-[var(--color-fg-tertiary)]" data-testid="ak-pt-draft-denied">{k('ak.pt.draft.denied')}</p>}
+          </div>
+          <Field label={k('ak.pg.language')}><Select value={locale} onChange={e => setLocale(e.target.value)} data-testid="ak-pt-locale">{options.locales.map(l => <option key={l} value={l}>{l === 'en' ? 'English' : l === 'sw' ? 'Kiswahili' : l}</option>)}</Select></Field>
+          <Field label={k('ak.pg.persona')}><Select value={persona} onChange={e => setPersona(e.target.value)} data-testid="ak-pt-persona">{personas.map(x => <option key={x} value={x}>{x === 'guest' ? k('ak.pg.persona.guest') : kx('ak.pg.role.', x, x)}</option>)}</Select></Field>
+          <Field label={k('ak.pt.expected')} hint={k('ak.pt.expected.hint')}><Input value={expected} maxLength={80} onChange={e => setExpected(e.target.value)} data-testid="ak-pt-expected" /></Field>
+          {opts && (
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.pg.suggested')}</h3>
+              <p className="text-xs text-[var(--color-fg-tertiary)]">{k('ak.pt.suggested.note')}</p>
+              <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto pr-1" data-testid="ak-pt-suggested">
+                {opts.suggested.map(sg => (
+                  <li key={sg.scenarioId}><button type="button" disabled={busy} data-testid="ak-pt-suggestion" data-scenario={sg.scenarioId}
+                    onClick={() => { setPersona(sg.persona); setScenario(sg.scenarioId); void ask(sg.ask, sg.persona, sg.scenarioId); }}
+                    className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-secondary)] bg-[var(--color-bg-primary)] px-2 py-2 text-left text-sm hover:bg-[var(--color-bg-secondary)]">
+                    <span className="text-xs text-[var(--color-fg-tertiary)]">{sg.scenarioId} · {sg.area} · {kx('ak.pg.role.', sg.persona, sg.persona)}</span><span className="block text-[var(--color-fg-primary)]" lang={sg.language === 'Kiswahili' ? 'sw' : 'en'}>{sg.ask}</span>
+                  </button></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {summary && (
+            <div data-testid="ak-pt-summary">
+              <h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.pt.summary')}</h3>
+              <p className="text-sm text-[var(--color-fg-secondary)]">{k('ak.pt.total')}: <span data-testid="ak-pt-total">{summary.total}</span></p>
+              <ul className="mt-1 flex flex-wrap gap-1.5">{Object.entries(summary.byClassification).filter(([, n]) => n > 0).map(([c, n]) => <li key={c}><Badge tone="gray">{kx('ak.pt.c.', c)}: {n}</Badge></li>)}</ul>
+            </div>
+          )}
+        </div>
+        <div className="space-y-4 xl:col-span-2">
+          <ol className="space-y-4" aria-label={k('ak.pg.chat.label')} aria-live="polite" data-testid="ak-pt-chat">
+            {turns.length === 0 && <li><Card><CardContent><p className={muted} data-testid="ak-pt-empty">{k('ak.pg.chat.empty')}</p></CardContent></Card></li>}
+            {turns.map((turn) => {
+              const r = turn.result; const reply = r?.reply; const dg = r?.diagnostics;
+              return (
+                <li key={turn.id} className="space-y-2" data-testid="ak-pt-turn" data-mode={turn.mode}>
+                  <div className="ml-auto max-w-[85%] rounded-[var(--radius-xl)] bg-[var(--color-brand-50)] p-3">
+                    <p className="text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.you')} · {turn.persona === 'guest' ? k('ak.pg.persona.guest') : kx('ak.pg.role.', turn.persona, turn.persona)}{turn.scenarioId ? ` · ${turn.scenarioId}` : ''}</p>
+                    <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]">{turn.question}</p>
+                  </div>
+                  <div className="max-w-[92%] rounded-[var(--radius-xl)] bg-[var(--color-bg-primary)] p-3 shadow-[var(--shadow-sm)]" data-testid="ak-pt-reply" data-kind={reply?.kind ?? 'error'}>
+                    <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--color-fg-tertiary)]">{k('ak.pg.flexi')}
+                      <span data-testid="ak-pt-tag" data-draft={turn.mode === 'draft' ? 'yes' : 'no'}><Badge tone={turn.mode === 'draft' ? 'warning' : 'gray'}>{turn.mode === 'draft' ? k('ak.pt.draft.tag') : k('ak.pt.approved.tag')}</Badge></span>
+                      {reply && <Badge tone="gray">{kx('ak.kind.', reply.kind)}</Badge>}</p>
+                    {turn.error && <p className="text-sm text-[var(--color-error-700)]" role="alert">{turn.error}</p>}
+                    {reply && dg && (
+                      <>
+                        <div lang={reply.locale}>
+                          {reply.notice && <p className="mt-1 text-xs italic text-[var(--color-fg-tertiary)]">{reply.notice}</p>}
+                          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--color-fg-primary)]" data-testid="ak-pt-text">{reply.text}</p>
+                          {reply.options.length > 0 && <ul className="mt-2 flex flex-wrap gap-2" data-testid="ak-pt-options">{reply.options.map(o => <li key={o.articleKey}><Badge tone="brand">{o.title}</Badge></li>)}</ul>}
+                        </div>
+                        <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 border-t border-[var(--color-border-secondary)] pt-2 text-xs text-[var(--color-fg-secondary)] md:grid-cols-2" data-testid="ak-pt-diagnostics">
+                          <div><dt className="font-semibold">{k('ak.pt.intent')}</dt><dd data-testid="ak-pt-intent">
+                            {dg.matchedIntent.actions.length || dg.matchedIntent.subject ? <>{dg.matchedIntent.actions.length > 0 && <>{k('ak.pt.intent.actions')}: {dg.matchedIntent.actions.join(', ')}. </>}{dg.matchedIntent.subject && <>{k('ak.pt.intent.subject')}: {dg.matchedIntent.subject}. </>}</> : k('ak.pt.intent.none')}
+                            {dg.matchedIntent.instruction && <span className="block">{k('ak.pt.intent.instruction')}</span>}</dd></div>
+                          <div><dt className="font-semibold">{k('ak.pt.article')}</dt><dd data-testid="ak-pt-article">{dg.matchedArticle ? `${dg.matchedArticle.articleKey} · ${dg.matchedArticle.matchPoints} ${k('ak.pt.points')}` : k('ak.pt.article.none')}</dd></div>
+                          {!dg.answered && <div className="md:col-span-2"><dt className="font-semibold">{k('ak.pt.withheld')}</dt><dd data-testid="ak-pt-withheld">{dg.withheldBecause.map(x => x.replace(/_/g, ' ')).join('; ') || '—'}{dg.closestArticle ? ` · ${k('ak.pt.closest')}: ${dg.closestArticle}` : ''}</dd></div>}
+                          {r.expected && <div className="md:col-span-2"><dt className="font-semibold">{k('ak.pt.exp')}</dt><dd data-testid="ak-pt-expected-result" data-matches={r.expected.matches ? 'yes' : 'no'}>
+                            {r.expected.matches ? k('ak.pt.exp.ok') : `${k('ak.pt.exp.no')} ${r.expected.articleKey}, ${k('ak.pt.exp.got')} ${reply.kind === 'answer' && r.expected.actual ? r.expected.actual : k('ak.pt.exp.nothing')}`}</dd></div>}
+                        </dl>
+                        <fieldset className="mt-3 border-t border-[var(--color-border-secondary)] pt-2" data-testid="ak-pt-rate">
+                          <legend className="text-xs font-semibold text-[var(--color-fg-primary)]">{k('ak.pt.rate')}</legend>
+                          {turn.sent ? <p className="text-sm text-[var(--color-success-700)]" role="status" data-testid="ak-pt-sent">{k('ak.pt.sent')} {kx('ak.pt.c.', turn.sent)}</p> : (
+                            <>
+                              <Input aria-label={k('ak.pt.note')} placeholder={k('ak.pt.note')} value={note[turn.id] ?? ''} maxLength={500} onChange={e => setNote(n => ({ ...n, [turn.id]: e.target.value }))} data-testid="ak-pt-note" />
+                              <Checkbox label={k('ak.pt.keep')} checked={keep[turn.id] === true} onChange={e => setKeep(v => ({ ...v, [turn.id]: e.target.checked }))} data-testid="ak-pt-keep" />
+                              <div className="mt-1 flex flex-wrap gap-2">{classes.map(c => <Button key={c} type="button" size="sm" variant={c === 'correct' ? 'primary' : 'secondary'} onClick={() => rate(turn, c)} data-testid="ak-pt-class" data-class={c}>{kx('ak.pt.c.', c)}</Button>)}</div>
+                            </>
+                          )}
+                        </fieldset>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <form className="space-y-2" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
+            <Field label={k('ak.pg.message')} error={need ? k('ak.pg.need') : undefined}><Textarea rows={2} value={text} onChange={e => setText(e.target.value)} maxLength={500} data-testid="ak-pt-query"
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} /></Field>
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" loading={busy} data-testid="ak-pt-ask">{k('ak.pg.ask')}</Button>
+              <Button type="button" variant="secondary" disabled={turns.length === 0 || busy} onClick={reset} data-testid="ak-pt-reset">{k('ak.pg.reset')}</Button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Only an actual customer-eligible reply is green. Synthetic and simulated results never are. */
 const classTone = (c: EligibilityClass): 'success' | 'warning' | 'gray' => (c === 'customer_eligible' ? 'success' : c === 'eligible_under_simulated_conditions' || c === 'approved_but_restricted' ? 'warning' : 'gray');
 
-export function Playground({ options }: { options: Options }) {
+export function Playground({ options, permissions }: { options: Options; permissions: Perm[] }) {
   const { k } = useAk();
-  const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
+  const [mode, setMode] = useState<'basic' | 'advanced' | 'test'>('basic');
   return (
     <div className="space-y-5" data-testid="ak-playground" data-mode={mode}>
       <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>
       <p className={muted} data-testid="ak-pg-views">{k('ak.pg.views')}</p>
       <div role="group" aria-label={k('ak.pg.mode')} data-testid="ak-pg-mode">
-        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced')} />
+        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['test', k('ak.pg.mode.test')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced' | 'test')} />
       </div>
       {/* Both stay mounted so switching modes loses nothing. */}
       <div hidden={mode !== 'basic'}><Basic options={options} /></div>
+      <div hidden={mode !== 'test'}>{mode === 'test' && <Tester options={options} permissions={permissions} />}</div>
       <div hidden={mode !== 'advanced'}><Advanced options={options} /></div>
     </div>
   );
