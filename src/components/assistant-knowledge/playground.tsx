@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, FormSection, 
 import { EligibilityClass, FeedbackSummary, knowledgeApi, Options, Perm, PlaygroundOptions, PlaygroundTurn, Simulation, SimulationRequest } from '@/lib/assistant-knowledge';
 import { AkKey, assistantKnowledgeMessages } from '@/lib/i18n-assistant-knowledge';
 import { CustomerPreview } from './preview';
+import { ModelConnector } from './ai3b';
 import { errorText, has, LangBadge, muted, sectionTitle, useAk } from './common';
 
 const KINDS = ['answer', 'clarify', 'say_more', 'no_answer', 'sign_in_required', 'not_for_role', 'not_available', 'unavailable_now', 'unsupported', 'handoff'];
@@ -529,19 +530,22 @@ const classTone = (c: EligibilityClass): 'success' | 'warning' | 'gray' => (c ==
 
 export function Playground({ options, permissions }: { options: Options; permissions: Perm[] }) {
   const { k } = useAk();
-  const [mode, setMode] = useState<'basic' | 'advanced' | 'test' | 'preview'>('basic');
+  const [mode, setMode] = useState<'basic' | 'advanced' | 'test' | 'preview' | 'model'>('basic');
+  // The Customer preview and the Model connector carry their own single staff label, so the general notice is not repeated above them.
+  const own = mode === 'preview' || mode === 'model';
   return (
-    <div className="space-y-5" data-testid="ak-playground" data-mode={mode}>
-      <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>
-      <p className={muted} data-testid="ak-pg-views">{k('ak.pg.views')}</p>
+    <div className={own ? 'space-y-3' : 'space-y-5'} data-testid="ak-playground" data-mode={mode}>
+      {!own && <Alert tone="warning"><strong data-testid="ak-pg-label">{k('ak.pg.label')}</strong> <span data-testid="ak-pg-deterministic">{k('ak.pg.deterministic')}</span> <span>{k('ak.pg.intro')}</span></Alert>}
+      {!own && <p className={muted} data-testid="ak-pg-views">{k('ak.pg.views')}</p>}
       <div role="group" aria-label={k('ak.pg.mode')} data-testid="ak-pg-mode">
-        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['preview', k('ak.pg.mode.preview')], ['test', k('ak.pg.mode.test')], ['advanced', k('ak.pg.mode.advanced')]]} onChange={v => setMode(v as 'basic' | 'advanced' | 'test' | 'preview')} className="flex-wrap" />
+        <Segmented value={mode} options={[['basic', k('ak.pg.mode.basic')], ['preview', k('ak.pg.mode.preview')], ['test', k('ak.pg.mode.test')], ['advanced', k('ak.pg.mode.advanced')], ['model', k('ak.pg.mode.model')]]} onChange={v => setMode(v as 'basic' | 'advanced' | 'test' | 'preview' | 'model')} className="flex-wrap" />
       </div>
       {/* Both stay mounted so switching modes loses nothing. */}
       <div hidden={mode !== 'basic'}><Basic options={options} /></div>
       <div hidden={mode !== 'preview'}>{mode === 'preview' && <CustomerPreview permissions={permissions} />}</div>
       <div hidden={mode !== 'test'}>{mode === 'test' && <Tester options={options} permissions={permissions} />}</div>
       <div hidden={mode !== 'advanced'}><Advanced options={options} /></div>
+      <div hidden={mode !== 'model'}>{mode === 'model' && <ModelConnector permissions={permissions} />}</div>
     </div>
   );
 }
