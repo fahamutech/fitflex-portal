@@ -335,7 +335,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
  */
 const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/gym-directory', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
-  ['nav.group.verification',   ['/admin/kyc', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
+  ['nav.group.verification',   ['/admin/kyc', '/admin/gym-claims', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
   ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/b2b-billing']],
   ['nav.group.financeRecords', ['/admin/distributions', '/admin/book-keeping']],
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
