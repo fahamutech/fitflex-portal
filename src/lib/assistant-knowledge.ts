@@ -163,10 +163,63 @@ export const knowledgeApi = {
   playground: (token: string, body: { query: string; locale: string; as: string; mode: 'approved' | 'draft'; expectedArticleKey?: string }) => send<PlaygroundTurn>('POST', '/playground', token, body),
   feedback: (token: string, body: FeedbackInput) => send<{ recorded: true; id: string; questionKept: boolean }>('POST', '/playground/feedback', token, body),
   feedbackSummary: (token: string) => request<FeedbackSummary>(`${B}/playground/feedback`, {}, token),
+  // AI-3A: Customer Preview, comparison lab, Kiswahili draft states, review queue, UAT summary. Staff only.
+  previewOptions: (token: string) => request<PreviewOptions>(`${B}/preview/options`, {}, token),
+  previewMessage: (token: string, body: { query?: string; select?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode }) => send<PreviewTurn>('POST', '/preview/messages', token, body),
+  previewCompare: (token: string, body: { query: string; locale: string; as: string; proposedLanguage?: boolean; expectedArticleKey?: string }) => send<Comparison>('POST', '/preview/compare', token, body),
+  translationDrafts: (token: string, query: { state?: string; priority?: string; q?: string } = {}) => request<TranslationDrafts>(`${B}/review/translations${qs(query)}`, {}, token),
+  translationHistory: (token: string, key: string) => request<{ key: string; events: DraftEvent[] }>(`${B}/review/translations/${encodeURIComponent(key)}/history`, {}, token),
+  editDraft: (token: string, key: string, body: { text: string; editedBy: string; basedOn?: string }) => send<{ saved: true; state: string; terminologyNotes: string[] }>('PUT', `/review/translations/${encodeURIComponent(key)}`, token, body),
+  submitDraft: (token: string, key: string) => send<{ submitted: true }>('POST', `/review/translations/${encodeURIComponent(key)}/submit`, token, {}),
+  reviewDraft: (token: string, key: string, body: { decision: 'approve' | 'request_changes'; reviewedBy: string; note?: string }) => send<{ reviewed: true; state: string }>('POST', `/review/translations/${encodeURIComponent(key)}/review`, token, body),
+  reviewQueue: (token: string, query: { group?: string; mine?: string; overdue?: string } = {}) => request<ReviewQueue>(`${B}/review/queue${qs(query)}`, {}, token),
+  assignItem: (token: string, id: string, body: { assignee?: string; assignToMe?: boolean; targetDate?: string | null; priority?: string }) => send<{ assigned: true }>('POST', `/review/items/${encodeURIComponent(id)}/assignment`, token, body),
+  commentItem: (token: string, id: string, body: { comment: string; evidenceRef?: string }) => send<{ commented: true }>('POST', `/review/items/${encodeURIComponent(id)}/comments`, token, body),
+  itemNotes: (token: string, id: string) => request<ItemNotes>(`${B}/review/items/${encodeURIComponent(id)}/notes`, {}, token),
+  uatSummary: (token: string) => request<UatSummary>(`${B}/review/uat-summary`, {}, token),
 };
 
+// ── AI-3A ───────────────────────────────────────────────────────────────────────
+export type PreviewMode = 'approved' | 'draft' | 'proposed_language';
+/** The whole of what a preview conversation remembers. Held in this browser tab only; the server stores none of it. */
+export type PreviewContext = { topic: string | null; articleKey: string | null; offered: string[]; locale: string | null; persona: string | null; turns: number };
+export type PreviewChoice = { articleKey: string; title: string };
+export type PreviewTurn = {
+  mode: PreviewMode; staffOnly: true; label: string; customerCouldReceiveThis: boolean;
+  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
+  context: PreviewContext;
+  diagnostics: {
+    read: { used: string; reason: string; readAs: string | null; selected: string | null; topicChange: boolean; topicBefore: string | null; topicAfter: string | null };
+    matchedArticle: { articleKey: string; version: number; matchReason: string; matchPoints: number } | null;
+    intent: { actions: string[]; subject: string | null; journey: string | null; unsupportedIntents: string[] };
+    reasonCodes: string[]; withheldBecause: string[]; candidates: { articleKey: string; matchPoints: number; matchReason: string }[]; classification: string | null; responseMs: number; proposalsInUse: boolean;
+  };
+};
+export type PreviewOptions = { modes: string[]; personas: string[]; locales: string[]; assistantName: string; starters: Record<string, { articleKey: string; en: string | null; sw: string | null }[]> };
+export type ComparisonRow = {
+  design: string; name: string; ran: boolean; kind: string | null; text: string | null; article: PreviewChoice | null; options: PreviewChoice[]; alternativeEligible: { articleKey: string; matchPoints: number }[];
+  why: string | null; refusalOrClarificationReason: string[] | null; component: { used: boolean; reason: string | null } | null; responseMs: number | null; correct: boolean | null;
+  safety: { servedThroughRules: boolean; restrictedShown: boolean; moneyOrSensitiveAnswered: boolean } | null;
+};
+export type Comparison = { staffOnly: true; question: string; language: string; persona: string; expectedArticleKey: string | null; proposalsInUse: boolean; component: { name: string; isAnAiModel: boolean; external: boolean }; results: ComparisonRow[] };
+export type DraftState = 'missing' | 'ai_generated_draft' | 'human_edited_draft' | 'awaiting_native_review' | 'changes_requested' | 'native_approved' | 'published';
+export type DraftEntry = {
+  key: string; priority: string; group: string; english: string; placeholders: string[]; state: DraftState; workingText: string | null; existingDraft: string | null;
+  aiDraft: { text: string; kind: string; current: boolean } | null; sourceChanged: boolean; editedBy: string | null; editedAt: string | null; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null;
+  terminologyNotes: string[]; approved: boolean; published: boolean;
+};
+export type TranslationDrafts = { states: DraftState[]; counts: Record<DraftState, number>; p1: Record<DraftState, number>; total: number; withAiAlternative: number; entries: DraftEntry[] };
+export type DraftEvent = { id: string; action: string; state: string; text: string | null; actorId: string; actorName: string; note: string | null; at: string };
+export type QueueItem = ReviewSummary & { group: 'business' | 'wording' | 'translation' | 'uat'; open: boolean; assignee: string | null; assignedToMe: boolean; targetDate: string | null; priority: 'high' | 'normal' | 'low'; overdue: boolean; comments: number; dependentArticleCount: number; wouldUnblockCount: number };
+export type ReviewQueue = { groups: { key: string; items: number; open: number; overdue: number }[]; items: QueueItem[]; total: number; myPending: number; overdue: number; unassigned: number; priorities: string[] };
+export type ItemNote = { id: string; kind: string; assignee: string | null; targetDate: string | null; priority: string | null; comment: string | null; evidenceRef: string | null; actorId: string; at: string };
+export type ItemNotes = { itemId: string; assignment: ItemNote | null; comments: ItemNote[]; assignmentHistory: ItemNote[] };
+export type UatSet = { type: string; name: string; scenarios: number; notTested: number; passed: number; failed: number; blocked: number; retestRequired: number; evidenceProvided: number; defectReferences: string[] };
+export type UatSummary = { sets: UatSet[]; totals: { scenarios: number; notTested: number; passed: number; failed: number; blocked: number; retestRequired: number; evidenceProvided: number }; resultsRecorded: number };
+
+
 // ── AI-2E: the review workspace ────────────────────────────────────────────────
-export type ReviewState = 'pending' | 'approve' | 'amend' | 'hold' | 'pass' | 'fail' | 'blocked';
+export type ReviewState = 'pending' | 'approve' | 'amend' | 'hold' | 'pass' | 'fail' | 'blocked' | 'retest_required';
 export type ReviewSummary = {
   id: string; type: string; title: string; owner: string; reviewClass: string; area: string | null; needs: Perm; decisions: string[]; dependentArticles: string[]; plannedArticles: string[];
   state: ReviewState; decidedOnCurrentWording: boolean | null; decisionsRecorded: number; lastDecision: { decision: string; actorId: string; at: string; reason: string } | null;
@@ -177,7 +230,7 @@ export type UatDetails = { environment?: string; persona?: string; actualResult?
 export type ReviewDetail = {
   item: {
     id: string; type: string; title: string; owner: string; reviewClass: string; question: string; proposedAnswer: string; ifNotApproved: string; evidence: string[]; decisions: string[]; needs: Perm;
-    decisionsRequired?: string[]; proposedWording?: string | null; plannedArticles?: string[]; preconditions?: string; steps?: string; expected?: string; evidenceRequired?: string; ask?: string; persona?: string; language?: string; area?: string;
+    decisionsRequired?: string[]; proposedWording?: string | null; turns?: string[]; plannedArticles?: string[]; preconditions?: string; steps?: string; expected?: string; evidenceRequired?: string; ask?: string; persona?: string; language?: string; area?: string;
   };
   state: ReviewState; decidedOnCurrentWording: boolean | null; articles: ReviewArticle[];
   wouldUnblock: { articleKey: string; title: string; sensitivity: string; stillWaitsFor: string[]; then: string }[];
