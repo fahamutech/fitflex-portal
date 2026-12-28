@@ -92,12 +92,41 @@ const codeOf = (err: unknown): string | null => (err instanceof ApiError ? ((err
 export const isFeatureDisabled = (err: unknown) => err instanceof ApiError && err.status === 404 && codeOf(err) === 'feature_disabled';
 export const isForbidden = (err: unknown) => err instanceof ApiError && err.status === 403;
 export const isVersionConflict = (err: unknown) => err instanceof ApiError && err.status === 409 && codeOf(err) === 'version_conflict';
-/** A refused field: 400 invalid_url / channel_url_missing with the field's name. */
-export function fieldRefusal(err: unknown): { code: 'invalid_url' | 'channel_url_missing'; field: string | null } | null {
-  const code = codeOf(err);
-  if (!(err instanceof ApiError) || err.status !== 400 || (code !== 'invalid_url' && code !== 'channel_url_missing')) return null;
+const FIELD_REFUSALS = ['invalid_url', 'channel_url_missing', 'invalid_field', 'invalid_date'] as const;
+export type FieldRefusalCode = typeof FIELD_REFUSALS[number];
+/** A refused field: 400 invalid_url / channel_url_missing / invalid_field / invalid_date with the field's name. */
+export function fieldRefusal(err: unknown): { code: FieldRefusalCode; field: string | null } | null {
+  const code = codeOf(err) as FieldRefusalCode | null;
+  if (!(err instanceof ApiError) || err.status !== 400 || !code || !FIELD_REFUSALS.includes(code)) return null;
   const field = (err.body as { field?: unknown } | null)?.field;
   return { code, field: typeof field === 'string' ? field : null };
+}
+/** 400 expected_version_required: the save did not say which version it was editing. Only a reload puts that right. */
+export const isVersionMissing = (err: unknown) => err instanceof ApiError && err.status === 400 && codeOf(err) === 'expected_version_required';
+/** 400 nothing_to_change: the server found no editable field in the save. */
+export const isNothingToChange = (err: unknown) => err instanceof ApiError && err.status === 400 && codeOf(err) === 'nothing_to_change';
+
+/** The server's length limits (fitflex-functions src/shared/acquisition.mjs: BUILD_LABEL_MAX, TEXT_MAX). */
+export const BUILD_LABEL_MAX = 40;
+export const TEXT_MAX = 600;
+export const LONG_TEXT_FIELDS = ['maintenanceEn', 'maintenanceSw', 'iosInstructionsEn', 'iosInstructionsSw'] as const;
+
+/**
+ * The message for a field the server refused, or null when the field has no place on the form to show it
+ * (the caller then names the field in the form's note).
+ */
+export function refusalKey(code: FieldRefusalCode, field: string | null): MessageKey | null {
+  const isUrl = (URL_FIELDS as string[]).includes(field ?? '');
+  if (code === 'invalid_url') return !isUrl ? null : field === 'iosAppStoreUrl' ? 'growth.err.serverInvalidAppStoreUrl' : 'growth.err.serverInvalidUrl';
+  if (code === 'channel_url_missing') {
+    if (field === 'iosChannel') return 'growth.err.iosChannelNone';
+    if (field === 'androidUrl') return 'growth.err.androidUrlMissing';
+    return field === 'iosTestflightUrl' || field === 'iosAppStoreUrl' ? 'growth.err.channelUrlMissing' : null;
+  }
+  if (code === 'invalid_date') return field === 'testflightBuildExpiresAt' ? 'growth.err.serverInvalidDate' : null;
+  if (field === 'testflightBuildLabel') return 'growth.err.serverBuildLabel';
+  if ((LONG_TEXT_FIELDS as readonly string[]).includes(field ?? '')) return 'growth.err.serverText';
+  return field === 'iosChannel' ? 'growth.err.serverInvalidChannel' : null;
 }
 /** Any 400 the server gives about the reason (missing, too short, too long). */
 export const isReasonRefusal = (err: unknown) => err instanceof ApiError && err.status === 400 && (codeOf(err) ?? '').startsWith('reason');
@@ -111,6 +140,11 @@ export function loadErrorKey(err: unknown): MessageKey {
 type UrlField = 'androidUrl' | 'iosTestflightUrl' | 'iosAppStoreUrl';
 export const URL_FIELDS: UrlField[] = ['androidUrl', 'iosTestflightUrl', 'iosAppStoreUrl'];
 const parse = (v: string) => { try { return new URL(v); } catch { return null; } };
+/**
+ * The App Store link, the same rule on the website and the server: https://apps.apple.com, an optional two-letter
+ * country, /app/, an optional name of lower-case letters, digits and hyphens, then id and the app's number. Nothing after it.
+ */
+const APP_STORE_URL = /^https:\/\/apps\.apple\.com(?:\/[a-z]{2})?\/app\/(?:[a-z0-9-]+\/)?id\d+$/;
 
 /** null when the link is acceptable (or empty), else the message key that says what is wrong. */
 export function urlProblem(field: UrlField, raw: string | null | undefined): MessageKey | null {
@@ -120,7 +154,8 @@ export function urlProblem(field: UrlField, raw: string | null | undefined): Mes
   if (!u || u.protocol !== 'https:') return 'growth.err.https';
   if (field === 'androidUrl') return u.hostname === 'play.google.com' && u.pathname === '/store/apps/details' ? null : 'growth.err.androidUrl';
   if (field === 'iosTestflightUrl') return /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]{6,16}$/.test(v) ? null : 'growth.err.testflightUrl';
-  if (u.hostname !== 'apps.apple.com' || !/\/app\/(?:[^/]+\/)?id\d+\/?$/.test(u.pathname)) return 'growth.err.appStoreUrl';
+  // The shape is checked on the link as typed, before any "?" or "#" part, so that part gets its own message.
+  if (!APP_STORE_URL.test(v.split(/[?#]/)[0])) return 'growth.err.appStoreUrl';
   // The server refuses anything after the app id (no query string at all, no fragment). Which app id is allowed is the
   // server's setting (IOS_APP_STORE_ID), not known here: a link to another app comes back as 400 invalid_url.
   return v.includes('?') || v.includes('#') ? 'growth.err.appStoreUrlExtras' : null;
@@ -186,8 +221,16 @@ export function changesOf(current: DistributionEditable, form: DistributionForm,
 export function formProblems(form: DistributionForm): Partial<Record<DistributionField, MessageKey>> {
   const out: Partial<Record<DistributionField, MessageKey>> = {};
   for (const f of URL_FIELDS) { const p = urlProblem(f, form[f]); if (p) out[f] = p; }
-  if (form.iosChannel === 'testflight' && !form.iosTestflightUrl.trim()) out.iosTestflightUrl = 'growth.err.channelUrlMissing';
-  if (form.iosChannel === 'app_store' && !form.iosAppStoreUrl.trim()) out.iosAppStoreUrl = 'growth.err.channelUrlMissing';
+  // A platform cannot be marked available without the link it sends people to (the server: 400 channel_url_missing).
+  // A channel may be chosen, and its link left empty, while the platform is not available.
+  if (form.androidAvailable && !form.androidUrl.trim()) out.androidUrl = 'growth.err.androidUrlMissing';
+  if (form.iosAvailable) {
+    if (form.iosChannel === 'testflight') { if (!form.iosTestflightUrl.trim()) out.iosTestflightUrl = 'growth.err.channelUrlMissing'; }
+    else if (form.iosChannel === 'app_store') { if (!form.iosAppStoreUrl.trim()) out.iosAppStoreUrl = 'growth.err.channelUrlMissing'; }
+    else out.iosChannel = 'growth.err.iosChannelNone';
+  }
+  if (form.testflightBuildLabel.trim().length > BUILD_LABEL_MAX) out.testflightBuildLabel = 'growth.err.buildLabelTooLong';
+  for (const f of LONG_TEXT_FIELDS) if (form[f].trim().length > TEXT_MAX) out[f] = 'growth.err.textTooLong';
   return out;
 }
 

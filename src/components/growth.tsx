@@ -8,9 +8,9 @@ import { addDays, eatToday, isYmd, ymdLabel } from '@/lib/promotions';
 import { REASON_MAX } from '@/lib/admin-reason';
 import { fmt } from '@/lib/vendor';
 import {
-  AcquisitionOverview, AppDistribution, DISTRIBUTION_FIELDS, DistributionEditable, DistributionField, DistributionForm, EXPIRY_TONE, GrowthCounts, HEARD_VIA, IosChannel,
-  MAX_RANGE_DAYS, changesOf, dateTimeLabel, fieldRefusal, formOf, formProblems, growthApi, iosTarget, isFeatureDisabled, isForbidden, isReasonRefusal,
-  isVersionConflict, loadErrorKey, num, rangeDays, share,
+  AcquisitionOverview, AppDistribution, BUILD_LABEL_MAX, DISTRIBUTION_FIELDS, DistributionEditable, DistributionField, DistributionForm, EXPIRY_TONE, GrowthCounts, HEARD_VIA, IosChannel,
+  MAX_RANGE_DAYS, TEXT_MAX, changesOf, dateTimeLabel, fieldRefusal, formOf, formProblems, growthApi, iosTarget, isFeatureDisabled, isForbidden, isNothingToChange, isReasonRefusal,
+  isVersionConflict, isVersionMissing, loadErrorKey, num, rangeDays, refusalKey, share,
 } from '@/lib/growth';
 import {
   Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, EmptyState, ErrorState, Field, Input, KeyValueList, MetricCard, PageHeader, Select, SkeletonTable,
@@ -432,9 +432,12 @@ function Distribution() {
   const [checked, setChecked] = useState(false);
   const [serverErrors, setServerErrors] = useState<Partial<Record<string, MessageKey>>>({});
   const [formNote, setFormNote] = useState<MessageKey | null>(null);
+  /** The field a 'growth.err.serverField' note is about, when the form has no place of its own to mark it. */
+  const [noteField, setNoteField] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [conflict, setConflict] = useState(false);
+  /** Set when this copy of the form can no longer be saved and must be reloaded: the message that says why. */
+  const [conflict, setConflict] = useState<MessageKey | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -445,7 +448,7 @@ function Distribution() {
   }, [token, tick]);
 
   const closeForm = () => { setForm(null); setReason(''); setChecked(false); setServerErrors({}); setFormNote(null); setConfirming(false); };
-  const reload = () => { closeForm(); setConflict(false); setTick(n => n + 1); };
+  const reload = () => { closeForm(); setConflict(null); setTick(n => n + 1); };
 
   if (error?.kind === 'disabled') return <ServerOff />;
   if (error?.kind === 'forbidden') return <Alert tone="warning"><span data-testid="growth-server-forbidden">{t('growth.forbidden.body')}</span></Alert>;
@@ -474,8 +477,16 @@ function Distribution() {
   const changes = form ? changesOf(data, form) : {};
   const changed = Object.keys(changes) as DistributionField[];
   const reasonMissing = !reason.trim();
-  const fieldError = (f: DistributionField) => { const k = serverErrors[f] ?? (checked ? problems[f] : undefined); return k ? t(k) : undefined; };
-  const set = <K extends keyof DistributionForm>(k: K, v: DistributionForm[K]) => { setForm(cur => (cur ? { ...cur, [k]: v } : cur)); setServerErrors(e => ({ ...e, [k]: undefined })); setFormNote(null); };
+  const fieldError = (f: DistributionField) => {
+    const k = serverErrors[f] ?? (checked ? problems[f] : undefined);
+    return k ? fmt(t(k), { max: f === 'testflightBuildLabel' ? BUILD_LABEL_MAX : TEXT_MAX }) : undefined;
+  };
+  // Any edit clears what the server said about the last attempt: it was about values that have now changed.
+  const set = <K extends keyof DistributionForm>(k: K, v: DistributionForm[K]) => { setForm(cur => (cur ? { ...cur, [k]: v } : cur)); setServerErrors(e => ({ reason: e.reason })); setFormNote(null); };
+  /** A free-text field's help: where it is shown, then how much of the server's limit is used. */
+  const textHint = (key: MessageKey, f: 'maintenanceEn' | 'maintenanceSw' | 'iosInstructionsEn' | 'iosInstructionsSw') => (
+    <>{t(key)} <span data-testid={`growth-edit-count-${f}`}>{fmt(t('growth.edit.charCount'), { used: form ? form[f].length : 0, max: TEXT_MAX })}</span></>
+  );
   const review = () => {
     setChecked(true); setServerErrors({});
     if (Object.keys(problems).length || reasonMissing) { setFormNote('growth.edit.fixErrors'); return; }
@@ -493,12 +504,15 @@ function Distribution() {
     } catch (err) {
       setConfirming(false);
       const refused = fieldRefusal(err);
-      if (isVersionConflict(err)) setConflict(true);
+      if (isVersionConflict(err)) setConflict('growth.err.conflict');
+      else if (isVersionMissing(err)) setConflict('growth.err.versionMissing');
+      else if (isNothingToChange(err)) setFormNote('growth.err.nothingToChange');
       else if (refused) {
-        const key: MessageKey = refused.code === 'channel_url_missing' ? 'growth.err.channelUrlMissing'
-          : refused.field === 'iosAppStoreUrl' ? 'growth.err.serverInvalidAppStoreUrl' : 'growth.err.serverInvalidUrl';
-        if (refused.field) setServerErrors({ [refused.field]: key });
-        setFormNote('growth.edit.fixErrors');
+        const key = refusalKey(refused.code, refused.field);
+        if (refused.field && key) { setServerErrors({ [refused.field]: key }); setFormNote('growth.edit.fixErrors'); }
+        // A field with no place of its own on the form (a tick box, or one this page does not know): name it in the note.
+        else if (refused.field) { setNoteField(fieldLabel(refused.field)); setFormNote('growth.err.serverField'); }
+        else setFormNote('growth.err.save');
       } else if (isReasonRefusal(err)) { setServerErrors({ reason: 'growth.err.reasonRequired' }); setFormNote('growth.edit.fixErrors'); }
       else if (isFeatureDisabled(err) || isForbidden(err)) setError(loadError(err));
       else setFormNote('growth.err.save');
@@ -529,7 +543,7 @@ function Distribution() {
     <>
       {expiryAlert && <Alert tone={expiryAlert.tone}><span data-testid="growth-expiry-alert">{fmt(t(expiryAlert.key), { days: days ?? '—' })}</span></Alert>}
       {conflict && (
-        <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2" data-testid="growth-conflict">{t('growth.err.conflict')}
+        <Alert tone="error"><span className="flex flex-wrap items-center justify-between gap-2" data-testid="growth-conflict">{t(conflict)}
           <Button size="sm" variant="secondary" onClick={reload} data-testid="growth-conflict-reload">{t('growth.err.reload')}</Button></span></Alert>
       )}
 
@@ -599,7 +613,7 @@ function Distribution() {
                 <Checkbox checked={form.androidAvailable} onChange={e => set('androidAvailable', e.target.checked)} label={t('growth.edit.androidAvailable')} description={t('growth.edit.androidAvailableHint')} data-testid="growth-edit-androidAvailable" />
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
-                <Field label={t('growth.edit.iosChannel')} hint={t('growth.edit.iosChannelHint')}>
+                <Field label={t('growth.edit.iosChannel')} hint={t('growth.edit.iosChannelHint')} error={fieldError('iosChannel')}>
                   <Select value={form.iosChannel} onChange={e => set('iosChannel', e.target.value as IosChannel)} data-testid="growth-edit-iosChannel">
                     {CHANNELS.map(c => <option key={c} value={c}>{channelLabel(c)}</option>)}
                   </Select>
@@ -611,8 +625,8 @@ function Distribution() {
                 <Field label={t('growth.edit.appStoreUrl')} hint={t('growth.edit.appStoreUrlHint')} error={fieldError('iosAppStoreUrl')}>
                   <Input type="url" inputMode="url" value={form.iosAppStoreUrl} onChange={e => set('iosAppStoreUrl', e.target.value)} data-testid="growth-edit-iosAppStoreUrl" />
                 </Field>
-                <Field label={t('growth.edit.buildLabel')} hint={t('growth.edit.buildLabelHint')} error={fieldError('testflightBuildLabel')}>
-                  <Input value={form.testflightBuildLabel} maxLength={80} onChange={e => set('testflightBuildLabel', e.target.value)} data-testid="growth-edit-buildLabel" />
+                <Field label={t('growth.edit.buildLabel')} hint={fmt(t('growth.edit.buildLabelHint'), { max: BUILD_LABEL_MAX })} error={fieldError('testflightBuildLabel')}>
+                  <Input value={form.testflightBuildLabel} maxLength={BUILD_LABEL_MAX} onChange={e => set('testflightBuildLabel', e.target.value)} data-testid="growth-edit-buildLabel" />
                 </Field>
                 <Field label={t('growth.edit.buildExpires')} hint={t('growth.edit.buildExpiresHint')} error={fieldError('testflightBuildExpiresAt')}>
                   <Input type="date" value={form.testflightBuildExpiresOn} onChange={e => set('testflightBuildExpiresOn', e.target.value)} data-testid="growth-edit-buildExpires" />
@@ -620,26 +634,26 @@ function Distribution() {
               </div>
               <Checkbox checked={form.verifiedNow} onChange={e => set('verifiedNow', e.target.checked)} label={t('growth.edit.verifiedNow')} description={t('growth.edit.verifiedNowHint')} data-testid="growth-edit-verifiedNow" />
               <div className="grid gap-4 lg:grid-cols-2">
-                <Field label={t('growth.edit.maintenanceEn')} hint={t('growth.edit.maintenanceHint')} error={fieldError('maintenanceEn')}>
-                  <Textarea rows={3} value={form.maintenanceEn} onChange={e => set('maintenanceEn', e.target.value)} data-testid="growth-edit-maintenanceEn" />
+                <Field label={t('growth.edit.maintenanceEn')} hint={textHint('growth.edit.maintenanceHint', 'maintenanceEn')} error={fieldError('maintenanceEn')}>
+                  <Textarea rows={3} maxLength={TEXT_MAX} value={form.maintenanceEn} onChange={e => set('maintenanceEn', e.target.value)} data-testid="growth-edit-maintenanceEn" />
                 </Field>
-                <Field label={t('growth.edit.maintenanceSw')} hint={t('growth.edit.maintenanceHint')} error={fieldError('maintenanceSw')}>
-                  <Textarea rows={3} value={form.maintenanceSw} onChange={e => set('maintenanceSw', e.target.value)} data-testid="growth-edit-maintenanceSw" />
+                <Field label={t('growth.edit.maintenanceSw')} hint={textHint('growth.edit.maintenanceHint', 'maintenanceSw')} error={fieldError('maintenanceSw')}>
+                  <Textarea rows={3} maxLength={TEXT_MAX} value={form.maintenanceSw} onChange={e => set('maintenanceSw', e.target.value)} data-testid="growth-edit-maintenanceSw" />
                 </Field>
-                <Field label={t('growth.edit.instructionsEn')} hint={t('growth.edit.instructionsHint')} error={fieldError('iosInstructionsEn')}>
-                  <Textarea rows={3} value={form.iosInstructionsEn} onChange={e => set('iosInstructionsEn', e.target.value)} data-testid="growth-edit-instructionsEn" />
+                <Field label={t('growth.edit.instructionsEn')} hint={textHint('growth.edit.instructionsHint', 'iosInstructionsEn')} error={fieldError('iosInstructionsEn')}>
+                  <Textarea rows={3} maxLength={TEXT_MAX} value={form.iosInstructionsEn} onChange={e => set('iosInstructionsEn', e.target.value)} data-testid="growth-edit-instructionsEn" />
                 </Field>
-                <Field label={t('growth.edit.instructionsSw')} hint={t('growth.edit.instructionsHint')} error={fieldError('iosInstructionsSw')}>
-                  <Textarea rows={3} value={form.iosInstructionsSw} onChange={e => set('iosInstructionsSw', e.target.value)} data-testid="growth-edit-instructionsSw" />
+                <Field label={t('growth.edit.instructionsSw')} hint={textHint('growth.edit.instructionsHint', 'iosInstructionsSw')} error={fieldError('iosInstructionsSw')}>
+                  <Textarea rows={3} maxLength={TEXT_MAX} value={form.iosInstructionsSw} onChange={e => set('iosInstructionsSw', e.target.value)} data-testid="growth-edit-instructionsSw" />
                 </Field>
               </div>
               <Field required label={t('growth.edit.reason')} hint={t('growth.edit.reasonHint')}
                 error={serverErrors.reason ? t(serverErrors.reason) : checked && reasonMissing ? t('growth.err.reasonRequired') : undefined}>
                 <Textarea rows={2} maxLength={REASON_MAX} value={reason} onChange={e => { setReason(e.target.value); setServerErrors(s => ({ ...s, reason: undefined })); setFormNote(null); }} data-testid="growth-edit-reason" />
               </Field>
-              {formNote && <Alert tone={formNote === 'growth.edit.noChanges' ? 'info' : 'error'}><span data-testid="growth-edit-note">{t(formNote)}</span></Alert>}
+              {formNote && <Alert tone={formNote === 'growth.edit.noChanges' || formNote === 'growth.err.nothingToChange' ? 'info' : 'error'}><span data-testid="growth-edit-note">{fmt(t(formNote), { field: noteField })}</span></Alert>}
               <div className="flex flex-wrap gap-3">
-                <Button type="submit" variant="primary" disabled={saving || conflict} data-testid="growth-edit-review">{t('growth.edit.review')}</Button>
+                <Button type="submit" variant="primary" disabled={saving || !!conflict} data-testid="growth-edit-review">{t('growth.edit.review')}</Button>
                 <Button type="button" variant="secondary" disabled={saving} onClick={closeForm} data-testid="growth-edit-cancel">{t('growth.edit.cancel')}</Button>
               </div>
             </form>

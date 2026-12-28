@@ -363,6 +363,258 @@ test.describe('flag on', () => {
     expect(state.puts).toHaveLength(0);
   });
 
+  test('the App Store link rule: country, /app/, an optional lower-case name, id and digits, nothing else', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    // The help text gives the shape before anything is typed.
+    await expect(page.getByText('shaped like https://apps.apple.com/tz/app/fitflex/id1234567890 (the two-letter country and the name are optional; the name uses small letters, numbers and hyphens only)')).toBeVisible();
+    await page.getByTestId('growth-edit-reason').fill('App Store page');
+    const field = page.getByTestId('growth-edit-iosAppStoreUrl');
+    const refused = [
+      'https://apps.apple.com/tz/app/FitFlex-Africa/id6828055385',     // capitals in the name
+      'https://apps.apple.com/tz/app/fitflex_africa/id6828055385',     // a character outside a-z 0-9 -
+      'https://apps.apple.com/tz/app/fitflex%20africa/id6828055385',   // an escaped space
+      'https://apps.apple.com/tza/app/fitflex-africa/id6828055385',    // a three-letter country
+      'https://apps.apple.com/TZ/app/fitflex-africa/id6828055385',     // capitals in the country
+      'https://apps.apple.com/tz/app/fitflex-africa/id6828055385/',    // something after the id
+      'https://apps.apple.com/tz/app/fitflex-africa/extra/id6828055385',
+      'https://apps.apple.com/tz/app/fitflex-africa/id',               // no digits
+      'https://apps.apple.com:443/tz/app/fitflex-africa/id6828055385', // a port
+      'https://user@apps.apple.com/app/id6828055385',
+      'https://apps.apple.com.example.com/app/id6828055385',
+    ];
+    for (const url of refused) {
+      await field.fill(url);
+      await page.getByTestId('growth-edit-review').click();
+      await expect(page.getByText('Use the App Store link, shaped like https://apps.apple.com/tz/app/fitflex/id1234567890.'), url).toBeVisible();
+      await expect(field, url).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByTestId('growth-confirm'), url).toHaveCount(0);
+    }
+    // Accepted: with and without the country and the name. Which app id is the server's to say.
+    for (const url of ['https://apps.apple.com/app/id6828055385', 'https://apps.apple.com/tz/app/id6828055385', 'https://apps.apple.com/app/fitflex-africa-2/id6828055385']) {
+      await field.fill(url);
+      await page.getByTestId('growth-edit-review').click();
+      await expect(page.getByTestId('growth-confirm-fields').locator('li'), url).toHaveText(['App Store link']);
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    }
+    expect(state.puts).toHaveLength(0);
+  });
+
+  test('length limits match the server: build label 40, notices and iPhone instructions 600, with a counter', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveAttribute('maxlength', '40');
+    await expect(page.getByText('For example 1.4.0 (57). For your own reference. Up to 40 characters.')).toBeVisible();
+    for (const f of ['maintenanceEn', 'maintenanceSw', 'instructionsEn', 'instructionsSw']) await expect(page.getByTestId(`growth-edit-${f}`)).toHaveAttribute('maxlength', '600');
+
+    // The counter follows what is typed; typing stops at the limit.
+    await expect(page.getByTestId('growth-edit-count-maintenanceEn')).toHaveText('0 of 600 characters used.');
+    await expect(page.getByTestId('growth-edit-count-iosInstructionsEn')).toHaveText(`${fixture.distribution.iosInstructionsEn.length} of 600 characters used.`);
+    await page.getByTestId('growth-edit-maintenanceEn').pressSequentially('Back soon');
+    await expect(page.getByTestId('growth-edit-count-maintenanceEn')).toHaveText('9 of 600 characters used.');
+    await page.getByTestId('growth-edit-buildLabel').fill('');
+    await page.getByTestId('growth-edit-buildLabel').pressSequentially('1234567890'.repeat(4) + 'XYZ');
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveValue('1234567890'.repeat(4));
+
+    // A pasted text is cut at the limit, and exactly at the limits is sent.
+    await page.getByTestId('growth-edit-buildLabel').fill('b'.repeat(41));
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveValue('b'.repeat(40));
+    await page.getByTestId('growth-edit-maintenanceSw').fill('m'.repeat(601));
+    await expect(page.getByTestId('growth-edit-maintenanceSw')).toHaveValue('m'.repeat(600));
+    await page.getByTestId('growth-edit-instructionsEn').fill('i'.repeat(600));
+    await expect(page.getByTestId('growth-edit-count-maintenanceSw')).toHaveText('600 of 600 characters used.');
+    await page.getByTestId('growth-edit-reason').fill('Longer texts');
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('App links saved.')).toBeVisible();
+    expect(state.puts).toEqual([{ maintenanceEn: 'Back soon', maintenanceSw: 'm'.repeat(600), iosInstructionsEn: 'i'.repeat(600), testflightBuildLabel: 'b'.repeat(40), reason: 'Longer texts', expectedVersion: 4 }]);
+
+    // Values already over the limit when the form opens (saved before the limits existed) are stopped before sending.
+    state.distribution = { ...state.distribution, testflightBuildLabel: 'b'.repeat(41), maintenanceSw: 'm'.repeat(601), iosInstructionsEn: 'i'.repeat(601) };
+    await page.reload();
+    await page.getByTestId('growth-edit-open').click();
+    await expect(page.getByTestId('growth-edit-count-maintenanceSw')).toHaveText('601 of 600 characters used.');
+    await page.getByTestId('growth-edit-verifiedNow').check();
+    await page.getByTestId('growth-edit-reason').fill('Checked');
+    await page.getByTestId('growth-edit-review').click();
+    await expect(page.getByText('This label is too long. Keep it to 40 characters or fewer.')).toBeVisible();
+    await expect(page.getByText('This text is too long. Keep it to 600 characters or fewer.')).toHaveCount(2);
+    await expect(page.getByTestId('growth-edit-note')).toHaveText('Correct the marked fields before saving.');
+    await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    expect(state.puts).toHaveLength(1);
+  });
+
+  test('“iPhone app is available” needs a channel and that channel’s link; a channel alone does not need its link', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    const channel = page.getByTestId('growth-edit-iosChannel');
+    await page.getByTestId('growth-edit-reason').fill('Pause iPhone installs');
+
+    // Available + "Nowhere": stopped in the browser, marked on the channel control.
+    await channel.selectOption('none');
+    await page.getByTestId('growth-edit-review').click();
+    await expect(page.getByText('Choose TestFlight or App Store first: the iPhone app cannot be available while iPhone visitors are sent nowhere.')).toBeVisible();
+    await expect(channel).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('growth-edit-note')).toHaveText('Correct the marked fields before saving.');
+    await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+
+    // Available + App Store without its link: stopped on the link.
+    await channel.selectOption('app_store');
+    await page.getByTestId('growth-edit-review').click();
+    await expect(page.getByText('Add this link first: iPhone visitors are set to go here.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-iosAppStoreUrl')).toHaveAttribute('aria-invalid', 'true');
+    await expect(channel).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    expect(state.puts).toHaveLength(0);
+
+    // Not available: the App Store may be chosen ahead of its link, as the server allows.
+    await page.getByTestId('growth-edit-iosAvailable').uncheck();
+    await page.getByTestId('growth-edit-review').click();
+    await expect(page.getByTestId('growth-confirm-consequence')).toHaveText('iPhone visitors on fitflex.africa/join will get no install link. They will see the “not available” message.');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('App links saved.')).toBeVisible();
+    expect(state.puts).toEqual([{ iosAvailable: false, iosChannel: 'app_store', reason: 'Pause iPhone installs', expectedVersion: 4 }]);
+
+    // Not available + "Nowhere" is fine too.
+    await page.getByTestId('growth-edit-open').click();
+    await channel.selectOption('none');
+    await page.getByTestId('growth-edit-reason').fill('No channel for now');
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('App links saved.').first()).toBeVisible();
+    await expect.poll(() => state.puts.length).toBe(2);
+    expect(state.puts[1]).toEqual({ iosChannel: 'none', reason: 'No channel for now', expectedVersion: 5 });
+
+    // Android: available without the Google Play link is stopped the same way.
+    await page.getByTestId('growth-edit-open').click();
+    await page.getByTestId('growth-edit-androidUrl').fill('');
+    await page.getByTestId('growth-edit-reason').fill('Remove link');
+    await page.getByTestId('growth-edit-review').click();
+    await expect(page.getByText('Add the Google Play link first: the Android app cannot be available without it.')).toBeVisible();
+    expect(state.puts).toHaveLength(2);
+  });
+
+  test('each field the server refuses (channel_url_missing, invalid_field, invalid_date) is marked with its own message', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    await page.getByTestId('growth-edit-buildLabel').fill('1.4.1 (58)');
+    await page.getByTestId('growth-edit-reason').fill('New build');
+    const attempt = async (json: Json) => {
+      state.putAnswer = { status: 400, json };
+      await page.getByTestId('growth-edit-review').click();
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    };
+    const note = page.getByTestId('growth-edit-note');
+
+    await attempt({ error: 'channel_url_missing', field: 'iosChannel' });
+    await expect(page.getByText('Choose TestFlight or App Store first: the iPhone app cannot be available while iPhone visitors are sent nowhere.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-iosChannel')).toHaveAttribute('aria-invalid', 'true');
+    await expect(note).toHaveText('Correct the marked fields before saving.');
+
+    await attempt({ error: 'channel_url_missing', field: 'iosTestflightUrl' });
+    await expect(page.getByText('Add this link first: iPhone visitors are set to go here.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-iosTestflightUrl')).toHaveAttribute('aria-invalid', 'true');
+    // The last answer's mark has gone: one refusal at a time.
+    await expect(page.getByTestId('growth-edit-iosChannel')).not.toHaveAttribute('aria-invalid', 'true');
+
+    await attempt({ error: 'channel_url_missing', field: 'androidUrl' });
+    await expect(page.getByText('Add the Google Play link first: the Android app cannot be available without it.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-androidUrl')).toHaveAttribute('aria-invalid', 'true');
+
+    await attempt({ error: 'invalid_field', field: 'testflightBuildLabel' });
+    await expect(page.getByText('The server did not accept this label. Keep it to 40 characters or fewer.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveValue('1.4.1 (58)');
+
+    for (const [field, testId] of [['maintenanceEn', 'maintenanceEn'], ['maintenanceSw', 'maintenanceSw'], ['iosInstructionsEn', 'instructionsEn'], ['iosInstructionsSw', 'instructionsSw']]) {
+      await attempt({ error: 'invalid_field', field });
+      await expect(page.getByText('The server did not accept this text. Keep it to 600 characters or fewer.')).toHaveCount(1);
+      await expect(page.getByTestId(`growth-edit-${testId}`), field).toHaveAttribute('aria-invalid', 'true');
+    }
+
+    await attempt({ error: 'invalid_field', field: 'iosChannel' });
+    await expect(page.getByText('The server did not accept this choice. Choose one of the options again.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-iosChannel')).toHaveAttribute('aria-invalid', 'true');
+
+    await attempt({ error: 'invalid_date', field: 'testflightBuildExpiresAt' });
+    await expect(page.getByText('The server did not accept this date. Choose the date again.')).toBeVisible();
+    await expect(page.getByTestId('growth-edit-buildExpires')).toHaveAttribute('aria-invalid', 'true');
+    await expect(note).toHaveText('Correct the marked fields before saving.');
+    // Changing the date clears the mark.
+    await page.getByTestId('growth-edit-buildExpires').fill('2027-04-01');
+    await expect(page.getByText('The server did not accept this date.')).toHaveCount(0);
+
+    // Fields with no slot of their own (tick boxes) are named in the note.
+    await attempt({ error: 'invalid_field', field: 'iosAvailable' });
+    await expect(note).toHaveText('The server did not accept “iPhone app available”. Nothing was saved. Check it and try again.');
+    await attempt({ error: 'invalid_date', field: 'lastVerifiedAt' });
+    await expect(note).toHaveText('The server did not accept “Links last checked”. Nothing was saved. Check it and try again.');
+    // No field named at all: the plain "couldn't be saved".
+    await attempt({ error: 'invalid_field' });
+    await expect(note).toHaveText('The change couldn’t be saved. Nothing was changed. Try again.');
+
+    // Nothing typed was lost, and a save that is accepted still goes through.
+    state.putAnswer = null;
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('App links saved.')).toBeVisible();
+    expect(state.puts.at(-1)).toEqual({ testflightBuildLabel: '1.4.1 (58)', testflightBuildExpiresAt: '2027-04-01T20:59:59.000Z', reason: 'New build', expectedVersion: 4 });
+  });
+
+  test('400 nothing_to_change and expected_version_required say what happened', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    await page.getByTestId('growth-edit-buildLabel').fill('1.4.1 (58)');
+    await page.getByTestId('growth-edit-reason').fill('New build');
+
+    state.putAnswer = { status: 400, json: { error: 'nothing_to_change' } };
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('growth-edit-note')).toHaveText('The server found nothing to change: these values are already saved.');
+    await expect(page.getByTestId('growth-edit-buildLabel')).toHaveValue('1.4.1 (58)');
+    await expect(page.getByTestId('growth-edit-review')).toBeEnabled();
+
+    state.putAnswer = { status: 400, json: { error: 'expected_version_required', field: 'expectedVersion' } };
+    await page.getByTestId('growth-edit-review').click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('growth-conflict')).toContainText('The save did not say which version of the app links you were editing, so nothing was saved.');
+    await expect(page.getByTestId('growth-edit-review')).toBeDisabled();
+    state.putAnswer = null;
+    await page.getByTestId('growth-conflict-reload').click();
+    await expect(page.getByTestId('growth-conflict')).toHaveCount(0);
+    await expect(page.getByTestId('growth-edit')).toHaveCount(0);
+    await expect(page.getByTestId('growth-dist-version')).toContainText('Version 4');
+  });
+
+  test('iPhone instructions: the help text says where they appear and that they are plain text', async ({ page }) => {
+    const state = fresh();
+    await setup(page, SUPER, state);
+    await page.goto('/admin/growth/?tab=distribution');
+    await page.getByTestId('growth-edit-open').click();
+    const hint = 'Shown on the join page under the iPhone install steps, only while iPhone visitors are sent to TestFlight. It appears as plain text: a web address in it will not be a link. Leave empty for no extra text.';
+    await expect(page.getByText(hint)).toHaveCount(2);
+    for (const f of ['instructionsEn', 'instructionsSw']) await expect(page.getByTestId(`growth-edit-${f}`)).toHaveAccessibleDescription(new RegExp(`^${hint.replace(/[.]/g, '\\.')} \\d+ of 600 characters used\\.$`));
+
+    await page.evaluate(() => localStorage.setItem('locale', 'sw'));
+    await setup(page, SUPER, state, 'sw');
+    await page.reload();
+    await page.getByTestId('growth-edit-open').click();
+    await expect(page.getByText('Yanaonekana kama maandishi ya kawaida: anwani ya tovuti ndani yake haitakuwa kiungo.')).toHaveCount(2);
+    await expect(page.getByTestId('growth-edit-count-maintenanceEn')).toHaveText('Herufi 0 kati ya 600 zimetumika.');
+  });
+
   test('nothing changed is not sent; discarding sends nothing', async ({ page }) => {
     const state = fresh();
     await setup(page, SUPER, state);
@@ -555,6 +807,11 @@ test.describe('flag on', () => {
     await page.getByTestId('growth-edit-open').click();
     await page.getByTestId('growth-edit-iosChannel').selectOption('none');
     await page.getByTestId('growth-edit-reason').fill('Jaribio');
+    await page.getByTestId('growth-edit-review').click();
+    // Available with nowhere to send people is stopped, in Swahili.
+    await expect(page.getByText('Chagua TestFlight au App Store kwanza: programu ya iPhone haiwezi kupatikana wakati wageni wa iPhone hawapelekwi popote.')).toBeVisible();
+    await expect(page.getByTestId('growth-confirm')).toHaveCount(0);
+    await page.getByTestId('growth-edit-iosAvailable').uncheck();
     await page.getByTestId('growth-edit-review').click();
     await expect(page.getByTestId('growth-confirm-consequence')).toContainText('Wageni wa iPhone kwenye fitflex.africa/join hawatapata kiungo cha kusakinisha');
   });
