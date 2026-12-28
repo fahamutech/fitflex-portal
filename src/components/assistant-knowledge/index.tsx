@@ -14,8 +14,9 @@ import { ArticleView, NewArticle } from './article';
 import { ProductRegister } from './products';
 import { Playground } from './playground';
 import { Readiness } from './readiness';
+import { Decisions, LanguageResource, TranslationStatusPanel } from './workspace';
 
-const VIEWS = ['overview', 'library', 'review', 'translations', 'products', 'playground', 'readiness'] as const;
+const VIEWS = ['overview', 'decisions', 'library', 'review', 'translations', 'language', 'products', 'playground', 'readiness'] as const;
 type View = typeof VIEWS[number];
 type Gate = { state: 'loading' } | { state: 'denied' } | { state: 'off' } | { state: 'error'; text: string } | { state: 'ready'; permissions: Perm[]; options: Options; owners: Record<string, PlanItem> };
 
@@ -73,9 +74,11 @@ export function AssistantKnowledge() {
                   v === 'overview' ? <Overview permissions={permissions} q={q} onOpenArticle={openArticle} onNew={() => q.set({ article: 'new' })} onGo={(to, extra) => q.set({ view: to, ...(extra ?? {}) }, { reset: true })} />
                   : v === 'library' ? <Library q={q} lookup={lookup} permissions={permissions} onOpen={row => openArticle(row.id)} onNew={() => q.set({ article: 'new' })} />
                   : v === 'review' ? <ReviewQueues q={q} lookup={lookup} onOpen={row => openArticle(row.id)} />
-                  : v === 'translations' ? <TranslationCentre q={q} lookup={lookup} onOpen={row => q.set({ article: row.id, tab: 'translation', v: null })} />
+                  : v === 'decisions' ? <Decisions q={q} permissions={permissions} />
+                  : v === 'language' ? <LanguageResource q={q} permissions={permissions} />
+                  : v === 'translations' ? <div className="space-y-5"><TranslationStatusPanel /><TranslationCentre q={q} lookup={lookup} onOpen={row => q.set({ article: row.id, tab: 'translation', v: null })} /></div>
                   : v === 'products' ? <ProductRegister q={q} />
-                  : v === 'playground' ? <Playground options={options} />
+                  : v === 'playground' ? <Playground options={options} permissions={permissions} />
                   : <Readiness q={q} onOpenArticle={openArticle} />
                 )}
               </TabPanel>

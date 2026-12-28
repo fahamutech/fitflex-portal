@@ -1029,9 +1029,170 @@ test.describe('AI Assistant Management', () => {
     const tab = page.getByRole('tab', { name: en['ak.tab.overview'] });
     await tab.focus();
     await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: en['ak.tab.decisions'] })).toBeFocused();   // AI-2E put Decisions second
+    await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: en['ak.tab.library'] })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('ak-library')).toBeVisible();
     await expect(page.getByLabel(en['ak.lib.search'])).toBeVisible();
+  });
+
+  test('AI-2E: decisions are opened, read and recorded by the right person, and recording one approves nothing', async ({ browser }) => {
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await viewer.goto(`${HOME}?view=decisions`);
+    await expect(viewer.getByTestId('ak-wk-intro')).toHaveText(en['ak.wk.intro']);
+    await expect(viewer.getByTestId('ak-wk-type')).toHaveCount(8);
+    await expect(viewer.getByTestId('ak-wk-waiting')).toContainText('of 43');
+    await viewer.locator('[data-testid="ak-wk-type"][data-type="business_decision"]').click();
+    await expect(viewer.getByTestId('ak-wk-row')).toHaveCount(11);
+    await shot(viewer, '60-decisions-list');
+    // Articles opened by the decision they wait for.
+    await viewer.goto(`${HOME}?view=decisions&for=upgrade-pass`);
+    await expect(viewer.locator('[data-testid="ak-wk-row"][data-item="RD-03"]')).toBeVisible();
+    await expect(viewer.locator('[data-testid="ak-wk-row"][data-item="CP-upgrade-pass"]')).toBeVisible();
+    await viewer.locator('[data-testid="ak-wk-row"][data-item="RD-03"]').getByTestId('ak-wk-open').click();
+    await expect(viewer.getByTestId('ak-wk-detail')).toHaveAttribute('data-item', 'RD-03');
+    for (const id of ['ak-wk-question', 'ak-wk-proposed', 'ak-wk-evidence', 'ak-wk-unblock']) await expect(viewer.getByTestId(id)).toBeVisible();
+    await expect(viewer.getByTestId('ak-wk-article')).toHaveCount(5);
+    await expect(viewer.getByTestId('ak-wk-effect')).toContainText('approves no article');
+    await expect(viewer.getByTestId('ak-wk-cannot')).toContainText(en['ak.scope.knowledge_review']);
+    await expect(viewer.getByTestId('ak-wk-form')).toHaveCount(0);
+    expect((await api('POST', `${BASE}/review/items/RD-03/decisions`, U.viewer, { decision: 'approve', reason: 'Synthetic' })).status).toBe(403);
+    expect((await api('POST', `${BASE}/review/items/RD-03/decisions`, U.author, { decision: 'approve', reason: 'Synthetic' })).status).toBe(403);
+
+    const before = await ok('GET', `${BASE}/overview`, U.viewer);
+    const reviewer = await (await browser.newContext()).newPage(); await signIn(reviewer, U.reviewer);
+    await reviewer.goto(`${HOME}?view=decisions&item=RD-03`);
+    await reviewer.getByTestId('ak-wk-save').click();
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toHaveText(en['ak.wk.needDecision']);
+    await reviewer.getByTestId('ak-wk-decision').selectOption('hold');
+    await reviewer.getByTestId('ak-wk-reason').fill(`Synthetic e2e ${run}: Commercial has not met`);
+    await reviewer.getByTestId('ak-wk-save').click();
+    await expect(reviewer.getByTestId('ak-wk-saved')).toHaveText(en['ak.wk.saved']);
+    await expect(reviewer.getByTestId('ak-wk-history-row').first()).toHaveAttribute('data-decision', 'hold');
+    await expect(reviewer.getByTestId('ak-wk-history-row').first()).toContainText(U.reviewer.sub);
+    await expect(reviewer.getByTestId('ak-wk-state').first()).toHaveAttribute('data-state', 'hold');
+    await shot(reviewer, '61-decision-recorded');
+    const after = await ok('GET', `${BASE}/overview`, U.viewer);
+    expect(after.knowledge.byState).toEqual(before.knowledge.byState);   // no article moved
+
+    // A physical gym scenario: nothing is recorded as carried out; a result needs a tester, a place, a date and evidence.
+    await reviewer.goto(`${HOME}?view=decisions&type=gym_verification`);
+    await expect(reviewer.getByTestId('ak-wk-row')).toHaveCount(13);
+    await reviewer.goto(`${HOME}?view=decisions&item=GV-04`);
+    await expect(reviewer.getByTestId('ak-wk-expected')).toBeVisible();
+    if ((await reviewer.getByTestId('ak-wk-history-row').count()) === 0) await expect(reviewer.getByTestId('ak-wk-history-empty')).toHaveText(en['ak.wk.notCarriedOut']);
+    await reviewer.getByTestId('ak-wk-decision').selectOption('pass');
+    await expect(reviewer.getByTestId('ak-wk-uat')).toBeVisible();
+    await reviewer.getByTestId('ak-wk-reason').fill('Synthetic e2e');
+    await reviewer.getByTestId('ak-wk-u-tester').fill('Synthetic Tester');
+    await reviewer.getByTestId('ak-wk-save').click();
+    await expect(reviewer.getByTestId('ak-wk-form-error')).toContainText('environment');
+    await shot(reviewer, '62-gym-scenario-needs-evidence');
+    await noSidewaysScroll(reviewer);
+    await viewer.context().close(); await reviewer.context().close();
+  });
+
+  test('AI-2E: one Kiswahili count, and customer phrasing is used only after a different person approves it', async ({ browser }) => {
+    const author = await (await browser.newContext()).newPage(); await signIn(author, U.author);
+    await author.goto(`${HOME}?view=translations`);
+    await expect(author.getByTestId('ak-ts-now')).toContainText('210');
+    await expect(author.getByTestId('ak-ts-now').locator('td')).toHaveText(['210', '81', '129', '59', '151', '0']);
+    await expect(author.getByTestId('ak-ts-then').locator('td')).toHaveText(['199', '70', '129', '59', '140', '0']);
+    await author.goto(`${HOME}?view=language`);
+    await expect(author.getByTestId('ak-lg-intro')).toHaveText(en['ak.lg.intro']);
+    await expect(author.locator('[data-testid="ak-lg-status"][data-status="synthetic_proposed"]')).toHaveAttribute('data-count', '40');
+    await expect(author.getByTestId('ak-lg-row').first()).toHaveAttribute('data-in-use', 'no');
+    await expect(author.locator('[data-testid="ak-lg-row"][data-in-use="yes"]')).toHaveCount(0);   // engineering proposals are never in use
+    await shot(author, '63-language-proposals-not-in-use');
+    const expression = `nataka ${letters(7)}`;
+    await author.getByTestId('ak-lg-f-text').fill(expression);
+    await author.getByTestId('ak-lg-f-means').selectOption('upgrade');
+    await author.getByTestId('ak-lg-f-source').fill('Synthetic e2e: support desk');
+    await author.getByTestId('ak-lg-f-by').fill('Synthetic Support Lead');
+    await author.getByTestId('ak-lg-add').click();
+    await expect(author.getByTestId('ak-lg-msg')).toHaveText(en['ak.lg.added']);
+    const row = author.getByTestId('ak-lg-row').filter({ hasText: expression });
+    await expect(row).toHaveAttribute('data-status', 'human_supplied');
+    await expect(row).toHaveAttribute('data-in-use', 'no');
+    await expect(author.getByTestId('ak-lg-approve')).toHaveCount(0);   // the author has no review permission
+    const reviewer = await (await browser.newContext()).newPage(); await signIn(reviewer, U.translationReviewer);
+    await reviewer.goto(`${HOME}?view=language&status=human_supplied`);
+    const theirs = reviewer.getByTestId('ak-lg-row').filter({ hasText: expression });
+    await expect(theirs.getByTestId('ak-lg-approve')).toBeDisabled();   // a reviewer's name is required
+    await reviewer.getByTestId('ak-lg-reviewer').fill('Synthetic Support Lead');
+    await theirs.getByTestId('ak-lg-approve').click();
+    await expect(reviewer.getByTestId('ak-lg-msg')).toHaveText(en['ak.err.reviewer_must_differ_from_supplier']);
+    await reviewer.getByTestId('ak-lg-reviewer').fill('Synthetic Native Reviewer');
+    await theirs.getByTestId('ak-lg-approve').click();
+    await expect(reviewer.getByTestId('ak-lg-msg')).toHaveText(en['ak.lg.reviewed']);
+    await reviewer.goto(`${HOME}?view=language&status=approved`);
+    await expect(reviewer.getByTestId('ak-lg-row').filter({ hasText: expression })).toHaveAttribute('data-in-use', 'yes');
+    await shot(reviewer, '64-language-approved-by-a-second-person');
+    await sql('delete from "AssistantLanguageEntry" where text = $1', [expression]);
+    await author.context().close(); await reviewer.context().close();
+  });
+
+  test('AI-2E: tester Playground: draft simulation is explicit, staff-only and labelled; replies are explained and can be rated', async ({ browser }) => {
+    const draft = await make('ai2edraft', 'draft');
+    const tester = async (page: Page) => { await page.goto(`${HOME}?view=playground`); await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.test'], exact: true }).click(); await expect(page.getByTestId('ak-pt')).toBeVisible(); };
+    const askAs = async (page: Page, q: string) => { const n = await page.getByTestId('ak-pt-turn').count(); await page.getByTestId('ak-pt-query').fill(q); await page.getByTestId('ak-pt-ask').click(); await expect(page.getByTestId('ak-pt-turn')).toHaveCount(n + 1); return page.getByTestId('ak-pt-turn').nth(n); };
+    // A view-only account: approved knowledge only. The server refuses a draft simulation whatever the browser sends.
+    const viewer = await (await browser.newContext()).newPage(); await signIn(viewer, U.viewer);
+    await tester(viewer);
+    await expect(viewer.getByTestId('ak-pt-draft-denied')).toHaveText(en['ak.pt.draft.denied']);
+    await expect(viewer.getByTestId('ak-pt-knowledge').getByRole('button', { name: en['ak.pt.mode.draft'], exact: true })).toHaveCount(0);
+    expect((await api('POST', `${BASE}/playground`, U.viewer, { query: draft.question, mode: 'draft' })).status).toBe(403);
+    await expect(viewer.getByTestId('ak-pt-suggestion')).toHaveCount(30);
+    let turn = await askAs(viewer, draft.question);
+    await expect(turn.getByTestId('ak-pt-tag')).toHaveAttribute('data-draft', 'no');
+    await expect(turn.getByTestId('ak-pt-reply')).not.toHaveAttribute('data-kind', 'answer');   // a draft is not approved knowledge
+    await expect(turn.getByTestId('ak-pt-reply')).not.toContainText(draft.answer);
+    const total = Number(await viewer.getByTestId('ak-pt-total').textContent());
+    await turn.getByTestId('ak-pt-note').fill('Synthetic e2e note');
+    await turn.locator('[data-testid="ak-pt-class"][data-class="missing_knowledge"]').click();
+    await expect(turn.getByTestId('ak-pt-sent')).toContainText(en['ak.pt.c.missing_knowledge']);
+    await expect(viewer.getByTestId('ak-pt-total')).toHaveText(String(total + 1));
+    const kept = await sql('select "queryText", "queryHash", classification, mode from "AssistantPlaygroundFeedback" where "actorId" = $1 order by at desc limit 1', [U.viewer.sub]);
+    expect(kept.rows[0]).toMatchObject({ queryText: null, classification: 'missing_knowledge', mode: 'approved' });   // the question's text is not stored
+    await shot(viewer, '65-tester-approved-knowledge');
+
+    const author = await (await browser.newContext()).newPage(); await signIn(author, U.author);
+    await tester(author);
+    await author.getByTestId('ak-pt-knowledge').getByRole('button', { name: en['ak.pt.mode.draft'], exact: true }).click();
+    await expect(author.getByTestId('ak-pt-draft-banner')).toHaveText(en['ak.pt.draft.banner']);
+    await author.getByTestId('ak-pt-persona').selectOption('member');
+    await author.getByTestId('ak-pt-expected').fill(draft.key);
+    turn = await askAs(author, draft.question);
+    await expect(turn.getByTestId('ak-pt-reply')).toHaveAttribute('data-kind', 'answer');
+    await expect(turn.getByTestId('ak-pt-text')).toHaveText(draft.answer);
+    await expect(turn.getByTestId('ak-pt-tag')).toHaveAttribute('data-draft', 'yes');
+    await expect(turn.getByTestId('ak-pt-tag')).toHaveText(en['ak.pt.draft.tag']);
+    await expect(turn.getByTestId('ak-pt-article')).toContainText(draft.key);
+    await expect(turn.getByTestId('ak-pt-expected-result')).toHaveAttribute('data-matches', 'yes');
+    // Money and action requests stay strict even in a draft simulation.
+    await author.getByTestId('ak-pt-expected').fill('');
+    turn = await askAs(author, 'Where is my refund?');
+    await expect(turn.getByTestId('ak-pt-reply')).toHaveAttribute('data-kind', 'no_answer');
+    await expect(turn.getByTestId('ak-pt-text')).toContainText("can't see refunds");
+    await expect(turn.getByTestId('ak-pt-withheld')).toBeVisible();
+    turn = await askAs(author, 'Cancel my pass');
+    await expect(turn.getByTestId('ak-pt-reply')).toHaveAttribute('data-kind', 'unsupported');
+    await expect(turn.getByTestId('ak-pt-intent')).toContainText(en['ak.pt.intent.instruction']);
+    await expect(author.getByTestId('ak-pt-draft-banner')).toBeVisible();   // the label persists through the conversation
+    await shot(author, '66-tester-draft-simulation');
+    await author.getByTestId('ak-pt-reset').click();
+    await expect(author.getByTestId('ak-pt-empty')).toBeVisible();
+    // The draft is still a draft, and the approved simulation still does not answer with it.
+    expect((await ok('GET', `${BASE}/articles/${draft.articleId}`, U.viewer)).versions[0].status).toBe('draft');
+    const approved = await ok('POST', `${BASE}/playground`, U.author, { query: draft.question, as: 'member', mode: 'approved' });
+    expect(approved.reply.kind).not.toBe('answer');
+    expect(approved.customerCouldReceiveThis).toBe(false);
+    // Phone width.
+    await author.setViewportSize({ width: 390, height: 844 });
+    await author.goto(`${HOME}?view=decisions`); await expect(author.getByTestId('ak-wk')).toBeVisible(); await noSidewaysScroll(author);
+    await shot(author, '67-decisions-phone');
+    await sql('delete from "AssistantPlaygroundFeedback" where "actorId" like $1', ['e2e_ak_%']);
+    await viewer.context().close(); await author.context().close();
   });
 });
