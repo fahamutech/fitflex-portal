@@ -63,6 +63,11 @@ const FIXTURES = [
   // Money: sensitive, and the payment product is not confirmed as live. Flexi withholds it until the Playground's
   // Advanced mode is told to assume otherwise. This is the product restriction demonstration.
   { key: 'demo-payment-pending', from: 'payment-pending', question: 'What happens if my payment is pending?', verified: true },
+  // AI-2D3: three pass articles for the membership-intent demonstration (upgrade, expiry, pending). Commercially
+  // sensitive, and the pass is not confirmed for Flexi: withheld until the Playground assumes the proposed pilot.
+  { key: 'demo-upgrade-pass', from: 'upgrade-pass', question: 'How do I upgrade my pass?', verified: true },
+  { key: 'demo-pass-expiry', from: 'pass-expiry', question: 'When does my pass end?', verified: true },
+  { key: 'demo-pass-pending', from: 'pass-pending', question: 'Why is my pass pending?', verified: true },
   // Left waiting for review, with a marked Kiswahili placeholder, for the review and translation demonstrations.
   { key: 'demo-renew-pass', from: 'renew-pass', stage: 'pending_review', swPlaceholder: true },
 ];
@@ -103,6 +108,7 @@ async function seed() {
   for (const f of FIXTURES) {
     if (have.has(f.key)) continue;
     const src = articles.find(a => a.articleKey === f.from);
+    if (!src) continue; // this drafts file does not hold the wording this fixture copies (for example the Wave 1 file)
     const created = await must('POST', `${BASE}/articles`, 'author', {
       articleKey: f.key, categoryKey: src.categoryKey, audience: src.audience, authorisedRoles: src.authorisedRoles, productKey: src.productKey, requiredFlags: src.requiredFlags,
       sensitivity: src.sensitivity, capability: src.capability, sourceRef: `synthetic demonstration fixture (wording copied from the proposed draft ${src.articleKey})`,
@@ -118,7 +124,8 @@ async function seed() {
     if (f.stage !== 'pending_review') { await step('approve', 'reviewer'); await step('publish', 'publisher'); }
     made += 1;
   }
-  console.log(`Synthetic demo articles: created ${made}, already there ${FIXTURES.length - made}`);
+  const there = FIXTURES.filter(f => have.has(f.key)).length;
+  console.log(`Synthetic demo articles: created ${made}, already there ${there}${made + there < FIXTURES.length ? `, not in this drafts file ${FIXTURES.length - made - there}` : ''}`);
   console.log(`\nOpen the portal as a persona:  node scripts/assistant-knowledge-demo.mjs open author`);
 }
 

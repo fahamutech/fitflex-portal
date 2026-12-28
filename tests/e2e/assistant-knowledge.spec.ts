@@ -561,6 +561,20 @@ test.describe('AI Assistant Management', () => {
     await expect(page.getByTestId('ak-pg-answer')).toHaveText(gyms.answer);
     await shot(page, '21-feature-assumed-on-for-one-request');
 
+    // AI-2D3: the proposed educational pilot can be assumed for one request. It lists 13 areas and what stays restricted;
+    // payments is kept restricted, so its article is still not shown; and the tick is a simulation, never a setting.
+    await simulate(page, pay.question, async p => {
+      await expect(p.getByTestId('ak-pg-proposal')).toContainText('simulation only');
+      await p.getByTestId('ak-pg-proposal-on').check();
+      await p.getByTestId('ak-pg-proposal-detail').locator('summary').click();
+      await expect(p.getByTestId('ak-pg-proposal-area')).toHaveCount(13);
+      await expect(p.getByTestId('ak-pg-proposal-kept')).toHaveCount(13);
+    });
+    await expect(page.getByTestId('ak-pg-a')).not.toHaveAttribute('data-kind', 'answer');
+    await expect(page.getByTestId('ak-pg-a')).not.toContainText(pay.answer);
+    await shot(page, '22-proposed-pilot-keeps-payments-restricted');
+    await page.getByTestId('ak-pg-proposal-on').uncheck();
+
     // Journey 22: payments is not commercially confirmed, so its article is not shown; the register says so, read-only.
     await simulate(page, pay.question);
     await expect(page.getByTestId('ak-pg-a')).not.toHaveAttribute('data-kind', 'answer');
@@ -599,8 +613,8 @@ test.describe('AI Assistant Management', () => {
     await expect(page.getByTestId('ak-ov-synthetic-total')).toHaveAttribute('data-value', String(overview.synthetic.articles));
     expect(overview.synthetic.articles).toBeGreaterThanOrEqual(6);
     await expect(page.getByTestId('ak-ov-planned')).toHaveAttribute('data-value', '100');
-    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '31');
-    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '69');
+    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '43');
+    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '57');
     await expect(page.getByTestId('ak-ov-products')).toHaveAttribute('data-value', '24');
     await expect(page.getByTestId('ak-ov-usage')).toHaveText(en['ak.ov.usage.none']);
     await expect(page.getByTestId('ak-my-permissions')).toHaveText(en['ak.scope.knowledge_view']);
@@ -646,12 +660,32 @@ test.describe('AI Assistant Management', () => {
     // Readiness: planning data, kept apart from articles; the totals are the inventory's own.
     await page.goto(`${HOME}?view=readiness`);
     await expect(page.getByTestId('ak-rd-planning')).toBeVisible();
-    for (const [id, value] of [['planned', '100'], ['drafted', '0'], ['ready', '31'], ['blocked', '69'], ['returned', '5']]) await expect(page.getByTestId(`ak-rd-${id}`)).toHaveAttribute('data-value', value);
+    for (const [id, value] of [['planned', '100'], ['drafted', '0'], ['ready', '43'], ['blocked', '57'], ['returned', '5']]) await expect(page.getByTestId(`ak-rd-${id}`)).toHaveAttribute('data-value', value);
     await expect(page.getByTestId('ak-rd-row')).toHaveCount(100);
     await page.getByTestId('ak-rd-filter-readiness').selectOption('ready_to_draft');
-    await expect(page.getByTestId('ak-rd-row')).toHaveCount(31);
+    await expect(page.getByTestId('ak-rd-row')).toHaveCount(43);
     await expect(page).toHaveURL(/readiness=ready_to_draft/);
     await shot(page, '32-readiness');
+    // AI-2D3: the business decisions that hold questions, the one that blocks most first; filter by decision and by stage.
+    await page.goto(`${HOME}?view=readiness`);
+    await expect(page.getByTestId('ak-rd-decisions')).toBeVisible();
+    await expect(page.getByTestId('ak-rd-decision')).toHaveCount(19);
+    const blockedCounts = await page.getByTestId('ak-rd-decision').evaluateAll(rows => rows.map(r => Number(r.getAttribute('data-blocked'))));
+    expect(blockedCounts.reduce((a, b) => a + b, 0)).toBe(57);
+    expect([...blockedCounts].sort((a, b) => b - a)).toEqual(blockedCounts);
+    await expect(page.getByTestId('ak-rd-decisions')).toContainText('Proposed owners');
+    await page.getByTestId('ak-rd-decision-open-KD-17').click();
+    await expect(page).toHaveURL(/decision=KD-17/);
+    await expect(page.getByTestId('ak-rd-filter-decision')).toHaveValue('KD-17');
+    await expect(page.getByTestId('ak-rd-row')).toHaveCount(5);
+    await shot(page, '33-readiness-by-decision');
+    await page.getByTestId('ak-rd-filter-decision').selectOption('');
+    // Awaiting a business decision is not the same as awaiting review: nothing has been written here, so nothing awaits review.
+    await page.getByTestId('ak-rd-filter-stage').selectOption('awaiting_decision');
+    await expect(page.getByTestId('ak-rd-row')).toHaveCount(57);
+    await page.getByTestId('ak-rd-filter-stage').selectOption('awaiting_review');
+    await expect(page.getByTestId('ak-rd-row')).toHaveCount(0);
+    await page.getByTestId('ak-rd-filter-stage').selectOption('');
     // None of the 100 planned questions was written by this work.
     await expect(page.getByTestId('ak-rd-drafted')).toHaveAttribute('data-value', '0');
 
@@ -707,17 +741,17 @@ test.describe('AI Assistant Management', () => {
     await expect(page.getByTestId('ak-ov-pipeline')).not.toContainText('%');
     for (const id of ['written', 'awaitingReview', 'changesRequested', 'awaitingBusinessDecisions', 'approved', 'publicationReady', 'published', 'customerEligible'] as const)
       await expect(page.getByTestId(`ak-ov-pl-${id}`)).toHaveAttribute('data-value', String(overview.pipeline[id]));
-    expect([overview.pipeline.written, overview.pipeline.published, overview.pipeline.customerEligible, overview.pipeline.awaitingBusinessDecisions]).toEqual([0, 0, 0, 69]);
+    expect([overview.pipeline.written, overview.pipeline.published, overview.pipeline.customerEligible, overview.pipeline.awaitingBusinessDecisions]).toEqual([0, 0, 0, 57]);
     await expect(page.getByTestId('ak-ov-pl-kiswahili')).toHaveAttribute('data-of', String(overview.knowledge.articles));
     await expect(page.getByTestId('ak-ov-channel-off')).toBeVisible();
-    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '31');
-    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '69');
+    await expect(page.getByTestId('ak-ov-ready')).toHaveAttribute('data-value', '43');
+    await expect(page.getByTestId('ak-ov-blocked')).toHaveAttribute('data-value', '57');
     // The synthetic block is collapsed until opened.
     await expect(page.getByTestId('ak-ov-synthetic-total')).toBeHidden();
     await page.getByTestId('ak-ov-synthetic-toggle').click();
     await expect(page.getByTestId('ak-ov-synthetic-total')).toBeVisible();
     await expect(page.getByTestId('ak-ov-att-products')).toHaveAttribute('data-value', '24');
-    await expect(page.getByTestId('ak-ov-att-blocked')).toHaveAttribute('data-value', '69');
+    await expect(page.getByTestId('ak-ov-att-blocked')).toHaveAttribute('data-value', '57');
     // A viewer may not write: the quick action says why instead of failing.
     await expect(page.getByTestId('ak-ov-quick-new')).toBeDisabled();
     await expect(page.getByTestId('ak-ov-quick-new-why')).toBeVisible();
