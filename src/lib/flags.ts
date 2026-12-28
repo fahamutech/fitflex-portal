@@ -189,6 +189,12 @@ export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
 export const GYM_CLAIMS = process.env.NEXT_PUBLIC_GYM_CLAIMS === 'true';
 
 /**
+ * A claimed listing becomes a partner gym (gym directory Phase 5): /admin/gym-activation for staff who manage partner gyms.
+ * Off, it is the not-found page and has no menu item. The server's GYM_ACTIVATION decides whether it works. Default off.
+ */
+export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
+
+/**
  * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
  * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
  * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
