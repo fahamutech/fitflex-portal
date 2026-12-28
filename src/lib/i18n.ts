@@ -6325,6 +6325,7 @@ export const messages = {
     ...gymDirectoryMessages.en,
     ...gymClaimMessages.en,
     ...gymActivationMessages.en,
+    ...gymDemandMessages.en,
     ...assistantKnowledgeMessages.en,
     ...loyaltyCaseMessages.en,
     ...loyaltyPartnerMessages.en,
@@ -12813,6 +12814,7 @@ export const messages = {
     ...gymDirectoryMessages.sw,
     ...gymClaimMessages.sw,
     ...gymActivationMessages.sw,
+    ...gymDemandMessages.sw,
     ...assistantKnowledgeMessages.sw,
     ...loyaltyCaseMessages.sw,
     ...loyaltyPartnerMessages.sw,
@@ -12975,6 +12977,7 @@ import { gymPassMessages } from './i18n-gym-passes';
 import { gymDirectoryMessages } from './i18n-gym-directory';
 import { gymClaimMessages } from './i18n-gym-claims';
 import { gymActivationMessages } from './i18n-gym-activation';
+import { gymDemandMessages } from './i18n-gym-demand';
 import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';
 import { loyaltyCaseMessages } from './i18n-loyalty-cases';
 import { loyaltyPartnerMessages } from './i18n-loyalty-partner';

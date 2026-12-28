@@ -11,12 +11,14 @@ import { MapView } from './map-view';
 import { CheckQueue } from './queue';
 import { QuickAdd } from './quick-add';
 import { ExportButton, TeamReportView } from './reports';
+import { FromMembers } from './from-members';
+import { GYM_DEMAND } from '@/lib/flags';
 
 const VIEWS: View[] = ['all', 'mine', 'draft', 'published', 'unpublished', 'unclaimed', 'claimed', 'due', 'no_pin', 'duplicate', 'permission_missing', 'permission_granted', 'permission_refused', 'permission_conflict', 'incomplete', 'merged', 'archived'];
 /** Offered even at zero; the others appear when there is something in them. */
 const ALWAYS: View[] = ['all', 'mine', 'draft', 'published', 'due'];
-const SECTIONS = ['overview', 'list', 'map', 'check', 'reports'] as const;
-type Section = typeof SECTIONS[number];
+type Section = 'overview' | 'list' | 'map' | 'check' | 'members' | 'reports';
+const SECTIONS: Section[] = ['overview', 'list', 'map', 'check', ...(GYM_DEMAND ? ['members' as const] : []), 'reports'];
 const OPERATING = ['open', 'temporarily_closed', 'permanently_closed'];
 type Where = { kind: 'list'; section: Section } | { kind: 'new' } | { kind: 'quick' } | { kind: 'one'; id: string };
 /** ?listing=<id> | new | quick, else ?section=. A query, not a path: the portal is a static export. */
@@ -142,6 +144,7 @@ export function GymDirectory() {
       <TabPanel idBase="gd-section" tabKey="overview" active={where.section === 'overview'}><DirectoryOverview onShow={({ section, view: v, completeness: c }) => { if (section === 'list') { clear(); setView((v ?? 'all') as View); setCompleteness((c ?? '') as CompletenessClass | ''); } goSection(section); }} /></TabPanel>
       <TabPanel idBase="gd-section" tabKey="map" active={where.section === 'map'}><MapView onOpen={go} /></TabPanel>
       <TabPanel idBase="gd-section" tabKey="check" active={where.section === 'check'}><CheckQueue onOpen={go} /></TabPanel>
+      {GYM_DEMAND && <TabPanel idBase="gd-section" tabKey="members" active={where.section === 'members'}>{where.section === 'members' && <FromMembers onOpen={go} />}</TabPanel>}
       {manage && <TabPanel idBase="gd-section" tabKey="reports" active={where.section === 'reports'}>{where.section === 'reports' && <TeamReportView />}</TabPanel>}
       <TabPanel idBase="gd-section" tabKey="list" active={where.section === 'list'} className="space-y-5">
       {state === 'failed' && <ErrorState title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={() => { setState('loading'); load(); }} retryLabel={t('common.tryAgain')} />}
