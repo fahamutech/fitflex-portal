@@ -1475,7 +1475,7 @@ test.describe('AI Assistant Management', () => {
     await translator.goto(`${HOME}?view=translations`);
     await expect(translator.getByTestId('ak-kd')).toBeVisible();
     const count = (state: string) => translator.locator(`[data-testid="ak-kd-count"][data-state="${state}"]`);
-    await expect(count('ai_generated_draft')).toHaveAttribute('data-count', '212');   // 151 from the workbook + 41 added in AI-3B + 20 in AI-3B.2 (journey names, partnership sentences, preview controls)
+    await expect(count('ai_generated_draft')).toHaveAttribute('data-count', '225');   // 151 from the workbook + 41 added in AI-3B + 13 in AI-3B.3 (ten payment replies, three interface lines) + 20 in AI-3B.2 (journey names, partnership sentences, preview controls)
     await expect(count('awaiting_native_review')).toHaveAttribute('data-count', '59');   // every existing draft is kept
     await expect(count('missing')).toHaveAttribute('data-count', '0');
     await expect(count('native_approved')).toHaveAttribute('data-count', '0');
