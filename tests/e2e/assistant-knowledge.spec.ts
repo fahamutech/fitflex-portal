@@ -1866,7 +1866,11 @@ test.describe('AI Assistant Management', () => {
       await expect(viewer.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'no');
       await expect(viewer.getByTestId('ak-us-v-cost')).toHaveText(en['ak.us.notMeasured']);
       await expect(viewer.getByTestId('ak-us-v-cpr')).toHaveText(en['ak.us.notMeasured']);
-      await expect(viewer.getByTestId('ak-us-v-satisfaction')).toHaveText('100% (1/1)');
+      await expect(viewer.getByTestId('ak-us-v-satisfaction')).toHaveText('1 / 1 (100%)');
+      await expect(viewer.getByTestId('ak-us-v-participation')).toHaveText('1 / 3 (33.3%)');   // helpful is read beside how many replied
+      await expect(viewer.getByTestId('ak-us-v-solved')).toHaveText(en['ak.us.notMeasured']);   // nobody was asked: not measured, not nought
+      await expect(viewer.getByTestId('ak-us-v-handover-done')).toHaveText(en['ak.us.notMeasured']);
+      await expect(viewer.getByTestId('ak-us-recon-why')).toHaveText(en['ak.us.x.no_model_used']);
       await expect(viewer.getByTestId('ak-us-budget')).toHaveAttribute('data-set', 'no');
       await expect(viewer.getByTestId('ak-us-no-conversion')).toHaveText(en['ak.us.noConversion']);
       await expect(viewer.getByTestId('ak-us-rate-form')).toHaveCount(0);            // a rate is set by a publisher
@@ -1875,20 +1879,29 @@ test.describe('AI Assistant Management', () => {
       await expect(viewer.getByTestId('ak-us-empty')).toBeVisible();
       await expect(viewer.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.customer']);
 
-      // Made-up figures, labelled as such by class and on the screen, to show the dashboard filled in.
+      // Made-up figures, labelled as such by class and on the screen, to show the dashboard filled in. ONE COHERENT EXAMPLE:
+      // seven days, 62 conversations of three questions = 186 questions. 40 replies used a model, so there are 40 rows in the
+      // ledger. Four were tried twice (three worked the second time, one failed twice) and one timed out: 44 requests =
+      // 38 that succeeded + 5 that failed + 1 that timed out. Six reported no cost and are counted at the most one can cost.
       const h = (x: string) => `encode(sha256((${x})::bytea), 'hex')`;
-      await sql(`insert into "AssistantUsageEvent" (id, "eventKey", at, "trafficClass", environment, type, "sessionRef", "conversationNo", "turnRef", "visitorKind", "userRef", locale, persona, "replyKind", "articleKey")
-        select 'fx_' || k || '_' || t, ${h("'fx' || k || t")}, now() - make_interval(days => d, mins => 90 - q), 'synthetic_fixture', 'test', t, ${h("'s' || d || '_' || s")}, 1, ${h("'t' || k")},
+      const at = `((date_trunc('day', now() at time zone 'Africa/Dar_es_Salaam') + interval '10 hours') at time zone 'Africa/Dar_es_Salaam') - make_interval(days => d) + make_interval(mins => q)`;
+      await sql(`insert into "AssistantUsageEvent" (id, "eventKey", at, "trafficClass", environment, type, "sessionRef", "conversationNo", "turnRef", "visitorKind", "userRef", locale, persona, "replyKind", "modelConsulted", "articleKey", topic, "questionLanguage", feedback, resolution)
+        select 'fx_' || k || '_' || t, ${h("'fx' || k || t")}, ${at}, 'synthetic_fixture', 'test', t, ${h("'s' || d || '_' || s")}, 1, ${h("'t' || k")},
           case when s % 3 = 0 then 'identified' else 'anonymous' end, case when s % 3 = 0 then ${h("'u' || (s % 9)")} end, case when s % 2 = 0 then 'sw' else 'en' end, (array['guest','member','gym_owner'])[1 + s % 3],
-          case when t = 'response' then (array['answer','answer','answer','clarify','no_answer'])[1 + (s + q) % 5] end, case when t = 'response' and (s + q) % 5 < 3 then 'find-gym' end
-        from (select d, s, q, d || '_' || s || '_' || q as k from generate_series(0, 20) d, generate_series(1, 14) s, generate_series(1, 3) q where s <= 5 + (d * 7) % 10) x, unnest(array['question','response']) t`, []);
-      await sql(`insert into "AssistantModelUsage" (id, at, state, purpose, environment, provider, model, contract, "questionSha256", "questionChars", locale, "candidateCount", "reservedUsd", "actualUsd", "inputTokens", "cachedInputTokens", "outputTokens", attempts, outcome)
-        select 'fx_m_' || n, now() - make_interval(days => n % 6), 'settled', 'fixture', 'test', p.provider, p.model, 'synthetic', ${h("'q' || n")}, 30, 'en', 20, 0.0005, 0.0003, 2400, 0, 30, 1 + (n % 10 = 0)::int, 'select_article'
-        from generate_series(1, 40) n join (values (0, 'openai', 'gpt-6-luna'), (1, 'anthropic', 'claude-haiku-5-5')) p(i, provider, model) on p.i = n % 2`, []);
+          case when t = 'response' then kind end, t = 'response' and n % 4 = 0 and n <= 160, case when t = 'response' and kind = 'answer' then 'find-gym' end,
+          case when t = 'response' then (array['gym','pass','payment'])[1 + s % 3] end, case when t = 'question' then (array['en','sw','sw','mixed','unclassified'])[1 + n % 5] end,
+          case when t = 'feedback' then case when n % 8 = 0 then 'unhelpful' else 'helpful' end end, case when t = 'resolution' then case when s % 5 = 0 then 'not_solved' else 'solved' end end
+        from (select d, s, q, d || '_' || s || '_' || q as k, row_number() over (order by d, s, q) as n, (array['answer','answer','answer','clarify','no_answer'])[1 + (s + q) % 5] as kind
+              from generate_series(0, 6) d, generate_series(1, 14) s, generate_series(1, 3) q where s <= 5 + (d * 7) % 10) x, unnest(array['question','response','feedback','resolution']) t
+        where t in ('question','response') or (t = 'feedback' and n % 4 = 0) or (t = 'resolution' and q = 3 and s % 2 = 1)`, []);
+      await sql(`insert into "AssistantModelUsage" (id, at, state, purpose, environment, provider, model, contract, "questionSha256", "questionChars", locale, "candidateCount", "reservedUsd", "reservedAttempts", "actualUsd", "inputTokens", "cachedInputTokens", "outputTokens", attempts, "succeededAttempts", "failedAttempts", "timedOutAttempts", "unresolvedAttempts", outcome)
+        select 'fx_m_' || n, at, 'settled', 'fixture', 'test', p.provider, p.model, 'synthetic', ${h("'q' || n")}, 30, 'en', 20, 0.0015, 2, ok * 0.000255 + (tries - ok) * 0.00075, ok * 2400, 0, ok * 30, tries, ok, tries - ok - late, late, tries - ok, case when ok = 1 then 'select_article' when late = 1 then 'timeout' else 'provider_error' end
+        from (select at, n, 1 + (n % 10 = 0)::int as tries, (n not in (7, 40))::int as ok, (n = 7)::int as late from (select at, row_number() over (order by at, id) as n from "AssistantUsageEvent" where "trafficClass" = 'synthetic_fixture' and "modelConsulted") e) x
+        join (values (0, 'openai', 'gpt-6-luna'), (1, 'anthropic', 'claude-haiku-5-5')) p(i, provider, model) on p.i = n % 2`, []);
       const publisher = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(publisher, U.publisher);
       await publisher.goto(`${HOME}?view=usage`);
       await publisher.getByTestId('ak-us-class').selectOption('synthetic_fixture');
-      await publisher.getByTestId('ak-us-period').getByRole('button', { name: en['ak.us.p.month'], exact: true }).click();
+      await publisher.getByTestId('ak-us-period').getByRole('button', { name: en['ak.us.p.week'], exact: true }).click();
       await expect(publisher.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.synthetic_fixture']);
       await expect(publisher.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'made-up');   // never called measured
       await expect(publisher.getByTestId('ak-us-measured')).toContainText(en['ak.us.madeUp.note']);
@@ -1898,12 +1911,25 @@ test.describe('AI Assistant Management', () => {
       await publisher.getByTestId('ak-us-rate-value').fill('2500'); await publisher.getByTestId('ak-us-rate-from').fill(iso(25)); await publisher.getByTestId('ak-us-rate-source').fill('Synthetic example rate');
       await publisher.getByTestId('ak-us-rate-save').click();
       await expect(publisher.getByTestId('ak-us-rate')).toHaveAttribute('data-set', 'yes');
-      const r = await ok('GET', `${BASE}/usage/report?period=month&trafficClass=synthetic_fixture`, U.viewer);
+      const r = await ok('GET', `${BASE}/usage/report?period=week&trafficClass=synthetic_fixture`, U.viewer);
       expect(r.financial.cost.tzs).toBeCloseTo(r.financial.cost.usd * 2500, 2);
       await expect(publisher.getByTestId('ak-us-v-cost')).toContainText('TZS');
       await expect(publisher.getByTestId('ak-us-v-cpq')).not.toContainText(/USD 0\.0000(?!\d)/);   // a small cost is not shown as nothing
       await expect(publisher.getByTestId('ak-us-v-requests')).toHaveText(String(r.financial.providerRequests));
-      expect(r.financial.providerRequests).toBe(r.financial.consultations + r.financial.retries);   // a retry is a request
+      // Every figure on the screen is the one worked out by hand above.
+      const cost = 38 * 0.000255 + 6 * 0.00075;
+      expect(r.reconciliation).toEqual({ customerQuestions: 186, repliesThatConsultedAModel: 40, consultations: 40, consultationsOutsideAConversation: 0, repliesWithoutALedgerRecord: 0, providerRequests: 44, retries: 4, stoppedBeforeSending: 0, inFlight: 0,
+        successful: 38, failed: 5, timedOut: 1, outcomeNotRecorded: 0, billable: 38, billingUnresolved: 6, balanced: true, explanation: 'requests_differ_because_of_retries' });
+      expect(r.founder).toMatchObject({ conversations: 62, questions: 186, modelConsultationRate: 0.2151 }); expect(r.founder.expenditure.usd).toBeCloseTo(cost, 6);
+      for (const [id, value] of Object.entries({ 'r-questions': 186, 'r-replies': 40, 'r-consultations': 40, requests: 44, retries: 4, 'r-successful': 38, 'r-failed': 5, 'r-timedout': 1, 'r-billable': 38, 'r-unresolved': 6 })) await expect(publisher.getByTestId(`ak-us-v-${id}`), id).toHaveText(String(value));
+      await expect(publisher.getByTestId('ak-us-recon')).toHaveAttribute('data-balanced', 'yes');
+      await expect(publisher.getByTestId('ak-us-recon-why')).toContainText(en['ak.us.x.requests_differ_because_of_retries']);
+      expect(r.byClass.find((c: { trafficClass: string }) => c.trafficClass === 'provider_evaluation')).toMatchObject({ providerRequests: 0, costUsd: null });
+      await publisher.getByTestId('ak-us-founder').screenshot({ path: process.env.AK_SHOTS ? `${process.env.AK_SHOTS}/95a-usage-summary.png` : undefined });
+      await publisher.getByTestId('ak-us-recon').screenshot({ path: process.env.AK_SHOTS ? `${process.env.AK_SHOTS}/95b-usage-reconciled.png` : undefined });
+      // Looking again changes nothing.
+      await publisher.reload(); await publisher.getByTestId('ak-us-class').selectOption('synthetic_fixture');
+      await expect(publisher.getByTestId('ak-us-v-requests')).toHaveText('44');
       await shot(publisher, '95-usage-made-up-figures');
       await publisher.getByTestId('ak-us-daily').locator('summary').click();
       const shown = await publisher.getByTestId('ak-us-daily-table').locator('tbody tr td:nth-of-type(1)').allTextContents();
@@ -1968,6 +1994,10 @@ test.describe('AI Assistant Management', () => {
       await expect(page.getByTestId('ak-ts')).toHaveAttribute('data-account', id);
       expect(page.url()).not.toContain(code);
       await expect(page.getByTestId('ak-ts-note')).toHaveText(en['ak.ts.note']);
+      // On the screen the account is a tester, never an admin; the strip says what this is.
+      await expect(page.getByTestId('ak-cp-banner')).toHaveText(en['ak.ts.banner']);
+      expect(await page.locator('body').innerText()).not.toMatch(/Admin · staff|STAFF SIMULATION/);
+      for (const el of await page.getByTestId('shell-role').all()) await expect(el).toHaveText('UAT tester');
       await noSidewaysScroll(page);
       expect((await page.getByTestId('ak-cp-staff').boundingBox())!.height).toBeLessThan(130);   // the strip is not squeezed beside its buttons
       await shot(page, '98-tester-phone-home');
@@ -1987,7 +2017,11 @@ test.describe('AI Assistant Management', () => {
       await expect(reply).toHaveAttribute('data-kind', 'answer');
       await reply.getByTestId('ak-cp-unhelpful').click();
       await expect(reply.getByTestId('ak-cp-rated')).toBeVisible();
+      // Helpful or not is one thing; whether the question was solved is asked apart, once.
+      await expect(reply.getByTestId('ak-cp-solved')).toHaveAttribute('data-done', 'no');
       await shot(page, '99-tester-phone-chat');
+      await reply.getByTestId('ak-cp-solved-no').click();
+      await expect(reply.getByTestId('ak-cp-solved')).toHaveAttribute('data-done', 'yes');
 
       // A problem reported from a reply carries what was asked and answered. The tester writes the rest.
       await reply.getByTestId('ak-cp-report').click();
@@ -2033,6 +2067,8 @@ test.describe('AI Assistant Management', () => {
       // The tester's questions are counted as a tester's, not as staff or customers.
       const seen = (await uat.call('GET', `${BASE}/usage/report?period=day&trafficClass=uat_tester`, U.viewer)).body;
       expect(seen.adoption.questions).toBe(1);
+      expect(seen.intelligence.resolution).toEqual({ measured: true, conversationsAnswering: 1, solved: 0, notSolved: 1 });
+      expect([seen.intelligence.feedback.unhelpful, seen.intelligence.feedback.repliesRated, seen.founder.confirmedResolutions, seen.adoption.byQuestionLanguage.en, seen.adoption.sessionsOpened > 0]).toEqual([1, 1, 0, 1, true]);
       expect(seen.byClass.find((c: { trafficClass: string }) => c.trafficClass === 'customer').questions).toBe(0);
 
       // Kiswahili for the interface is the marked placeholder; the chat follows its own language.
@@ -2058,5 +2094,60 @@ test.describe('AI Assistant Management', () => {
       await uat.sql('delete from "AssistantUatDefect" where "reportedBy" = $1', [id]); await uat.sql('delete from "AssistantReviewDecision" where "actorId" = $1', [id]); await uat.sql('delete from "AssistantReviewNote" where "assigneeActorId" = $1', [id]);
       await uat.sql('delete from "AssistantPlaygroundFeedback" where "actorId" = $1', [id]); await uat.sql('delete from "AssistantUsageEvent" where "trafficClass" = $1', ['uat_tester']); await uat.sql('delete from "VerificationCode" where "requestedBy" = $1', [id]); await uat.sql('delete from "User" where id = $1', [id]);
     }
+  });
+
+  test('AI-3B.3: the conversation by keyboard, on a phone and in full screen: typing, scrolling, focus, language and leaving', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const drafts = await importRealDrafts();
+    try {
+      expect(drafts.length).toBeGreaterThan(30);
+      const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); await signIn(page, U.author);
+      await preview(page);
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      await page.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      await page.getByTestId('ak-cp-full-toggle').click();
+      await expect(page.getByTestId('ak-cp')).toHaveAttribute('data-full', 'yes');
+      await expect(page.getByTestId('ak-cp-input')).toBeFocused();
+      // Enter sends; the box is emptied and keeps the focus, and the newest reply is on the screen.
+      for (const q of ['What is a pass?', 'How do I find a gym?', 'My payment failed, did you take my money?']) {
+        const before = await page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').count();
+        await page.keyboard.type(q); await page.keyboard.press('Enter');
+        await expect(page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]')).toHaveCount(before + 1);
+        await expect(page.getByTestId('ak-cp-input')).toHaveValue(''); await expect(page.getByTestId('ak-cp-input')).toBeFocused();
+      }
+      const latest = page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').last();
+      await expect(latest.getByTestId('ak-cp-text')).toBeInViewport();
+      const said = await latest.getByTestId('ak-cp-text').innerText();
+      expect(said).not.toMatch(/refund/i); expect(said).toMatch(/don't pay again/);
+      await shot(page, '104-phone-full-payment');
+      // The page behind does not move; the box and Send stay on the screen at every height a phone keyboard leaves.
+      expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+      await page.setViewportSize({ width: 390, height: 460 });
+      for (const id of ['ak-cp-input', 'ak-cp-send', 'ak-cp-reset', 'ak-cp-lang-sw']) await expect(page.getByTestId(id), id).toBeInViewport({ ratio: 1 });
+      expect((await page.getByTestId('ak-cp-log').boundingBox())!.height).toBeGreaterThan(90);
+      await shot(page, '105-phone-full-keyboard-height');
+      await page.setViewportSize({ width: 390, height: 844 });
+      // The language is changed by keyboard in the middle of the conversation.
+      await page.getByTestId('ak-cp-lang-sw').focus(); await page.keyboard.press('Enter');
+      await expect(page.getByTestId('ak-cp-language-changed')).toHaveAttribute('data-to', 'sw');
+      await expect(page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]')).toHaveCount(3);
+      await page.getByTestId('ak-cp-input').focus(); await page.keyboard.type('Malipo yangu yamefanikiwa?'); await page.keyboard.press('Enter');
+      await expect(page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]')).toHaveCount(4);
+      // Tab goes round inside the conversation; Escape leaves it with everything still there and the focus where it was.
+      for (let i = 0; i < 40; i += 1) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="ak-cp"]'))).toBe(true); }
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('ak-cp')).toHaveAttribute('data-full', 'no'); await expect(page.getByTestId('ak-cp-full-toggle')).toBeFocused();
+      await expect(page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]')).toHaveCount(4);
+      await noSidewaysScroll(page);
+      // Proposed Kiswahili is shown to staff as a proposal, under its label.
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      await page.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.proposed_language'], exact: true }).click();
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      const sw = await say(page, 'Malipo yangu yamefanikiwa?');
+      await expect(sw.getByTestId('ak-cp-text')).toContainText('tafadhali usilipe tena'); await expect(sw.getByTestId('ak-cp-proposed')).toBeVisible();
+      await shot(page, '106-phone-payment-kiswahili-draft');
+      await page.context().close();
+    } finally { await removeImportedDrafts(); await sql('delete from "AssistantUsageEvent" where "trafficClass" = $1', ['staff_simulation']); }
   });
 });

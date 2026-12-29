@@ -11,7 +11,7 @@
 // customer). Scores, article keys and engineering terms stay out of the chat: they are in the staff Diagnostics panel.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Checkbox, Field, Input, Segmented, Select } from '@/components/shared';
-import { Comparison, FeedbackInput, knowledgeApi, Perm, PreviewContext, PreviewCustomer, PreviewMessageInput, PreviewMode, PreviewTurn, UsageRef } from '@/lib/assistant-knowledge';
+import { Comparison, FeedbackInput, knowledgeApi, Perm, PreviewContext, PreviewCustomer, PreviewMessageInput, PreviewMode, PreviewTurn, ScreenEvent, UsageRef } from '@/lib/assistant-knowledge';
 import { errorText, has, muted, useAk } from './common';
 
 type Mode = PreviewMode | 'compare';
@@ -97,8 +97,8 @@ export type PreviewClient = {
   load: (token: string) => Promise<PreviewCustomer>;
   message: (token: string, body: PreviewMessageInput) => Promise<PreviewTurn>;
   feedback: (token: string, body: FeedbackInput) => Promise<unknown>;
-  /** What the screen itself reports for the usage figures. Absent for testers. */
-  event?: (token: string, body: { type: 'session_opened' | 'reset' | 'escalation_requested'; session: string; turn?: number; resetNo?: number; locale?: string; as?: string }) => Promise<unknown>;
+  /** What the screen itself reports for the usage figures. */
+  event?: (token: string, body: ScreenEvent) => Promise<unknown>;
 };
 const STAFF_CLIENT: PreviewClient = { load: knowledgeApi.previewCustomer, message: knowledgeApi.previewMessage, feedback: knowledgeApi.feedback, event: knowledgeApi.usageEvent };
 /** What a tester needs to describe one reply in a defect report. Codes and the reply as shown. */
@@ -126,6 +126,8 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ customer: string; staff?: string } | null>(null);
   const [rated, setRated] = useState<Record<number, string>>({});
+  /** The reply under which "Did this solve your question?" was answered. Asked once in a conversation. */
+  const [solved, setSolved] = useState<number | null>(null);
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [handover, setHandover] = useState<Record<number, boolean>>({});
   const [session, setSession] = useState(newSession);
@@ -146,7 +148,7 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
   // On a phone the settings start closed, so the conversation is the first thing on the screen.
   useEffect(() => { if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) setSettings(false); }, []);
   // A change of who is asking, or of the knowledge used, starts a new conversation. A change of language does not.
-  const reset = useCallback(() => { setMessages([]); setContext(null); setError(null); setRated({}); setOpen({}); setHandover({}); setDraft(''); }, []);
+  const reset = useCallback(() => { setMessages([]); setContext(null); setError(null); setRated({}); setSolved(null); setOpen({}); setHandover({}); setDraft(''); }, []);
   // AI-3B.2: changing the language keeps the conversation. A line in the log marks where it changed, so what was written
   // before (and stays as written) is told apart from what is said after. Nothing is asked again and nothing is re-translated.
   const changeLanguage = useCallback((to: 'en' | 'sw') => {
@@ -219,6 +221,12 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
     } catch (e) { setError({ customer: c('feedbackNotSaved'), staff: errorText(ak, e) }); }
   };
 
+  const answerSolved = async (m: Message, resolution: 'solved' | 'not_solved') => {
+    if (!m.usage || solved !== null || !client.event) return;
+    try { await client.event(ak.token, { type: 'resolution', resolution, ...m.usage, locale, as: persona }); setSolved(m.id); input.current?.focus(); }
+    catch (e) { setError({ customer: c('feedbackNotSaved'), staff: errorText(ak, e) }); }
+  };
+
   const modes: Array<[string, string]> = [['approved', k('ak.cp.mode.approved')], ...(maySimulate ? [['draft', k('ak.cp.mode.draft')], ['proposed_language', k('ak.cp.mode.proposed_language')], ...(tester ? [] : [['compare', k('ak.cp.mode.compare')]])] as Array<[string, string]> : [])];
   const starters = (options?.starters[role] ?? []).map(s => { const own = s.text ? s.text[locale] : locale === 'sw' ? s.sw : s.en; const text = own ?? s.text?.en ?? s.en; return text ? { text, locale: own ? locale : 'en' } : null; }).filter((s): s is { text: string; locale: 'en' | 'sw' } => s !== null);
   const last = [...messages].reverse().find(m => m.turn)?.turn ?? null;
@@ -257,7 +265,7 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
       {/* The one staff indicator. It stays in view while the preview scrolls, and in full screen. */}
       <div className={`${full ? '' : 'sticky top-0 z-10'} rounded-[var(--radius-md)] bg-[var(--color-accent-100)] px-3 py-1 text-[var(--color-accent-700)]`} data-testid="ak-cp-staff">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="min-w-0 flex-[1_1_15rem] text-xs font-semibold leading-snug"><strong data-testid="ak-cp-banner">{k('ak.cp.banner')}</strong>{' · '}<span data-testid="ak-cp-label" data-mode={mode}>{k(LABEL[mode])}</span>
+          <p className="min-w-0 flex-[1_1_15rem] text-xs font-semibold leading-snug"><strong data-testid="ak-cp-banner">{k(tester ? 'ak.ts.banner' : 'ak.cp.banner')}</strong>{' · '}<span data-testid="ak-cp-label" data-mode={mode}>{k(LABEL[mode])}</span>
             {chat && roles.length > 0 && <span className="font-medium" data-testid="ak-cp-who">{' · '}{kx('ak.cp.role.', role, role)}{' · '}{locale === 'sw' ? k('ak.lang.sw') : k('ak.lang.en')}</span>}</p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={staffButton} aria-expanded={about} aria-controls="ak-cp-about" onClick={() => setAbout(v => !v)} data-testid="ak-cp-about-toggle">{k('ak.cp.about')}</button>
@@ -267,7 +275,7 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
           </div>
         </div>
         <div id="ak-cp-about" hidden={!about} className="space-y-1 pb-2 pt-1 text-xs font-medium" data-testid="ak-cp-about">
-          <p>{k('ak.cp.about.all')}</p><p>{k(ABOUT[mode])}</p>
+          <p>{k(tester ? 'ak.ts.about' : 'ak.cp.about.all')}</p><p>{k(ABOUT[mode])}</p>
           {locale === 'sw' && <p data-testid="ak-cp-starters-sw">{k('ak.cp.starters.sw')}</p>}
         </div>
       </div>
@@ -352,6 +360,18 @@ export function CustomerPreview({ permissions, client = STAFF_CLIENT, tester = f
                             </>
                           )}
                           {onReport && <button type="button" className={small} lang={ak.locale} onClick={() => onReport({ locale, persona, mode, replyKind: p?.kind ?? '', matchedArticleKey: m.turn?.diagnostics.matchedArticle?.articleKey ?? null, actual: m.text.slice(0, 1000), asked: m.asked ?? '' })} data-testid="ak-cp-report">{k('ak.ts.reportReply')}</button>}
+                        </div>
+                      )}
+                      {/* Helpful is an opinion of one reply; solved is about the question. Only this answer counts as resolved. */}
+                      {m.usage && client.event && rated[m.id] && (solved === m.id || (solved === null && isLatest)) && (
+                        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={c('didThisSolveIt')} data-testid="ak-cp-solved" data-done={solved === m.id ? 'yes' : 'no'}>
+                          {solved === m.id ? <p className="text-xs text-[var(--color-success-700)]" role="status">{c('thanksForFeedback')}</p> : (
+                            <>
+                              <span className="text-xs text-[var(--color-fg-tertiary)]">{c('didThisSolveIt')}</span>
+                              <button type="button" className={small} onClick={() => void answerSolved(m, 'solved')} data-testid="ak-cp-solved-yes">{c('solvedYes')}</button>
+                              <button type="button" className={small} onClick={() => void answerSolved(m, 'not_solved')} data-testid="ak-cp-solved-no">{c('solvedNo')}</button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

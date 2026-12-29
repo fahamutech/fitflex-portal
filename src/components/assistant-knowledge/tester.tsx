@@ -9,7 +9,7 @@ import { refusal, TesterMe, TesterScenario, testerApi, TesterScenarios } from '@
 import { errorText, muted, sectionTitle, Tone, useAk } from './common';
 import { CustomerPreview, PreviewClient, ReportedReply } from './preview';
 
-const CLIENT: PreviewClient = { load: testerApi.preview, message: testerApi.message, feedback: testerApi.feedback };
+const CLIENT: PreviewClient = { load: testerApi.preview, message: testerApi.message, feedback: testerApi.feedback, event: testerApi.event };
 const TABS = ['try', 'scenarios', 'report', 'mine'] as const;
 type Tab = typeof TABS[number];
 const RESULTS = ['pass', 'fail', 'blocked', 'retest_required'] as const;
