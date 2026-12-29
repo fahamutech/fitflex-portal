@@ -226,7 +226,7 @@ function LoginScreen() {
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
       // An email account made with a FitFlex code has no Firebase password: FitFlex keeps its PIN.
-      if (pinLogin && isPin(password) && isWrongPassword(err)) return signInWithPin(email.trim(), password);
+      if (pinLogin && isPin(password) && isWrongPassword(err)) return await signInWithPin(email.trim(), password);
       await endStaleFirebaseSession(err);
       setError(mapError(err));
     } finally {

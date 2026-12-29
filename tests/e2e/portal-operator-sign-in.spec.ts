@@ -123,7 +123,7 @@ test('an account made with an email code signs in with its PIN, which only FitFl
 
   wrong = true;
   await signIn(page, '9999');
-  await expect(page.getByText(/PIN/).filter({ hasText: /not|wrong|right|correct/i }).first()).toBeVisible();
+  await expect(page.getByText('That number, email or PIN is not right. Try again.')).toBeVisible();
   expect(await storedUser(page)).toBeNull();
 
   wrong = false;
