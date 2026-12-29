@@ -1,0 +1,4 @@
+portal-computer-en "Create account" https://fitflex-af-app.web.app/?lang=en#/auth/signup box={"x":866.640625,"y":612,"width":384,"height":44} overflow=0
+portal-computer-sw "Fungua akaunti" https://fitflex-af-app.web.app/?lang=sw#/auth/signup box={"x":866.640625,"y":612,"width":384,"height":44} overflow=0
+portal-phone-sw "Fungua akaunti" https://fitflex-af-app.web.app/?lang=sw#/auth/signup box={"x":16,"y":684,"width":358,"height":44} overflow=0
+portal-phone-en "Create account" https://fitflex-af-app.web.app/?lang=en#/auth/signup box={"x":16,"y":702,"width":328,"height":44} overflow=0
