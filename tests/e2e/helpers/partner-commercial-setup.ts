@@ -91,6 +91,12 @@ export default async function setup() {
       u('uat_trainer_2', 'trainer', 'Juma Trainer (test)', { createdAt: new Date('2026-10-01T00:00:00Z') }),
     ];
     for (const row of [...admins, ...partners]) await db('User').insert(row).onConflict('id').ignore();
+    // P7.0 final integration §2: an admin grant to a gym owner needs the owner's billing authority, so each TEST gym
+    // starts with a named billing owner (as a two-person billing_owner_set would leave it). Changing the shared gym's
+    // owner is still exercised through the UI.
+    for (const [gymId, ownerUserId] of [['uat_gym_arena', 'uat_owner_a'], ['uat_gym_shared', 'uat_owner_a'], ['uat_gym_coast', 'uat_owner_b']]) {
+      await db('PartnerGymBillingOwner').insert({ id: `pgbo_e2e_${gymId}`, gymId, ownerUserId, startsAt: now, reason: 'E2E fixture: named billing owner', requestedBy: 'uat_maker', approvedBy: 'uat_checker', createdAt: now }).onConflict('id').ignore();
+    }
     const sessions: Record<string, unknown> = {};
     for (const a of admins) {
       const acl = (a as { aclPermissions?: string[] }).aclPermissions;

@@ -286,7 +286,8 @@ test.describe('flag on', () => {
   test('gym billing owner is shown separately from the payout owner and can be requested for a co-owned gym', async ({ page }) => {
     await openPartner(page, 'uat_maker', 'Asha Owner');
     await page.locator('[data-testid^="com-gym-owner-uat_gym_shared"]').click();
-    await expect(page.getByTestId('com-owner-current')).toContainText('temporary rule');
+    await expect(page.getByTestId('com-owner-current')).toContainText('Asha Owner'); // named in the fixture (P7.0 §2)
+    await expect(page.getByTestId('com-owner-current')).toContainText('Named billing owner');
     await page.getByTestId('com-owner-new').selectOption({ label: 'Baraka Owner (test)' });
     await shot(page, '09-billing-owner');
     await page.getByTestId('com-owner-change').click();
