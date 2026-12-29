@@ -63,6 +63,7 @@ import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWN
 import { AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
+import { CLAIM_GYM_PATH, GYM_SIGN_IN_PATH, canClaimGym, isGymSignIn } from '@/lib/gym-owner-entry';
 import { ORGANIZER_REQUEST_PATH, ORGANIZER_SIGN_IN_PATH, canRequestOrganizer, isOrganizerSignIn, isPlainMember, openMemberArea } from '@/lib/organizer-entry';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
@@ -936,7 +937,14 @@ export function Shell({ children }: { children: ReactNode }) {
     // A test sign-in link (/uat-sign-in, src/lib/uat-sign-in.ts) starts signed out too; outside UAT, test and development it stores nothing.
     // Someone who opened the organizer request signed out is told so on the sign-in page, and comes back to the form.
     if (!token && EVENTS_MODULE && path === '/organizer/onboarding') return ORGANIZER_SIGN_IN_PATH;
+    if (!token && GYM_CLAIMS && path === '/owner/claim-gym') return GYM_SIGN_IN_PATH;
     if (!token) return path !== '/login' && path !== '/' && path !== '/uat-sign-in' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
+
+    // Claiming a listed gym is open to everyone who may hold a gym owner role, whatever their own area is.
+    if (GYM_CLAIMS && canClaimGym(user)) {
+      if (path === '/owner/claim-gym') return null;
+      if (path === '/login' && isGymSignIn(new URLSearchParams(window.location.search))) return CLAIM_GYM_PATH;
+    }
 
     // A business (vendor or vendor staff) only ever sees /vendor; nobody else does.
     const inVendorArea = path === '/vendor' || path.startsWith('/vendor/');
