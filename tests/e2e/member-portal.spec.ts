@@ -671,7 +671,8 @@ test.describe('member portal, flag on', () => {
       'GET /b2b/me/organizations': ok({ organizations: [{ id: 'org1', role: 'finance' }] }),
     }, false);
     await firebaseLogin(page);
-    await expect(page).toHaveURL(/\/org\/?$/, { timeout: 30_000 });
+    // /org opens the organisation's first page for the role (Insights here).
+    await expect(page).toHaveURL(/\/org\//, { timeout: 30_000 });
     expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
   });
 
