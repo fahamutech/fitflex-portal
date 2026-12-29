@@ -1894,8 +1894,8 @@ test.describe('AI Assistant Management', () => {
         from (select d, s, q, d || '_' || s || '_' || q as k, row_number() over (order by d, s, q) as n, (array['answer','answer','answer','clarify','no_answer'])[1 + (s + q) % 5] as kind
               from generate_series(0, 6) d, generate_series(1, 14) s, generate_series(1, 3) q where s <= 5 + (d * 7) % 10) x, unnest(array['question','response','feedback','resolution']) t
         where t in ('question','response') or (t = 'feedback' and n % 4 = 0) or (t = 'resolution' and q = 3 and s % 2 = 1)`, []);
-      await sql(`insert into "AssistantModelUsage" (id, at, state, purpose, environment, provider, model, contract, "questionSha256", "questionChars", locale, "candidateCount", "reservedUsd", "reservedAttempts", "actualUsd", "inputTokens", "cachedInputTokens", "outputTokens", attempts, "succeededAttempts", "failedAttempts", "timedOutAttempts", "unresolvedAttempts", outcome)
-        select 'fx_m_' || n, at, 'settled', 'fixture', 'test', p.provider, p.model, 'synthetic', ${h("'q' || n")}, 30, 'en', 20, 0.0015, 2, ok * 0.000255 + (tries - ok) * 0.00075, ok * 2400, 0, ok * 30, tries, ok, tries - ok - late, late, tries - ok, case when ok = 1 then 'select_article' when late = 1 then 'timeout' else 'provider_error' end
+      await sql(`insert into "AssistantModelUsage" (id, at, state, purpose, environment, provider, model, contract, "questionSha256", "questionChars", locale, "candidateCount", "reservedUsd", "reservedAttempts", "actualUsd", "inputTokens", "cachedInputTokens", "outputTokens", attempts, "succeededAttempts", "failedAttempts", "timedOutAttempts", "unresolvedAttempts", "unreportedUsd", outcome)
+        select 'fx_m_' || n, at, 'settled', 'fixture', 'test', p.provider, p.model, 'synthetic', ${h("'q' || n")}, 30, 'en', 20, 0.0015, 2, ok * 0.000255 + (tries - ok) * 0.00075, ok * 2400, 0, ok * 30, tries, ok, tries - ok - late, late, tries - ok, (tries - ok) * 0.00075, case when ok = 1 then 'select_article' when late = 1 then 'timeout' else 'provider_error' end
         from (select at, n, 1 + (n % 10 = 0)::int as tries, (n not in (7, 40))::int as ok, (n = 7)::int as late from (select at, row_number() over (order by at, id) as n from "AssistantUsageEvent" where "trafficClass" = 'synthetic_fixture' and "modelConsulted") e) x
         join (values (0, 'openai', 'gpt-6-luna'), (1, 'anthropic', 'claude-haiku-5-5')) p(i, provider, model) on p.i = n % 2`, []);
       const publisher = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(publisher, U.publisher);
@@ -1924,6 +1924,13 @@ test.describe('AI Assistant Management', () => {
       for (const [id, value] of Object.entries({ 'r-questions': 186, 'r-replies': 40, 'r-consultations': 40, requests: 44, retries: 4, 'r-successful': 38, 'r-failed': 5, 'r-timedout': 1, 'r-billable': 38, 'r-unresolved': 6 })) await expect(publisher.getByTestId(`ak-us-v-${id}`), id).toHaveText(String(value));
       await expect(publisher.getByTestId('ak-us-recon')).toHaveAttribute('data-balanced', 'yes');
       await expect(publisher.getByTestId('ak-us-recon-why')).toContainText(en['ak.us.x.requests_differ_because_of_retries']);
+      // AI-3B.4: reported + estimated + held = counted, and a resolution is read beside how many said anything.
+      expect(r.financial.expenditure.reported.usd).toBeCloseTo(38 * 0.000255, 6); expect(r.financial.expenditure.estimated.usd).toBeCloseTo(6 * 0.00075, 6); expect(r.financial.expenditure.reserved.usd).toBe(0); expect(r.financial.expenditure.counted.usd).toBeCloseTo(cost, 6);
+      for (const [id, usd] of Object.entries({ reported: '0.009690', estimated: '0.004500', reserved: '0.00', counted: '0.0142' })) await expect(publisher.getByTestId(`ak-us-v-period-${id}`), id).toContainText(`USD ${usd}`);
+      const res = r.intelligence.resolution; expect(res.solved + res.notSolved).toBe(res.conversationsAnswering); expect(res.conversationsAnswering + res.unknown).toBe(62); expect(res.unknown).toBeGreaterThan(0);
+      await expect(publisher.getByTestId('ak-us-v-solved')).toHaveText(`${res.solved} / ${res.conversationsAnswering}`);
+      await expect(publisher.getByTestId('ak-us-v-unknown-resolution')).toHaveText(`${res.unknown} / 62`);
+      await expect(publisher.getByTestId('ak-us-tiles')).toContainText(en['ak.us.users']); await expect(publisher.getByTestId('ak-us-tiles')).toContainText(`${res.solved} / ${res.conversationsAnswering}${en['ak.us.resolutions.of']} · ${res.unknown} ${en['ak.us.resolutions.unknown']}`);
       expect(r.byClass.find((c: { trafficClass: string }) => c.trafficClass === 'provider_evaluation')).toMatchObject({ providerRequests: 0, costUsd: null });
       await publisher.getByTestId('ak-us-founder').screenshot({ path: process.env.AK_SHOTS ? `${process.env.AK_SHOTS}/95a-usage-summary.png` : undefined });
       await publisher.getByTestId('ak-us-recon').screenshot({ path: process.env.AK_SHOTS ? `${process.env.AK_SHOTS}/95b-usage-reconciled.png` : undefined });
@@ -2067,7 +2074,7 @@ test.describe('AI Assistant Management', () => {
       // The tester's questions are counted as a tester's, not as staff or customers.
       const seen = (await uat.call('GET', `${BASE}/usage/report?period=day&trafficClass=uat_tester`, U.viewer)).body;
       expect(seen.adoption.questions).toBe(1);
-      expect(seen.intelligence.resolution).toEqual({ measured: true, conversationsAnswering: 1, solved: 0, notSolved: 1 });
+      expect(seen.intelligence.resolution).toMatchObject({ measured: true, conversationsAnswering: 1, solved: 0, notSolved: 1, solvedShare: 0 }); expect(seen.intelligence.resolution.unknown).toBe(seen.intelligence.resolution.conversations - 1);
       expect([seen.intelligence.feedback.unhelpful, seen.intelligence.feedback.repliesRated, seen.founder.confirmedResolutions, seen.adoption.byQuestionLanguage.en, seen.adoption.sessionsOpened > 0]).toEqual([1, 1, 0, 1, true]);
       expect(seen.byClass.find((c: { trafficClass: string }) => c.trafficClass === 'customer').questions).toBe(0);
 

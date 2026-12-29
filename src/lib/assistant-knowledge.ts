@@ -376,6 +376,8 @@ export type Money = { usd: number | null; tzs: number | null };
 export type ExchangeRate = { tzsPerUsd: number; effectiveFrom: string; source: string; at?: string };
 /** What the chat screen itself reports for the usage figures. `resolution` is the person's own answer to "Did this solve your question?". */
 export type ScreenEvent = { type: 'session_opened' | 'reset' | 'escalation_requested' | 'resolution'; session: string; turn?: number; resetNo?: number; resolution?: 'solved' | 'not_solved'; locale?: string; as?: string };
+/** AI-3B.4: reported by the provider, estimated where it reported nothing, held for a request in progress, and the sum that counts against the cap. */
+export type Expenditure = { reported: Money; estimated: Money; reserved: Money; counted: Money };
 export type UsageReport = {
   period: string; range: { from: string; to: string; timezone: string }; trafficClass: string; definitions: Record<string, string>; conversationGapMinutes: number;
   customerTraffic: { live: boolean; note: string }; classNote: string; byClass: { trafficClass: string; questions: number; conversations: number; providerRequests: number; costUsd: number | null }[];
@@ -389,12 +391,12 @@ export type UsageReport = {
   intelligence: { answeredByRules: number; modelAssisted: number; modelConsultationRate: number | null; answers: number; clarifications: number; clarificationRate: number | null; noMatch: number; noMatchRate: number | null; unsupported: number; handovers: number;
     partnershipEnquiries: number; byReplyKind: Record<string, number>; knowledgeCoverage: { questionsMatchedToKnowledge: number; rate: number | null; articlesUsed: number; note: string };
     feedback: { helpful: number; unhelpful: number; incorrect: number; total: number; satisfactionRate: number | null; repliesRated: number; repliesNotRated: number; participationRate: number | null }; escalationRequests: number;
-    resolution: { measured: boolean; conversationsAnswering: number; solved: number | null; notSolved: number | null }; support: { requested: number; handoverCompleted: number | null; handoverNote: string };
+    resolution: { measured: boolean; conversations: number; conversationsAnswering: number; solved: number | null; notSolved: number | null; unknown: number; solvedShare: number | null }; support: { requested: number; handoverCompleted: number | null; handoverNote: string };
     repeatedUnresolved: { conversations: number; byTopic: { topic: string; conversations: number }[]; note: string } };
-  financial: { measured: boolean; note: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; cost: Money; heldForRequestsInFlight: Money;
+  financial: { measured: boolean; note: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; cost: Money; heldForRequestsInFlight: Money; expenditure: Expenditure;
     byProviderModel: { provider: string; model: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; outputTokens: number; cost: Money }[]; daily: { day: string; providerRequests: number; cost: Money }[];
     costPerConversation: Money; costPerQuestion: Money; costPerIdentifiedUser: Money; costPerConfirmedResolved: Money; confirmedResolved: number | null; monthToDate: Money; projectedMonthEnd: Money; projectionNote: string;
-    budget: { capUsd: number; set: boolean; used: Money; remaining: Money; percentConsumed: number | null; requestLimit: number; requestsUsed: number; note: string }; exchangeRate: ExchangeRate | null; exchangeRateNote: string | null };
+    budget: { capUsd: number; set: boolean; used: Money; expenditure: Expenditure; remaining: Money; percentConsumed: number | null; requestLimit: number; requestsUsed: number; note: string }; exchangeRate: ExchangeRate | null; exchangeRateNote: string | null };
   commercial: { signals: { signal: string; shown: number }[]; conversionTracked: false; note: string; instrumentationNeeded: string[] };
 };
 export type UatDefect = { reference: string; at: string; reportedBy: string; reporterKind: string; scenarioId: string | null; severity: string; summary: string; steps: string | null; expected: string | null; actual: string | null; evidence: string | null; locale: string | null; persona: string | null; mode: string | null; status: string };
