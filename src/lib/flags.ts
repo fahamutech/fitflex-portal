@@ -59,6 +59,9 @@ export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
 export const createAccountUrl = (lang: string) =>
   `${process.env.NEXT_PUBLIC_APP_URL || 'https://fitflex-af-app.web.app'}/?lang=${lang === 'sw' ? 'sw' : 'en'}#/auth/signup`;
 
+/** Where a company asks for FitFlex for its staff: the form on the website. FitFlex then opens the company's HR account. */
+export const companyRequestUrl = (lang: string) => `https://www.fitflex.africa/${lang === 'sw' ? 'sw/' : ''}business/#talk`;
+
 /**
  * Custom gym passes & flexible membership (backend functions#355): the owner page /owner/memberships ("Membership & Pass
  * Management") and its nav item, and the invite landing page /gym-pass/. Off, the nav item is absent, both pages show the
