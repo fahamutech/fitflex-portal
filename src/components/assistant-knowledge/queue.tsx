@@ -4,7 +4,7 @@
 // and every permission, whatever this screen shows.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, EmptyState, ErrorState, Field, Input, Select, SkeletonCard, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
-import { DraftEntry, DraftEvent, DraftState, ItemNotes as Notes, knowledgeApi, Perm, placeholderProblems, refusal, TranslationDrafts, UatSummary as Summary } from '@/lib/assistant-knowledge';
+import { DraftEntry, DraftEvent, DraftState, ItemNotes as Notes, knowledgeApi, Perm, placeholderProblems, refusal, UatDefect, TranslationDrafts, UatSummary as Summary } from '@/lib/assistant-knowledge';
 import { errorText, has, muted, sectionTitle, Tone, useAk } from './common';
 
 /** Filters that fold away on a phone (a button opens them) and are always open from medium screens up. */
@@ -117,6 +117,27 @@ export function UatSummary() {
             <Tr data-testid="ak-uat-total"><Th scope="row">{k('ak.rq.uat.total')}</Th>{cols.map(([key]) => <Td key={key} className="font-semibold">{s.totals[key]}</Td>)}</Tr></TBody></Table>
       </div>
       <p className={muted} data-testid="ak-uat-defects">{k('ak.rq.uat.defects')}: {defects.join(', ') || k('ak.none')}</p>
+    </CardContent></Card>
+  );
+}
+
+/** What UAT testers reported, in their own words. Reading only: a defect is fixed in code or knowledge, not closed here. */
+export function UatDefects() {
+  const ak = useAk();
+  const { k, kx, when } = ak;
+  const [rows, setRows] = useState<UatDefect[] | null>(null);
+  useEffect(() => { let on = true; knowledgeApi.uatDefects(ak.token).then(v => { if (on) setRows(v.defects); }).catch(() => undefined); return () => { on = false; }; }, [ak.token]);
+  if (!rows) return null;
+  return (
+    <Card data-testid="ak-ud" data-count={rows.length}><CardContent className="space-y-3">
+      <h3 className={sectionTitle}>{k('ak.ud.title')}</h3><p className={muted}>{k('ak.ud.note')}</p>
+      {rows.length === 0 ? <p className={muted}>{k('ak.ud.none')}</p> : <ul className="space-y-2">{rows.map(d => (
+        <li key={d.reference} className="rounded-[var(--radius-md)] border border-[var(--color-border-secondary)] p-3 text-sm" data-testid="ak-ud-row" data-reference={d.reference}>
+          <p className="font-semibold text-[var(--color-fg-primary)]">{d.reference} · {kx('ak.ts.sev.', d.severity, d.severity)}{d.scenarioId ? ` · ${d.scenarioId}` : ''}</p>
+          <p className="break-words text-[var(--color-fg-secondary)]">{d.summary}</p>
+          {d.actual && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--color-fg-tertiary)]">{k('ak.ts.d.actual')}: {d.actual}</p>}
+          <p className="text-xs text-[var(--color-fg-tertiary)]">{when(d.at)} · {d.reportedBy}</p>
+        </li>))}</ul>}
     </CardContent></Card>
   );
 }

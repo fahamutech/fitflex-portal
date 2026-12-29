@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, EmptyState, ErrorState, Field, FormSection, Input, Select, SkeletonCard, Table, TBody, Td, Textarea, Th, THead, Tr } from '@/components/shared';
 import { knowledgeApi, LanguageResource as Resource, Perm, QueueItem, refusal, ReviewDetail, ReviewList, ReviewQueue, ReviewState, TranslationStatus, UatDetails } from '@/lib/assistant-knowledge';
-import { Filters, ItemNotes, UatSummary } from './queue';
+import { Filters, ItemNotes, UatDefects, UatSummary } from './queue';
 import { errorText, has, muted, Query, sectionTitle, Tone, useAk } from './common';
 
 const STATE_TONE: Record<ReviewState, Tone> = { pending: 'gray', approve: 'success', amend: 'success', hold: 'warning', pass: 'success', fail: 'danger', blocked: 'warning', retest_required: 'warning' };
@@ -201,7 +201,7 @@ export function Decisions({ q, permissions }: { q: Query; permissions: Perm[] })
         <button type="button" className={chip(overdue)} aria-pressed={overdue} onClick={() => q.set({ overdue: overdue ? null : '1' })} data-testid="ak-rq-overdue" data-count={queue.overdue}>{k('ak.rq.overdue')} · {queue.overdue}</button>
         <p className="self-center text-sm text-[var(--color-fg-tertiary)]" data-testid="ak-rq-unassigned">{k('ak.rq.unassigned')}: {queue.unassigned}</p>
       </div>
-      {group === 'uat' && <UatSummary />}
+      {group === 'uat' && <><UatSummary /><UatDefects /></>}
       <p className={muted} data-testid="ak-wk-waiting">{k('ak.wk.waiting')}: {data.articles.waitingForADecision} {k('ak.wk.of')} {data.articles.drafts}</p>
       <Filters testId="ak-wk-filters">
         <div className="space-y-3">
