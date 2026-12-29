@@ -93,6 +93,7 @@ export default defineConfig({
     /web-gym-profile\.spec\.ts$/,
     /shop-(banners|flash-sales)\.spec\.ts$/,
     /admin-load-errors\.spec\.ts$/,
+    /admin-growth\.spec\.ts$/,
     /member-portal\.spec\.ts$/,
     /gym-passes\.spec\.ts$/,
     /partner-commercial\.spec\.ts$/,

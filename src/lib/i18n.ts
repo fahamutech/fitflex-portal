@@ -6337,6 +6337,8 @@ export const messages = {
     ...environmentMessages.en,
     ...programmeMessages.en,
     ...kpiTargetMessages.en,
+    ...growthMessages.en,
+    ...socialReportMessages.en,
     ...partnerCommercialMessages.en,
     ...partnerBillingMessages.en,
     ...partnerUsageMessages.en,
@@ -8834,18 +8836,18 @@ export const messages = {
     "adminLoad.orgBillingBody": "Kilichoonyeshwa kinaweza kuwa cha zamani, kwa hiyo kimefichwa. Angalia mtandao, kisha ujaribu tena.",
     "adminLoad.billingTitle": "Bili haikuweza kupakiwa",
     "adminLoad.billingBody": "Angalia mtandao, kisha ujaribu tena.",
-    // NOT TRANSLATED (Phase 2B S6): English until a native speaker reviews.
-    "adminLoad.listBody": "Nothing is shown rather than an empty list. Check the internet connection, then try again.",
+    // TODO(sw-review): adminLoad.listBody and wait.* below are draft Swahili and still need a native reviewer.
+    "adminLoad.listBody": "Hakuna kinachoonyeshwa, badala ya kuonyesha orodha tupu. Angalia mtandao, kisha ujaribu tena.",
+    "wait.column": "Muda wa kusubiri",
+    "wait.now": "Chini ya dakika moja",
+    "wait.minuteOne": "Dakika {n}",
+    "wait.minuteMany": "Dakika {n}",
+    "wait.hourOne": "Saa {n}",
+    "wait.hourMany": "Saa {n}",
+    "wait.dayOne": "Siku {n}",
+    "wait.dayMany": "Siku {n}",
+    "wait.oldestFirst": "Muda mrefu zaidi wa kusubiri kwanza",
     // NOT TRANSLATED (Phase 2B S7): English until a native speaker reviews.
-    "wait.column": "Waiting",
-    "wait.now": "Under a minute",
-    "wait.minuteOne": "{n} minute",
-    "wait.minuteMany": "{n} minutes",
-    "wait.hourOne": "{n} hour",
-    "wait.hourMany": "{n} hours",
-    "wait.dayOne": "{n} day",
-    "wait.dayMany": "{n} days",
-    "wait.oldestFirst": "Longest waiting first",
     "adminLoad.queueTitle": "This list could not be loaded",
     "queue.search": "Search by name",
     "queue.noMatch": "Nothing matches your search.",
@@ -12827,6 +12829,8 @@ export const messages = {
     ...environmentMessages.sw,
     ...programmeMessages.sw,
     ...kpiTargetMessages.sw,
+    ...growthMessages.sw,
+    ...socialReportMessages.sw,
     ...partnerCommercialMessages.sw,
     ...partnerBillingMessages.sw,
     ...partnerUsageMessages.sw,
@@ -12991,6 +12995,8 @@ import { loyaltyAdminCampaignMessages } from './i18n-loyalty-admin-campaigns';
 import { environmentMessages } from './i18n-environment';
 import { programmeMessages } from './i18n-programmes';
 import { kpiTargetMessages } from './i18n-kpi-targets';
+import { growthMessages } from './i18n-growth';
+import { socialReportMessages } from './i18n-social-reports';
 import { partnerCommercialMessages } from './i18n-partner-commercial';
 import { partnerBillingMessages } from './i18n-partner-billing';
 import { partnerUsageMessages } from './i18n-partner-usage';

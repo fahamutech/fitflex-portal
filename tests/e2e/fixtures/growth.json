@@ -1,0 +1,54 @@
+{
+  "overview": {
+    "attributionTrust": "client_asserted",
+    "smallGroupMin": 5,
+    "web": {
+      "visits": 4820,
+      "byPlatform": { "android": 3110, "ios": 1240, "desktop": 410, "other": 60 },
+      "androidClicks": 1530, "iosTestflightClicks": 612, "iosAppStoreClicks": 0, "partnerClicks": 84, "leads": 19
+    },
+    "registrations": { "total": 640, "attributed": 96, "selfReported": 210, "unattributed": 544 },
+    "attributedFunnel": { "registered": 96, "checkedIn": 48, "paid": 12 },
+    "campaigns": [
+      { "source": "instagram", "medium": "social", "campaign": "january-launch", "visits": 2000, "storeClicks": 900, "registered": 40, "checkedIn": 22, "paid": 6 },
+      { "source": "whatsapp", "medium": "referral", "campaign": "gym-posters", "visits": 800, "storeClicks": 200, "registered": 30, "checkedIn": 16, "paid": 4 },
+      { "source": null, "medium": null, "campaign": null, "visits": 1500, "storeClicks": 0, "registered": 0, "checkedIn": null, "paid": null }
+    ],
+    "partners": [
+      { "partner": "Zanzibar Iron", "ref": "ZNZIRON", "visits": 300, "storeClicks": 150, "registered": 18, "checkedIn": 8, "paid": 2 },
+      { "partner": null, "ref": "HOTEL24", "visits": 120, "storeClicks": 30, "registered": 8, "checkedIn": 2, "paid": 0 },
+      { "partner": "Mbezi Fit", "ref": "MBZFIT", "visits": 40, "storeClicks": 10, "registered": 3, "checkedIn": null, "paid": null }
+    ],
+    "heardVia": [
+      { "heardVia": "instagram", "count": 90 },
+      { "heardVia": "friend", "count": 60 },
+      { "heardVia": "gym", "count": 40 },
+      { "heardVia": "employer", "count": 20 }
+    ]
+  },
+  "distribution": {
+    "androidUrl": "https://play.google.com/store/apps/details?id=com.fitflexafrica.mobile",
+    "androidAvailable": true,
+    "iosTestflightUrl": "https://testflight.apple.com/join/AbCd1234",
+    "iosAppStoreUrl": null,
+    "iosChannel": "testflight",
+    "iosAvailable": true,
+    "maintenanceEn": null,
+    "maintenanceSw": null,
+    "iosInstructionsEn": "Install TestFlight from the App Store, then open the link again.",
+    "iosInstructionsSw": "Sakinisha TestFlight kutoka App Store, kisha fungua kiungo tena.",
+    "lastVerifiedAt": "2026-12-20T09:00:00.000Z",
+    "testflightBuildLabel": "1.4.0 (57)",
+    "testflightBuildExpiresAt": "2027-01-08T20:59:59.000Z",
+    "version": 4,
+    "updatedAt": "2026-12-20T09:05:00.000Z",
+    "updatedBy": "Asha Mrema",
+    "expiry": { "daysLeft": 11, "state": "warn_14" },
+    "history": [
+      { "at": "2026-12-20T09:05:00.000Z", "actor": "Asha Mrema", "reason": "New TestFlight build uploaded",
+        "before": { "testflightBuildLabel": "1.3.2 (51)", "iosAvailable": false }, "after": { "testflightBuildLabel": "1.4.0 (57)", "iosAvailable": true } },
+      { "at": "2026-12-01T07:30:00.000Z", "actor": null, "reason": "Public TestFlight link created",
+        "before": { "iosChannel": "none", "iosTestflightUrl": null }, "after": { "iosChannel": "testflight", "iosTestflightUrl": "https://testflight.apple.com/join/AbCd1234" } }
+    ]
+  }
+}

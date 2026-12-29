@@ -28,6 +28,7 @@ import {
   BarChart3,
   LineChart,
   Target,
+  TrendingUp,
   Activity,
   BookOpen,
   UserCog,
@@ -60,7 +61,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { isKnowledgeTester } from '@/lib/uat-sign-in';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
@@ -260,6 +261,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
+  // Growth & acquisition (initiative IOS): only in builds with NEXT_PUBLIC_ACQUISITION_GATEWAY=true.
+  ...(ACQUISITION_GATEWAY ? [{ href: '/admin/growth', labelKey: 'growth.nav' as const, icon: TrendingUp, groupKey: 'nav.group.platform', aclScope: 'growth' }] : []),
   // Gym directory Phase 4 · owner claims: only in builds with NEXT_PUBLIC_GYM_CLAIMS=true. Supervisors only, not field staff.
   ...(GYM_CLAIMS ? [{ href: '/admin/gym-claims', labelKey: 'admin.nav.gymClaims' as const, icon: BadgeCheck, groupKey: 'nav.group.platform', aclScope: 'directory_manage' }] : []),
   // Gym directory Phase 5 · claimed gyms becoming partners: only in builds with NEXT_PUBLIC_GYM_ACTIVATION=true.
@@ -347,7 +350,7 @@ const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
   ['nav.group.trust',          ['/admin/moderation', '/admin/assistant-knowledge', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
-  ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
+  ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets', '/admin/growth']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
 const ADMIN_PLACE = new Map<string, { groupKey: string; order: number }>();
