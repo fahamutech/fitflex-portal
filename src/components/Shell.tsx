@@ -60,7 +60,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { AI_KNOWLEDGE_ADMIN, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { AI_KNOWLEDGE_ADMIN, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
@@ -174,6 +174,8 @@ const OPERATOR_NAV: NavItem[] = [
   // permission (the one the server asks for to change them; other staff can still open the page by link, read-only).
   ...(PARTNER_OWN_MEDIA ? [{ href: '/owner/brand-media', labelKey: 'pom.nav' as const, icon: ImageUp, aclScope: 'gyms' }] : []),
   ...(PARTNER_VERIFICATION ? [{ href: '/owner/verification', labelKey: 'pv.nav' as const, icon: BadgeCheck, aclScope: 'owner_only' }] : []),
+  // Claim a gym from the directory: only in builds with NEXT_PUBLIC_GYM_CLAIMS=true. The owner's own account only.
+  ...(GYM_CLAIMS ? [{ href: '/owner/claim-gym', labelKey: 'gc.nav' as const, icon: MapPinned, aclScope: 'owner_only' }] : []),
 ];
 
 // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL).
@@ -255,6 +257,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
+  // Gym directory Phase 4 · owner claims: only in builds with NEXT_PUBLIC_GYM_CLAIMS=true. Supervisors only, not field staff.
+  ...(GYM_CLAIMS ? [{ href: '/admin/gym-claims', labelKey: 'admin.nav.gymClaims' as const, icon: BadgeCheck, groupKey: 'nav.group.platform', aclScope: 'directory_manage' }] : []),
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
   // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
   ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
@@ -331,7 +335,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
  */
 const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/gym-directory', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
-  ['nav.group.verification',   ['/admin/kyc', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
+  ['nav.group.verification',   ['/admin/kyc', '/admin/gym-claims', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
   ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/b2b-billing']],
   ['nav.group.financeRecords', ['/admin/distributions', '/admin/book-keeping']],
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],

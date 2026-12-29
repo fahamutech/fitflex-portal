@@ -182,6 +182,13 @@ export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TR
 export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
 
 /**
+ * Owner claims on directory listings (gym directory Phase 4): /owner/claim-gym for gym owners and /admin/gym-claims for
+ * directory supervisors. Off, both are the not-found page and neither menu item exists. The server's GYM_CLAIMS decides
+ * whether they work. Default off.
+ */
+export const GYM_CLAIMS = process.env.NEXT_PUBLIC_GYM_CLAIMS === 'true';
+
+/**
  * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
  * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
  * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
