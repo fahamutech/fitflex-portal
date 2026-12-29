@@ -82,6 +82,14 @@ jobs:
       # Gym directory for FitFlex staff /admin/gym-directory (src/lib/flags.ts GYM_DIRECTORY). Off unless the repository
       # variable is exactly 'true'. Needs the server's GYM_DIRECTORY; members see nothing either way.
       NEXT_PUBLIC_GYM_DIRECTORY: ${{ vars.NEXT_PUBLIC_GYM_DIRECTORY || 'false' }}
+      # Owner claims on directory gyms (src/lib/flags.ts GYM_CLAIMS). Off unless exactly 'true'. Needs the server's GYM_CLAIMS.
+      NEXT_PUBLIC_GYM_CLAIMS: ${{ vars.NEXT_PUBLIC_GYM_CLAIMS || 'false' }}
+      # Claimed gyms becoming partners (src/lib/flags.ts GYM_ACTIVATION). Off unless exactly 'true'. Needs the server's GYM_ACTIVATION.
+      NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
+      # What members say about listed gyms (src/lib/flags.ts GYM_DEMAND). Off unless exactly 'true'. Needs the server's GYM_DEMAND.
+      NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
+      # Many gyms from one file (src/lib/flags.ts GYM_IMPORT). Off unless exactly 'true'. Needs the server's GYM_IMPORT.
+      NEXT_PUBLIC_GYM_IMPORT: ${{ vars.NEXT_PUBLIC_GYM_IMPORT || 'false' }}
 
     steps:
       - name: Checkout repository
