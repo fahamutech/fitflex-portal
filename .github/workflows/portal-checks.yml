@@ -263,6 +263,10 @@ jobs:
             echo "::error::The backend under test has no gym directory routes."
             exit 1
           fi
+          if [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/gym-claims.mjs" ] || [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/gym-activation.mjs" ] || [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/gym-demand.mjs" ] || [ ! -f "$FITFLEX_FUNCTIONS_DIR/functions/gym-import.mjs" ]; then
+            echo "::error::The backend under test has no owner claim, activation, member request or file import routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
+            exit 1
+          fi
           npx playwright test --config playwright.gym-directory.config.ts --output test-results/gym-directory --reporter=list
 
       # FitFlex Rewards M6b reward cases (founder A2, 2026-12-21): real backend on its own throw-away database,
