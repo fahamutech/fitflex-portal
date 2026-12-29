@@ -548,7 +548,7 @@ function LoginScreen() {
             <p className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('member.login.newHere')}</p>
             {forRequest && <p className="mt-1 text-sm text-[var(--color-fg-secondary)]" data-testid={forGym ? 'login-gym-new' : 'login-organizer-new'}>{t(forGym ? 'login.gym.newHere' : 'login.organizer.newHere')}</p>}
             <a
-              href={createAccountUrl(locale)}
+              href={createAccountUrl(locale, { memberOnly: forRequest })}
               {...(forRequest ? { target: '_blank', rel: 'noopener' } : {})}
               className="mt-2.5 inline-flex h-11 w-full items-center justify-center rounded-full border border-[var(--color-border-input)] bg-[var(--color-bg-primary)] px-5 text-base font-semibold text-[var(--color-fg-primary)] transition-colors duration-100 hover:bg-[var(--color-bg-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2"
               data-testid="login-create-account-link"
@@ -576,7 +576,7 @@ function LoginScreen() {
               </section>
             )}
             <p className="mt-4 text-center text-xs text-[var(--color-fg-quaternary)]">
-              {t(GYM_CLAIMS && MEMBER_PORTAL ? 'login.partnerAccounts.claims' : MEMBER_PORTAL ? 'member.login.partnerAccounts' : 'login.noSelfRegistration')}
+              {t(MEMBER_PORTAL ? 'member.login.partnerAccounts' : 'login.noSelfRegistration')}
             </p>
           </>
         )}
