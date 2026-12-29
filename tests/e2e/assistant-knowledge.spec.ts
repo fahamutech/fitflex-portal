@@ -1890,7 +1890,8 @@ test.describe('AI Assistant Management', () => {
       await publisher.getByTestId('ak-us-class').selectOption('synthetic_fixture');
       await publisher.getByTestId('ak-us-period').getByRole('button', { name: en['ak.us.p.month'], exact: true }).click();
       await expect(publisher.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.synthetic_fixture']);
-      await expect(publisher.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'yes');
+      await expect(publisher.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'made-up');   // never called measured
+      await expect(publisher.getByTestId('ak-us-measured')).toContainText(en['ak.us.madeUp.note']);
       await expect(publisher.getByTestId('ak-us-v-cost')).not.toContainText('TZS');     // no rate, no shillings
       await publisher.getByTestId('ak-us-rate-save').click();
       await expect(publisher.getByTestId('ak-us-rate-form').getByRole('alert')).toHaveText(en['ak.us.rate.need']);

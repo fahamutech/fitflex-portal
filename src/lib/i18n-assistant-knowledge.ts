@@ -469,7 +469,7 @@ const en = {
   'ak.us.clarify': 'Asked which one was meant', 'ak.us.noMatch': 'Had no information', 'ak.us.unsupported': 'Could not do what was asked', 'ak.us.handovers': 'Handed over to support',
   'ak.us.enquiries': 'Business and partnership enquiries', 'ak.us.coverage': 'Questions that reached an article', 'ak.us.articles': 'Different articles used', 'ak.us.satisfaction': 'Marked helpful',
   'ak.us.noFeedback': 'No feedback yet', 'ak.us.escalations': 'Support button pressed', 'ak.us.shownNotResolved': 'A reply that was shown is not a resolved enquiry. Only an answer the person marked helpful counts as confirmed.',
-  'ak.us.financial': 'Provider cost', 'ak.us.measured': 'Measured', 'ak.us.notMeasured': 'Not measured', 'ak.us.measured.note': 'From what the provider reported for each request.',
+  'ak.us.financial': 'Provider cost', 'ak.us.measured': 'Measured', 'ak.us.madeUp.note': 'No provider reported these figures. No request was sent and nothing was spent.', 'ak.us.notMeasured': 'Not measured', 'ak.us.measured.note': 'From what the provider reported for each request.',
   'ak.us.notMeasured.note': 'No request was made to a model provider for this activity in this period, so there is no cost to show.', 'ak.us.cost': 'Cost', 'ak.us.requests': 'Provider requests',
   'ak.us.retries': 'Of which retries', 'ak.us.tokens': 'Tokens in / cached / out', 'ak.us.cpc': 'Cost per conversation', 'ak.us.cpq': 'Cost per question', 'ak.us.cpu': 'Cost per signed-in user',
   'ak.us.cpr': 'Cost per confirmed answer', 'ak.us.mtd': 'This month so far', 'ak.us.projected': 'Projected for the month',
