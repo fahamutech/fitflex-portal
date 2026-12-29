@@ -597,9 +597,10 @@ test.describe('member portal, flag on', () => {
     // The page speaks to members too, not only partners.
     await expect(page.getByRole('heading', { level: 1, name: en['member.login.heading'] })).toBeVisible();
     await expect(page.getByText(en['member.login.newHere'])).toBeVisible();
-    // Someone new goes to the web app's sign-up screen, in the language of this page. Nothing is created here.
+    // Someone new goes to the web app, which asks who they are first, in the language of this page. Nothing is created here.
     await expect(page.getByTestId('login-create-account-link')).toHaveText(en['member.login.create']);
-    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://app.fitflex.africa/?lang=en#/auth/signup');
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://app.fitflex.africa/?lang=en#/role');
+    await expect(page.getByText(en['member.login.partnerAccounts'])).toBeVisible();
     await page.getByTestId('pin-method-btn').click();
     await page.getByTestId('pin-identifier-input').fill('0754123678');
     await page.getByTestId('pin-input').fill('4821');
@@ -698,6 +699,8 @@ test.describe('member portal, flag on', () => {
     await expect(page.getByTestId('login-organizer-new')).toHaveText(en['login.organizer.newHere']);
     // Someone with no account registers in another tab, so this page is still here to come back to.
     await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('target', '_blank');
+    // They register as a member: the question who they are is skipped.
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://app.fitflex.africa/?lang=en#/auth/signup');
     await expect(page.getByTestId('hr-method-btn')).toHaveCount(0);
     await pinIn(page);
     await expect(page.getByTestId('organizer-intro')).toBeVisible({ timeout: 30_000 });
@@ -779,6 +782,8 @@ test.describe('member portal, flag on', () => {
     await expect(page.getByRole('heading', { level: 1, name: en['login.gym.heading'] })).toBeVisible();
     await expect(page.getByTestId('login-gym-new')).toHaveText(en['login.gym.newHere']);
     await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('target', '_blank');
+    // They register as a member: the question who they are is skipped.
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://app.fitflex.africa/?lang=en#/auth/signup');
     await expect(page.getByTestId('hr-method-btn')).toHaveCount(0);
     await pinIn(page);
     await expect(page.getByTestId('gc-start')).toBeVisible({ timeout: 30_000 });
