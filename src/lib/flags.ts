@@ -182,6 +182,31 @@ export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TR
 export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
 
 /**
+ * Owner claims on directory listings (gym directory Phase 4): /owner/claim-gym for gym owners and /admin/gym-claims for
+ * directory supervisors. Off, both are the not-found page and neither menu item exists. The server's GYM_CLAIMS decides
+ * whether they work. Default off.
+ */
+export const GYM_CLAIMS = process.env.NEXT_PUBLIC_GYM_CLAIMS === 'true';
+
+/**
+ * A claimed listing becomes a partner gym (gym directory Phase 5): /admin/gym-activation for staff who manage partner gyms.
+ * Off, it is the not-found page and has no menu item. The server's GYM_ACTIVATION decides whether it works. Default off.
+ */
+export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
+
+/**
+ * What members say about listed gyms (gym directory Phase 6): the "From members" part of /admin/gym-directory. Off, the part is
+ * absent and nothing is asked of the server. The server's GYM_DEMAND decides whether it works. Default off.
+ */
+export const GYM_DEMAND = process.env.NEXT_PUBLIC_GYM_DEMAND === 'true';
+
+/**
+ * Many gyms from one file (gym directory Phase 8): the "Add from a file" part of /admin/gym-directory, for supervisors. Off, the
+ * part is absent and nothing is asked of the server. The server's GYM_IMPORT decides whether it works. Default off.
+ */
+export const GYM_IMPORT = process.env.NEXT_PUBLIC_GYM_IMPORT === 'true';
+
+/**
  * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
  * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
  * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
