@@ -599,7 +599,7 @@ test.describe('member portal, flag on', () => {
     await expect(page.getByText(en['member.login.newHere'])).toBeVisible();
     // Someone new goes to the web app's sign-up screen, in the language of this page. Nothing is created here.
     await expect(page.getByTestId('login-create-account-link')).toHaveText(en['member.login.create']);
-    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://fitflex-af-app.web.app/?lang=en#/auth/signup');
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://app.fitflex.africa/?lang=en#/auth/signup');
     await page.getByTestId('pin-method-btn').click();
     await page.getByTestId('pin-identifier-input').fill('0754123678');
     await page.getByTestId('pin-input').fill('4821');
