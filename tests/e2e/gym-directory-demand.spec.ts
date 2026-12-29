@@ -47,7 +47,7 @@ test('staff see how many want a gym, open who asked, and see what is wrong with 
 });
 
 test('a gym owner sees how many asked and what they want, never who, and no figure while few have asked', async ({ page }) => {
-  const gym = await published('Sinza'); const id = `e2e_gm_own_${run}`; const owner: Claims = { sub: id, userType: 'gym_operator' };
+  const gym = await published('Mwenge'); const id = `e2e_gm_own_${run}`; const owner: Claims = { sub: id, userType: 'gym_operator' };
   await sql(`INSERT INTO "Person" (id, status) VALUES ($1, 'active')`, [`per_${id}`]);
   await sql(`INSERT INTO "User" (id, "userType", "displayName", "personId", "accountStatus", "approvalStatus", "gymId", "gymIds", "updatedAt") VALUES ($1, 'gym_operator', 'Asha Mushi', $2, 'active', 'approved', $3, ARRAY[$3]::text[], now())`, [id, `per_${id}`, gym.id]);
   await sql(`INSERT INTO "GymClaim" (id, "gymId", "claimantUserId", role, status, checks, "decidedBy", "decidedAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'owner', 'approved', ARRAY['site_visit']::text[], 'e2e_gd_staff', now(), now(), now())`, [`gcl_${id}`, gym.id, id]);
