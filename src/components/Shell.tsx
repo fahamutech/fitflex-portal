@@ -58,11 +58,12 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
 import { AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
+import { ORGANIZER_REQUEST_PATH, ORGANIZER_SIGN_IN_PATH, canRequestOrganizer, isOrganizerSignIn, isPlainMember, openMemberArea } from '@/lib/organizer-entry';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
 import { resultsOf } from '@/lib/events-results';
@@ -248,6 +249,7 @@ function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; po
     : type === 'trainer' ? t('tr.role')
     : type === 'gym_operator' ? t('nav.personaOwner')
     : type === 'gym_staff' ? t('nav.personaStaff')
+    : type === 'member' ? t('login.role.member')
     : type;
   return user?.portalUser ? `${base} · ${t('shell.role.staffSuffix')}` : base;
 }
@@ -759,7 +761,7 @@ function SidebarContent({
             <>
               <p className="truncate text-sm font-semibold text-white">FitFlex Af</p>
               <p className="truncate text-xs text-[var(--color-gray-400)]">
-                {user?.userType === 'trainer' ? t('tr.subtitle') : user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
+                {isPlainMember(user) ? t('member.nav.label') : user?.userType === 'trainer' ? t('tr.subtitle') : user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
               </p>
             </>
           )}
@@ -904,6 +906,7 @@ export function Shell({ children }: { children: ReactNode }) {
     : isTrainer ? TRAINER_NAV
     : isOrgUser ? orgNav(user?.organizationRoles, corporateEvents)
     : isHr ? hrNav(corporateEvents)
+    : isPlainMember(user) ? []
     : OPERATOR_NAV.filter(item => !item.aclScope || user?.userType !== 'gym_staff' || scopesOf(item).some(hasPermission));
   // The partner inbox item carries the unread count.
   const visibleNav: NavItem[] = unreadInbox > 0
@@ -931,6 +934,8 @@ export function Shell({ children }: { children: ReactNode }) {
     if (isMemberArea) return null;
     // Registering as a trainer (flag NEXT_PUBLIC_TRAINER_REGISTRATION) starts signed out.
     // A test sign-in link (/uat-sign-in, src/lib/uat-sign-in.ts) starts signed out too; outside UAT, test and development it stores nothing.
+    // Someone who opened the organizer request signed out is told so on the sign-in page, and comes back to the form.
+    if (!token && EVENTS_MODULE && path === '/organizer/onboarding') return ORGANIZER_SIGN_IN_PATH;
     if (!token) return path !== '/login' && path !== '/' && path !== '/uat-sign-in' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
 
     // A business (vendor or vendor staff) only ever sees /vendor; nobody else does.
@@ -948,6 +953,11 @@ export function Shell({ children }: { children: ReactNode }) {
     const inTrainerArea = path === '/trainer' || path.startsWith('/trainer/');
     if (isTrainer) return inTrainerArea ? null : '/trainer/';
     if (inTrainerArea) return homeFor(user);
+
+    // Signed in from /login/?for=organizer: the request form, whatever their usual first page is.
+    if (path === '/login' && isOrganizerSignIn(new URLSearchParams(window.location.search)) && canRequestOrganizer(user)) return ORGANIZER_REQUEST_PATH;
+    // A member with no portal role is here for that form only; anywhere else is their member area.
+    if (MEMBER_PORTAL && path !== '/organizer/onboarding' && path !== '/login' && isPlainMember(user)) return '/m/';
 
     // Organizer onboarding is open to everyone signed in (above). The area rules below (organisation, company HR, …)
     // would otherwise send a company admin back to /org before the request form shows.
@@ -994,14 +1004,20 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Vendor pages need their permission: without it, back to the dashboard with a note (once per visit).
   const bouncedFrom = useRef<string | null>(null);
+  const leavingForMemberArea = useRef(false);
   useEffect(() => {
     if (!redirectTo) { if (!vendorPermissionMissing) bouncedFrom.current = null; return; }
     if (vendorPermissionMissing && bouncedFrom.current !== path) {
       if (!vendorBounceQuiet) toast.error(t(vendorArea?.noAccessKey ?? 'vendor.noAccess'));
       bouncedFrom.current = path;
     }
+    // Their member area has its own session: hand this one over (once) instead of opening it signed out.
+    if (redirectTo === '/m/' && token && user) {
+      if (!leavingForMemberArea.current) { leavingForMemberArea.current = true; void openMemberArea(token, user); }
+      return;
+    }
     router.replace(redirectTo);
-  }, [redirectTo, vendorPermissionMissing, vendorBounceQuiet, vendorArea, path, router, toast, t]);
+  }, [redirectTo, token, user, vendorPermissionMissing, vendorBounceQuiet, vendorArea, path, router, toast, t]);
 
   /* Close mobile drawer on route change */
   useEffect(() => { setMobileOpen(false); }, [pathname]);

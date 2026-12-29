@@ -1,17 +1,19 @@
 'use client';
-import { EVENTS_MODULE } from '@/lib/flags';
+import { EVENTS_MODULE, MEMBER_PORTAL } from '@/lib/flags';
 import { Card, CardContent, CardHeader, PageHeader } from '@/components/shared';
 import { useOrganizer } from '@/components/organizer-context';
 import { EventsUnavailable, OrganizerStatusBadge, PageError, PageLoading, useDocumentTitle } from '@/components/organizer/page-states';
 import { OrganizerChecklist, OrganizerIntro } from '@/components/organizer-kyc';
 import { useApp } from '../../providers';
+import { isPlainMember, openMemberArea } from '@/lib/organizer-entry';
+import { Button } from '@/components/shared';
 
 /**
  * Organizer onboarding (spec §4): state A (request access) for a person with no organizer, state B (checklist over
  * /me/kyc/*) while draft or info requested, state C (status card) otherwise. Two columns 2:1 on desktop.
  */
 export default function OrganizerOnboardingPage() {
-  const { t } = useApp();
+  const { t, token, user } = useApp();
   const org = useOrganizer();
   useDocumentTitle(t('organizer.onboarding.title'));
 
@@ -41,6 +43,10 @@ export default function OrganizerOnboardingPage() {
             <CardHeader><h2 className="text-base font-semibold text-[var(--color-fg-primary)]">{t('organizer.help.title')}</h2></CardHeader>
             <CardContent><p className="text-sm text-[var(--color-fg-secondary)]">{t('organizer.help.body')}</p></CardContent>
           </Card>
+          {/* A member who came only for this form has no other portal page: a way back to their own. */}
+          {MEMBER_PORTAL && token && user && isPlainMember(user) && (
+            <Button type="button" variant="secondary" className="w-full" onClick={() => void openMemberArea(token, user)} data-testid="onboarding-member-area">{t('login.organizer.member')}</Button>
+          )}
         </div>
       </div>
     </div>
