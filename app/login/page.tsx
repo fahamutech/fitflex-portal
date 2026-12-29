@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '../providers';
 import { api, ApiError, ORG_BILLING_ROLES, ORG_PEOPLE_ROLES, VENDOR_USER_TYPES, isPin, type PersonaSummary, type PinLoginResult } from '@/lib/api';
 import { fmt } from '@/lib/vendor';
@@ -15,13 +16,26 @@ import {
 } from '@/lib/firebase';
 import { Button, Card, CardContent, Alert, Spinner, Field } from '@/components/shared';
 import { PhotoPanel, LOGIN_HERO_PHOTO } from '@/components/photo-panel';
-import { EVENTS_MODULE, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI } from '@/lib/flags';
+import { EVENTS_MODULE, GYM_CLAIMS, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI, companyRequestUrl, createAccountUrl } from '@/lib/flags';
 import { adoptPinSignIn } from '@/lib/member-api';
+import { CLAIM_GYM_PATH, GYM_SIGN_IN_PATH, canClaimGym, isGymSignIn } from '@/lib/gym-owner-entry';
+import { ORGANIZER_REQUEST_PATH, ORGANIZER_SIGN_IN_PATH, canRequestOrganizer, isOrganizerSignIn } from '@/lib/organizer-entry';
 import { TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 
 export default function LoginPage() {
-  const { t, signIn } = useApp();
+  // useSearchParams needs a Suspense boundary in the static export.
+  return <Suspense fallback={null}><LoginScreen /></Suspense>;
+}
+
+function LoginScreen() {
+  const { t, signIn, locale } = useApp();
   const router = useRouter();
+  // /login/?for=organizer: someone who wants to run events. After signing in they land on the request form.
+  const params = useSearchParams();
+  const forOrganizer = isOrganizerSignIn(params);
+  // /login/?for=gym: someone whose gym is already listed. After signing in they land on the claim page.
+  const forGym = isGymSignIn(params);
+  const forRequest = forOrganizer || forGym;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState<'choose' | 'email' | 'hr' | 'verify' | 'pin'>('choose');
@@ -48,14 +62,32 @@ export default function LoginPage() {
     signIn(token, user);
     // An organisation user lands on what their role is for: its people, else its billing, else its programmes.
     const roles = user.organizationRoles ?? [];
+    // The frame (Shell) sends them to the same page, so the two never disagree.
+    if (forOrganizer && !VENDOR_USER_TYPES.has(user.userType) && !(TRAINER_PORTAL && user.userType === 'trainer') && canRequestOrganizer(user)) { router.replace(ORGANIZER_REQUEST_PATH); return; }
+    if (forGym && canClaimGym(user)) { router.replace(CLAIM_GYM_PATH); return; }
     const orgHome = roles.some(r => ORG_PEOPLE_ROLES.has(r)) ? '/org/people' : roles.some(r => ORG_BILLING_ROLES.has(r)) ? '/org' : '/org/programmes';
     router.replace(VENDOR_USER_TYPES.has(user.userType) ? '/vendor/' : TRAINER_PORTAL && user.userType === 'trainer' ? '/trainer/' : user.userType === 'admin' ? '/admin' : user.organizationUser ? orgHome : user.userType === 'corporate_hr' ? '/hr' : '/dashboard');
   }
 
+  // Google or email: a business, gym, organisation or FitFlex role opens the portal; a plain member opens their member
+  // area, with the member session only (as after PIN sign-in). The Firebase sign-in is dropped: /m does not use it, and
+  // on a shared computer it must not outlive the member session.
+  async function openPortalSession(session: Awaited<ReturnType<typeof api.portalSession>>) {
+    if (!session.memberOnly) { handleSuccess(session.token, session.user); return; }
+    // A member who wants to organize events or claim a gym: that page needs the portal session.
+    if (forRequest) { await signOutFirebase().catch(() => undefined); handleSuccess(session.token, session.user); return; }
+    const member = await adoptPinSignIn({ token: session.token, user: session.user });
+    await signOutFirebase().catch(() => undefined);
+    if (member.ok) router.replace('/m/');
+    else setError(t('member.login.noAccount'));
+  }
+
   // Portal personas a member or trainer session can move to, the business first.
   // With the trainer workspace on, a trainer persona is the last resort: a business or gym role comes first.
-  const PIN_SWITCH_ORDER = ['vendor', 'vendor_staff', 'gym_operator', 'gym_staff', 'corporate_hr', ...(TRAINER_PORTAL ? ['trainer'] : [])];
-  const PORTAL_TYPES = new Set(['admin', 'gym_operator', 'gym_staff', 'corporate_hr', 'vendor', 'vendor_staff']);
+  // An organizer comes after a business or gym role, as with Google and email; first when that is what they came for.
+  const ORGANIZER_ROLES = EVENTS_MODULE ? ['event_organizer', 'organizer_staff'] : [];
+  const PIN_SWITCH_ORDER = [...(forOrganizer ? ORGANIZER_ROLES : forGym ? ['gym_operator'] : []), 'vendor', 'vendor_staff', 'gym_operator', 'gym_staff', 'corporate_hr', ...(forOrganizer ? [] : ORGANIZER_ROLES), ...(TRAINER_PORTAL ? ['trainer'] : [])];
+  const PORTAL_TYPES = new Set(['admin', 'gym_operator', 'gym_staff', 'corporate_hr', 'vendor', 'vendor_staff', ...ORGANIZER_ROLES]);
 
   async function onPinSignIn(e: React.FormEvent) {
     e.preventDefault();
@@ -85,6 +117,8 @@ export default function LoginPage() {
         handleSuccess(res.token, { ...res.user, organizationUser: true, organizationRoles: [...new Set(organizations.map(o => o.role))] });
         return;
       }
+      // A member who wants to organize events or claim a gym: on to that page, with the portal session.
+      if (forRequest && res.user.userType === 'member') { handleSuccess(res.token, res.user); return; }
       // A member with no business or organisation role: open their member area (/m), the one sign-in for everyone.
       if (MEMBER_PORTAL) {
         const member = await adoptPinSignIn(res as unknown as Record<string, unknown>);
@@ -130,7 +164,7 @@ export default function LoginPage() {
     if (err instanceof ApiError) {
       const body = err.body as any;
       if (body?.error === 'admin_self_registration_not_allowed' || body?.error === 'profile_not_found')
-        return t('login.adminRequired');
+        return t(MEMBER_PORTAL ? 'member.login.noAccount' : 'login.adminRequired');
       if (body?.error === 'vendor_staff_inactive')
         return t('login.vendorStaffDisabled');
       if (body?.error === 'session_ended')
@@ -167,8 +201,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const idToken = await signInWithGoogleIdToken();
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
       await endStaleFirebaseSession(err);
@@ -184,8 +217,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const idToken = await signInWithEmailPasswordIdToken(email, password);
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
       await endStaleFirebaseSession(err);
@@ -238,8 +270,7 @@ export default function LoginPage() {
         setNotice(t('login.verifyNotYet'));
         return;
       }
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) setNotice(t('login.verifyNotYet'));
       else { await endStaleFirebaseSession(err); setError(mapError(err)); }
@@ -279,9 +310,9 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         {/* No brand mark here: the login header already carries the logo (spec §12, F-7). */}
         <div className="mb-8 text-center">
-          <h1 className="text-2xl font-semibold text-[var(--color-fg-primary)]">{t(MEMBER_PORTAL ? 'member.login.heading' : 'login.heading')}</h1>
+          <h1 className="text-2xl font-semibold text-[var(--color-fg-primary)]">{t(forOrganizer ? 'login.organizer.heading' : forGym ? 'login.gym.heading' : MEMBER_PORTAL ? 'member.login.heading' : 'login.heading')}</h1>
           <p className="mt-1.5 text-sm text-[var(--color-fg-quaternary)]">
-            {t(MEMBER_PORTAL ? 'member.login.sub' : 'login.assignedAccount')}
+            {t(forOrganizer ? 'login.organizer.sub' : forGym ? 'login.gym.sub' : MEMBER_PORTAL ? 'member.login.sub' : 'login.assignedAccount')}
           </p>
         </div>
 
@@ -348,15 +379,18 @@ export default function LoginPage() {
                     {t(MEMBER_PORTAL ? 'login.pinHeading' : 'login.pinMethod')}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="link"
-                  onClick={() => { setMethod('hr'); setError(null); }}
-                  className="h-auto w-full px-0 text-sm font-medium"
-                  data-testid="hr-method-btn"
-                >
-                  {t('login.hrMethod')}
-                </Button>
+                {/* A company HR login can't become an organizer or a gym owner: not offered to someone who came for that. */}
+                {!forRequest && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    onClick={() => { setMethod('hr'); setError(null); }}
+                    className="h-auto w-full px-0 text-sm font-medium"
+                    data-testid="hr-method-btn"
+                  >
+                    {t('login.hrMethod')}
+                  </Button>
+                )}
               </>
             )}
 
@@ -507,21 +541,44 @@ export default function LoginPage() {
           </CardContent>
         </Card>
 
-        <p className="mt-6 text-center text-xs text-[var(--color-fg-quaternary)]">
-          {t(MEMBER_PORTAL ? 'member.login.newHere' : 'login.noSelfRegistration')}
-        </p>
-        {TRAINER_REGISTRATION && (
-          <p className="mt-3 text-center text-sm">
-            <Link href="/trainer/register/" className="text-[var(--color-brand-700)] underline-offset-4 hover:underline" data-testid="login-trainer-register">{t('tr.reg.link')}</Link>
-          </p>
+        {/* New customers register in the web app; the portal creates no accounts. Someone who came to organize events or claim a gym keeps
+            this page open while they register, then signs in here. */}
+        {MEMBER_PORTAL && (
+          <div className="mt-6 text-center" data-testid="login-create-account">
+            <p className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('member.login.newHere')}</p>
+            {forRequest && <p className="mt-1 text-sm text-[var(--color-fg-secondary)]" data-testid={forGym ? 'login-gym-new' : 'login-organizer-new'}>{t(forGym ? 'login.gym.newHere' : 'login.organizer.newHere')}</p>}
+            <a
+              href={createAccountUrl(locale)}
+              {...(forRequest ? { target: '_blank', rel: 'noopener' } : {})}
+              className="mt-2.5 inline-flex h-11 w-full items-center justify-center rounded-full border border-[var(--color-border-input)] bg-[var(--color-bg-primary)] px-5 text-base font-semibold text-[var(--color-fg-primary)] transition-colors duration-100 hover:bg-[var(--color-bg-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2"
+              data-testid="login-create-account-link"
+            >
+              {t('member.login.create')}
+            </a>
+          </div>
         )}
-        {/* Events S2 (spec §4.2): organizers request access after signing in with the account they already have. */}
-        {EVENTS_MODULE && (
-          <p className="mt-3 text-center text-sm">
-            <Link href="/organizer/onboarding" className="text-[var(--color-brand-700)] underline-offset-4 hover:underline" data-testid="login-organizer-link">
-              {t('login.organizerLink')}
-            </Link>
+        {forRequest ? (
+          <p className="mt-5 text-center text-sm">
+            <Link href="/login/" className="text-[var(--color-brand-700)] underline-offset-4 hover:underline" data-testid={forGym ? 'login-gym-back' : 'login-organizer-back'}>{t('login.organizer.back')}</Link>
           </p>
+        ) : (
+          <>
+            {/* Everyone who doesn't start as a member: what to do, in one place. */}
+            {(EVENTS_MODULE || TRAINER_REGISTRATION || MEMBER_PORTAL || GYM_CLAIMS) && (
+              <section className="mt-8" aria-labelledby="login-partners-title" data-testid="login-partners">
+                <h2 id="login-partners-title" className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('login.partners.title')}</h2>
+                <ul className="mt-2 divide-y divide-[var(--color-border-canvas)] border-y border-[var(--color-border-canvas)]">
+                  {EVENTS_MODULE && <EntryLink href={ORGANIZER_SIGN_IN_PATH} title={t('login.organizerLink')} body={t('login.organizerHint')} testId="login-organizer-link" />}
+                  {GYM_CLAIMS && <EntryLink href={GYM_SIGN_IN_PATH} title={t('login.gymLink')} body={t('login.gymHint')} testId="login-gym-link" />}
+                  {MEMBER_PORTAL && <EntryLink href={companyRequestUrl(locale)} title={t('login.companyLink')} body={t('login.companyHint')} testId="login-company-link" />}
+                  {TRAINER_REGISTRATION && <EntryLink href="/trainer/register/" title={t('tr.reg.link')} testId="login-trainer-register" />}
+                </ul>
+              </section>
+            )}
+            <p className="mt-4 text-center text-xs text-[var(--color-fg-quaternary)]">
+              {t(GYM_CLAIMS && MEMBER_PORTAL ? 'login.partnerAccounts.claims' : MEMBER_PORTAL ? 'member.login.partnerAccounts' : 'login.noSelfRegistration')}
+            </p>
+          </>
         )}
       </div>
   );
@@ -549,5 +606,20 @@ export default function LoginPage() {
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
       {signInColumn}
     </div>
+  );
+}
+
+/** One row under "For partners and companies": what it is, and one line on what happens next. */
+function EntryLink({ href, title, body, testId }: { href: string; title: string; body?: string; testId: string }) {
+  return (
+    <li>
+      <Link href={href} className="flex min-h-11 items-center justify-between gap-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2" data-testid={testId}>
+        <span>
+          <span className="block text-sm font-semibold text-[var(--color-brand-700)]">{title}</span>
+          {body && <span className="mt-0.5 block text-sm text-[var(--color-fg-secondary)]">{body}</span>}
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-fg-quaternary)]" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }

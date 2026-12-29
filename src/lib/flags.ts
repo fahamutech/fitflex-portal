@@ -53,6 +53,19 @@ export const WEB_QR_CHECKIN = process.env.NEXT_PUBLIC_WEB_QR_CHECKIN === 'true';
 export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
 
 /**
+ * Where a new customer registers: the sign-up screen of the FitFlex web app (Google, mobile number or email). The portal
+ * itself creates no accounts. `lang` opens the web app in the language of the page they came from.
+ *
+ * Its own address, not NEXT_PUBLIC_APP_URL: invitation links keep fitflex-af-app.web.app, the address the Android app opens
+ * by itself (AndroidManifest.xml). Both addresses show the same web app.
+ */
+export const createAccountUrl = (lang: string) =>
+  `${process.env.NEXT_PUBLIC_WEB_APP_URL || 'https://app.fitflex.africa'}/?lang=${lang === 'sw' ? 'sw' : 'en'}#/auth/signup`;
+
+/** Where a company asks for FitFlex for its staff: the form on the website. FitFlex then opens the company's HR account. */
+export const companyRequestUrl = (lang: string) => `https://www.fitflex.africa/${lang === 'sw' ? 'sw/' : ''}business/#talk`;
+
+/**
  * Custom gym passes & flexible membership (backend functions#355): the owner page /owner/memberships ("Membership & Pass
  * Management") and its nav item, and the invite landing page /gym-pass/. Off, the nav item is absent, both pages show the
  * "not available yet" state and make no request. The server has its own GYM_CUSTOM_PASSES flag (every route answers
