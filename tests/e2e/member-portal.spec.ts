@@ -597,6 +597,9 @@ test.describe('member portal, flag on', () => {
     // The page speaks to members too, not only partners.
     await expect(page.getByRole('heading', { level: 1, name: en['member.login.heading'] })).toBeVisible();
     await expect(page.getByText(en['member.login.newHere'])).toBeVisible();
+    // Someone new goes to the web app's sign-up screen, in the language of this page. Nothing is created here.
+    await expect(page.getByTestId('login-create-account-link')).toHaveText(en['member.login.create']);
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('href', 'https://fitflex-af-app.web.app/?lang=en#/auth/signup');
     await page.getByTestId('pin-method-btn').click();
     await page.getByTestId('pin-identifier-input').fill('0754123678');
     await page.getByTestId('pin-input').fill('4821');
@@ -609,6 +612,67 @@ test.describe('member portal, flag on', () => {
     expect(stored.member).toContain(TOKEN);
     expect(stored.token).toBeNull();
     expect(stored.user).toBeNull();
+  });
+
+  // Google and email sign-in end in the same call (api.portalSession); email is the one that can be driven without Google.
+  const firebaseLogin = async (page: Page) => {
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const idToken = [b64({ alg: 'RS256', typ: 'JWT' }), b64({ iss: 'https://securetoken.google.com/fitflex-test', aud: 'fitflex-test', auth_time: now, user_id: 'fb_m1', sub: 'fb_m1', iat: now, exp: now + 3600, email: 'neema@example.com' }), 'sig'].join('.');
+    await page.route('https://identitytoolkit.googleapis.com/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('accounts:signInWithPassword')) {
+        // The app keeps an email member's PIN in this form.
+        return route.request().postDataJSON().password === 'fitflex-pin:4821'
+          ? route.fulfill({ json: { localId: 'fb_m1', email: 'neema@example.com', idToken, refreshToken: 'r1', expiresIn: '3600', registered: true } })
+          : route.fulfill({ status: 400, json: { error: { code: 400, message: 'INVALID_LOGIN_CREDENTIALS' } } });
+      }
+      if (path.endsWith('accounts:lookup')) return route.fulfill({ json: { users: [{ localId: 'fb_m1', email: 'neema@example.com', emailVerified: false }] } });
+      return route.fulfill({ status: 404, json: { error: { message: `unmocked ${path}` } } });
+    });
+    await page.goto('/login/');
+    await page.getByTestId('email-method-btn').click({ timeout: 30_000 });
+    await page.getByTestId('email-input').fill('neema@example.com');
+    await page.getByTestId('password-input').fill('4821');
+    await page.getByTestId('email-submit').click();
+  };
+  const profiles = (member: Json) => (_n: number, b: any): Json =>
+    b.requestedRole === 'admin' ? ok({ error: 'admin_self_registration_not_allowed' }, 403) : b.requestedRole === 'member' ? member : ok({ error: 'profile_not_found' }, 404);
+
+  test('portal sign-in (/login): a member who registered by email or Google opens their member area; nothing is created', async ({ page }) => {
+    const h = await setup(page, {
+      'POST /auth/firebase/session': profiles(ok({ token: TOKEN, user: USER })),
+      'GET /b2b/me/organizations': ok({ organizations: [] }),
+    }, false);
+    await firebaseLogin(page);
+    await expect(page.getByTestId('member-today-page')).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/m\/$/);
+    // Every request but the admin check asks for an existing profile only.
+    const asked = h.reqs.filter(r => r.path === '/auth/firebase/session').map(r => r.body);
+    expect(asked.filter(b => b.requestedRole !== 'admin').every(b => b.existingOnly === true)).toBe(true);
+    const stored = await page.evaluate(() => ({ member: sessionStorage.getItem('ff_member_session'), token: localStorage.getItem('token'), user: localStorage.getItem('user') }));
+    expect(stored.member).toContain(TOKEN);
+    expect(stored.token).toBeNull();
+    expect(stored.user).toBeNull();
+  });
+
+  test('portal sign-in (/login): someone who looks after an organisation still opens it, and no account at all points to Create account', async ({ page }) => {
+    const h = await setup(page, {
+      'POST /auth/firebase/session': profiles(ok({ error: 'profile_not_found' }, 404)),
+    }, false);
+    await firebaseLogin(page);
+    await expect(page.getByText(en['member.login.noAccount'])).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('login-create-account-link')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
+    expect(h.count('GET /b2b/me/organizations')).toBe(0);
+
+    await setup(page, {
+      'POST /auth/firebase/session': profiles(ok({ token: 'ORG-TOKEN', user: USER })),
+      'GET /b2b/me/organizations': ok({ organizations: [{ id: 'org1', role: 'finance' }] }),
+    }, false);
+    await firebaseLogin(page);
+    await expect(page).toHaveURL(/\/org\/?$/, { timeout: 30_000 });
+    expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
   });
 
   test('portal sign-in (/login): a trainer who is also a member opens the member role; a business role still opens the portal', async ({ page }) => {

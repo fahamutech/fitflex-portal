@@ -6,7 +6,10 @@ const en = {
   // Portal sign-in page (/login) while the member portal is on: one sign-in for members and partners.
   'member.login.heading': 'Sign in to FitFlex',
   'member.login.sub': 'For members, gyms, businesses, FitFlex staff and organisations. Use the account you already have.',
-  'member.login.newHere': 'New to FitFlex? Create your account in the FitFlex app. Partner accounts are created by a FitFlex admin.',
+  'member.login.newHere': 'New to FitFlex?',
+  'member.login.create': 'Create account',
+  'member.login.partnerAccounts': 'Partner accounts are created by a FitFlex admin.',
+  'member.login.noAccount': "We couldn't find a FitFlex account for this sign-in. If you are new, press Create account below. If you already have one, try the way you signed up: Google, email, or your number and PIN.",
   'member.login.hero.eyebrow': 'FITFLEX',
   'member.login.hero.lead': 'All of FitFlex',
   'member.login.hero.accent': 'in one place.',
@@ -519,7 +522,10 @@ const en = {
 const sw: Record<keyof typeof en, string> = {
   'member.login.heading': 'Ingia FitFlex',
   'member.login.sub': 'Kwa wanachama, gym, biashara, wafanyakazi wa FitFlex na mashirika. Tumia akaunti uliyonayo tayari.',
-  'member.login.newHere': 'Mgeni FitFlex? Fungua akaunti yako kwenye app ya FitFlex. Akaunti za washirika hufunguliwa na admin wa FitFlex.',
+  'member.login.newHere': 'Mgeni FitFlex?',
+  'member.login.create': 'Fungua akaunti',
+  'member.login.partnerAccounts': 'Akaunti za washirika hufunguliwa na admin wa FitFlex.',
+  'member.login.noAccount': 'Hatujaona akaunti ya FitFlex kwa njia hii ya kuingia. Kama wewe ni mgeni, bonyeza Fungua akaunti hapa chini. Kama tayari una akaunti, tumia njia uliyojisajili nayo: Google, barua pepe, au namba yako na PIN.',
   'member.login.hero.eyebrow': 'FITFLEX',
   'member.login.hero.lead': 'FitFlex yote',
   'member.login.hero.accent': 'mahali pamoja.',
