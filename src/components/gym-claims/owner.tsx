@@ -5,6 +5,8 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, FormHeading,
 import { ConfirmDialog } from '@/components/dialog';
 import { joinedDate, useText } from '@/components/gym-directory/parts';
 import { isOff } from '@/lib/gym-directory';
+import { GYM_DEMAND } from '@/lib/flags';
+import { INTERESTS, OwnerDemand, demandApi } from '@/lib/gym-demand';
 import { CLAIM_ROLES, ClaimRole, ClaimStatus, ClaimableGym, EVIDENCE_KINDS, Evidence, EvidenceKind, OwnClaim, claimError, claimsApi, placeText } from '@/lib/gym-claims';
 
 export const STATUS_TONE: Record<ClaimStatus, 'info' | 'warning' | 'success' | 'danger' | 'gray'> = { submitted: 'info', info_requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'gray' };
@@ -72,7 +74,20 @@ function AddPaper({ claim, onDone }: { claim: OwnClaim; onDone: (c: OwnClaim) =>
   );
 }
 
-function ClaimCard({ claim, onChanged }: { claim: OwnClaim; onChanged: (c: OwnClaim) => void }) {
+type Wanted = { gym: OwnerDemand; minimum: number };
+/** How many members want this gym, and for what. Never who; while few have asked the server sends no figure at all. */
+function WantedByMembers({ gym, minimum }: Wanted) {
+  const tx = useText(); const wants = INTERESTS.filter(i => gym.interests?.[i]).sort((a, b) => gym.interests![b] - gym.interests![a]);
+  return (
+    <section className="space-y-2 text-sm" aria-label={tx('gm.own')} data-testid="gm-own"><h4 className="font-semibold">{tx('gm.own')}</h4>
+      <p>{gym.few ? tx('gm.own.few', { min: minimum }) : tx('gm.own.count', { n: gym.requests ?? 0 })}</p>
+      {!!wants.length && <div><p className="font-medium">{tx('gm.own.wants')}</p><ul>{wants.map(i => <li key={i}>{tx(`gm.interest.${i}`)}: <span className="tabular-nums">{gym.interests![i]}</span></li>)}</ul></div>}
+      <p className="text-[var(--color-fg-tertiary)]">{tx('gm.own.private')}</p>
+    </section>
+  );
+}
+
+function ClaimCard({ claim, wanted, onChanged }: { claim: OwnClaim; wanted?: Wanted; onChanged: (c: OwnClaim) => void }) {
   const { token, t } = useApp(); const tx = useText(); const toast = useToast(); const say = useClaimError();
   const [answer, setAnswer] = useState(''); const [busy, setBusy] = useState(false); const [asking, setAsking] = useState(false); const [error, setError] = useState<string | null>(null);
   async function act(run: () => Promise<OwnClaim>, done: string) {
@@ -92,6 +107,7 @@ function ClaimCard({ claim, onChanged }: { claim: OwnClaim; onChanged: (c: OwnCl
         {['submitted', 'approved', 'withdrawn'].includes(status) && <p>{tx(status === 'approved' && claim.stage && claim.stage !== 'linked' ? `ga.stage.${claim.stage}` : `gc.about.${status}`)}</p>}
         {claim.note && <p className="[overflow-wrap:anywhere]"><span className="font-medium">{tx('gc.note')}:</span> {claim.note}</p>}
       </div>
+      {wanted && <WantedByMembers {...wanted} />}
       {(open || !!claim.evidence.length) && (
         <section className="space-y-3" aria-label={tx('gc.papers')}>
           <h4 className="text-sm font-semibold">{tx('gc.papers')}</h4>
@@ -115,9 +131,13 @@ export function OwnerGymClaims() {
   const { token, t } = useApp(); const tx = useText(); const say = useClaimError();
   const [claims, setClaims] = useState<OwnClaim[] | null>(null); const [state, setState] = useState<'ok' | 'failed' | 'off'>('ok');
   const [q, setQ] = useState(''); const [found, setFound] = useState<ClaimableGym[] | null>(null); const [searchError, setSearchError] = useState<string | null>(null); const [chosen, setChosen] = useState<ClaimableGym | null>(null);
-  const asked = useRef(0); const term = q.trim();
+  const [wanted, setWanted] = useState<{ gyms: OwnerDemand[]; minimum: number } | null>(null); const asked = useRef(0); const term = q.trim();
   const load = useCallback(() => { if (token) { setState('ok'); claimsApi.mine(token).then(setClaims).catch(e => setState(isOff(e) ? 'off' : 'failed')); } }, [token]);
   useEffect(() => { load(); }, [load]);
+  const linked = !!claims?.some(c => c.status === 'approved');
+  // An extra on the claim: if the server has it switched off or it fails, the claim is shown without it.
+  useEffect(() => { if (GYM_DEMAND && token && linked) demandApi.own(token).then(setWanted).catch(() => setWanted(null)); }, [token, linked]);
+  const wantedFor = (c: OwnClaim) => { const gym = c.status === 'approved' ? wanted?.gyms.find(g => g.id === c.gym.id) : undefined; return gym && wanted ? { gym, minimum: wanted.minimum } : undefined; };
   const search = useCallback(() => {
     const n = ++asked.current; setSearchError(null);
     if (!token || term.length < 2) { setFound(null); return; }
@@ -131,7 +151,7 @@ export function OwnerGymClaims() {
     <div className="space-y-6">
       <PageHeader title={tx('gc.title')} description={tx('gc.subtitle')} />
       {state === 'failed' ? <ErrorState title={t('common.somethingWrong')} message={t('common.errorBody')} onRetry={load} retryLabel={t('common.tryAgain')} /> : !claims ? <SkeletonTable rows={2} columns={2} /> : <>
-        {!!claims.length && <section className="space-y-3" aria-label={tx('gc.mine')}><h2 className="text-lg font-semibold">{tx('gc.mine')}</h2>{claims.map(c => <ClaimCard key={c.id} claim={c} onChanged={changed} />)}</section>}
+        {!!claims.length && <section className="space-y-3" aria-label={tx('gc.mine')}><h2 className="text-lg font-semibold">{tx('gc.mine')}</h2>{claims.map(c => <ClaimCard key={c.id} claim={c} wanted={wantedFor(c)} onChanged={changed} />)}</section>}
         <section className="space-y-3" aria-label={tx('gc.find')}><h2 className="text-lg font-semibold">{tx('gc.find')}</h2>
           {chosen ? <ClaimFormCard gym={chosen} onBack={() => setChosen(null)} onSent={() => { setChosen(null); setQ(''); load(); window.scrollTo(0, 0); }} /> : (
             <Card className="space-y-4 p-5">
