@@ -6,7 +6,7 @@ import { Dialog, DialogFooter } from '@/components/dialog';
 import { AreaFields } from '@/components/gym-directory/area-fields';
 import { todayHere } from '@/components/gym-directory/parts';
 import { type Area, errorBody, errorCode } from '@/lib/gym-directory';
-import { ACTIVITY_KINDS, Activity, CHANNELS, CONTACT_ROLES, Contact, DECLINE_REASONS, Found, InboxGym, PARTNER_TYPES, PRIORITIES, RESPONSES, Relationship, Row, SOURCES, STAGES, Stage, TASK_KINDS, relationError, relationsApi } from '@/lib/partner-relationships';
+import { ACTIVITY_KINDS, Activity, CHANNELS, CONTACT_ROLES, CONTACT_SOURCES, Contact, DECLINE_REASONS, Found, InboxGym, PARTNER_TYPES, PRIORITIES, RESPONSES, Relationship, Row, SOURCES, STAGES, Stage, TASK_KINDS, relationError, relationsApi } from '@/lib/partner-relationships';
 import { ActDialog, Note, Pick, Text, conversionText, joinedDate, placeText, useText } from './parts';
 
 type Saved = (r: Relationship) => void;
@@ -175,9 +175,9 @@ export function FollowUpDialog({ r, token, onSaved, onClose, onStale }: Props) {
 }
 export function ContactDialog({ r, contact, token, onSaved, onClose, onStale }: Props & { contact?: Contact }) {
   const tx = useText(); const requestId = useRequestId();
-  const [v, setV] = useState({ role: contact?.role ?? 'owner', name: contact?.name ?? '', phone: contact?.phone ?? '', email: contact?.email ?? '', preferredLanguage: contact?.preferredLanguage ?? '', mayContact: contact?.mayContact ?? 'unknown', mayContactBasis: contact?.mayContactBasis ?? '' }); const set = (patch: Partial<typeof v>) => setV(x => ({ ...x, ...patch }));
+  const [v, setV] = useState({ role: contact?.role ?? 'owner', name: contact?.name ?? '', phone: contact?.phone ?? '', email: contact?.email ?? '', preferredLanguage: contact?.preferredLanguage ?? '', mayContact: contact?.mayContact ?? 'unknown', mayContactBasis: contact?.mayContactBasis ?? '', source: contact?.source ?? '' }); const set = (patch: Partial<typeof v>) => setV(x => ({ ...x, ...patch }));
   return (
-    <ActDialog testId="prel-person" title={tx('prel.contact.title')} body={tx('prel.contact.body')} confirm={tx('prel.save')} done={tx('prel.saved')} onClose={onClose} onStale={onStale} ready={!!v.name.trim() && (v.mayContact !== 'yes' || !!v.mayContactBasis.trim())}
+    <ActDialog testId="prel-person" title={tx('prel.contact.title')} body={tx('prel.contact.body')} confirm={tx('prel.save')} done={tx('prel.saved')} onClose={onClose} onStale={onStale} ready={!!v.name.trim() && !!v.source && (v.mayContact !== 'yes' || !!v.mayContactBasis.trim())}
       run={async () => onSaved(contact ? await relationsApi.editContact(token, r.id, contact.id, { version: contact.version, ...v }) : await relationsApi.act(token, r.id, 'contacts', { requestId, ...v }))}>
       {tried => <>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -186,8 +186,9 @@ export function ContactDialog({ r, contact, token, onSaved, onClose, onStale }: 
           <Text label={tx('prel.field.phone')} type="tel" inputMode="tel" value={v.phone} onChange={phone => set({ phone })} max={30} testId="prel-person-phone" />
           <Text label={tx('prel.field.email')} type="email" inputMode="email" value={v.email} onChange={email => set({ email })} testId="prel-person-email" />
         </div>
+        {!contact && <Pick label={tx('prel.contact.source')} hint={tx('prel.contact.source.hint')} required error={need(tx, tried, !!v.source)} value={v.source} onChange={source => set({ source })} options={CONTACT_SOURCES} name={o => tx(`prel.contact.from.${o}`)} empty={tx('prel.contact.choose')} testId="prel-person-source" />}
         <Pick label={tx('prel.field.language')} value={v.preferredLanguage} onChange={preferredLanguage => set({ preferredLanguage })} options={['sw', 'en']} name={o => tx(`prel.lang.${o}`)} empty={tx('prel.act.noAnswer')} testId="prel-person-lang" />
-        <Pick label={tx('prel.field.mayContact')} value={v.mayContact} onChange={x => set({ mayContact: x as Contact['mayContact'] })} options={['unknown', 'yes', 'no']} name={o => tx(`prel.may.${o}`)} testId="prel-person-may" />
+        <Pick label={tx('prel.field.mayContact')} value={v.mayContact} onChange={x => set({ mayContact: x as Contact['mayContact'] })} options={contact?.mayContact === 'no' ? ['yes', 'no'] : ['unknown', 'yes', 'no']} name={o => tx(`prel.may.${o}`)} testId="prel-person-may" />
         {v.mayContact === 'yes' && <Text label={tx('prel.field.mayContactBasis')} value={v.mayContactBasis} onChange={mayContactBasis => set({ mayContactBasis })} required tried={tried} testId="prel-person-basis" />}
       </>}
     </ActDialog>

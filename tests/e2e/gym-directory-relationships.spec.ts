@@ -1,7 +1,7 @@
 // Partner relationships P1 (/admin/partner-relationships): prospects, inbox, links, pipeline, follow-ups, who sees what. A REAL local
 // backend on an isolated test database (playwright.gym-directory.config.ts); with the flag off, the portal alone.
 import { expect, test, type Page } from '@playwright/test';
-import { add, agreed, act as onListing, api, flagOn, name, noSidewaysScroll, offline, signIn, sql } from './gym-directory.helpers';
+import { digits, add, agreed, act as onListing, api, flagOn, name, noSidewaysScroll, offline, signIn, sql } from './gym-directory.helpers';
 import { ASHA, BEN, BOSS, OTHER, act, day, is, openOne, page0, people, prospect, read, save, selfRegistered, tall as shot, verify } from './gym-directory-relationships.helpers';
 
 test.beforeEach(async ({ context }) => { await offline(context); });
@@ -37,8 +37,8 @@ test.describe('flag on', () => {
     await page.getByTestId('prel-name').fill(name('Bahari Gym')); await page.getByTestId('prel-add-region').selectOption({ index: 3 }); await page.getByTestId('prel-source').selectOption('referral'); await page.getByTestId('prel-source-ref').fill('A trainer we know'); await page.getByTestId('prel-branches').fill('2');
     await shot(page, 'p1-01-add-business'); await save(page, 'prel-add');
     await expect(page.getByTestId('prel-detail')).toBeVisible(); await expect(page.getByRole('heading', { level: 1, name: name('Bahari Gym') })).toBeVisible(); await expect(page.getByTestId('prel-about')).toContainText('Referral. A trainer we know');
-    await page.getByTestId('prel-do-contact').click(); await page.getByTestId('prel-person-name').fill('Test Owner'); await page.getByTestId('prel-person-phone').fill('0713 000 111'); await page.getByTestId('prel-person-may').selectOption('yes'); await save(page, 'prel-person'); await expect(page.getByText('This is needed')).toBeVisible();
-    await page.getByTestId('prel-person-basis').fill('Said so during a visit'); await save(page, 'prel-person'); await expect(page.getByTestId('prel-contact-row')).toContainText('+255713000111');
+    await page.getByTestId('prel-do-contact').click(); await page.getByTestId('prel-person-name').fill('Test Owner'); await page.getByTestId('prel-person-phone').fill('0713 000 111'); await page.getByTestId('prel-person-may').selectOption('yes'); await save(page, 'prel-person'); await expect(page.getByText('This is needed')).toHaveCount(2); // where the details came from, and why we may contact them
+    await page.getByTestId('prel-person-source').selectOption('the_person'); await page.getByTestId('prel-person-basis').fill('Said so during a visit'); await save(page, 'prel-person'); await expect(page.getByTestId('prel-contact-row')).toContainText('+255713000111');
     await page.getByTestId('prel-do-follow').click(); await page.getByTestId('prel-due').fill(day(2)); await save(page, 'prel-follow'); await expect(page.getByTestId('prel-task-row')).toHaveCount(1);
     await page.getByTestId('prel-do-activity').click(); await page.getByTestId('prel-answer').selectOption('interested'); await page.getByTestId('prel-note').fill('Asked how passes work'); await page.getByTestId('prel-which').selectOption({ index: 1 }); await shot(page, 'p1-02-record-activity'); await save(page, 'prel-activity');
     await expect(page.getByTestId('prel-next')).toContainText('No follow-up planned.'); await expect(page.getByTestId('prel-history')).toContainText('Asked how passes work');
@@ -48,7 +48,7 @@ test.describe('flag on', () => {
   });
 
   test('correcting keeps the first entry; a refusal marks the person', async ({ page }) => {
-    const r = await prospect('Correct Gym'); await act(r.id, 'contacts', { requestId: crypto.randomUUID(), role: 'manager', name: 'Test Manager', phone: '0713000222' }); await act(r.id, 'activities', { requestId: crypto.randomUUID(), kind: 'call', responseStatus: 'interested', note: 'Said yes' });
+    const r = await prospect('Correct Gym'); await act(r.id, 'contacts', { requestId: crypto.randomUUID(), role: 'manager', source: 'the_person', name: 'Test Manager', phone: '0713000222' }); await act(r.id, 'activities', { requestId: crypto.randomUUID(), kind: 'call', responseStatus: 'interested', note: 'Said yes' });
     await signIn(page, ASHA); await openOne(page, r.id); await page.getByRole('button', { name: /^Correct: Call/ }).click(); await page.getByTestId('prel-contact').selectOption({ index: 1 }); await page.getByTestId('prel-answer').selectOption('refused'); await expect(page.getByText('This person will be marked')).toBeVisible();
     await page.getByTestId('prel-note').fill('It was a no'); await save(page, 'prel-activity'); const history = page.getByTestId('prel-history');
     await expect(history).toContainText('Correction: Call'); await expect(history).toContainText('Corrected later'); await expect(history).toContainText('Said yes'); await expect(page.getByTestId('prel-contact-row')).toContainText('No. Do not contact'); await expect(page.getByTestId('prel-contact-row').getByRole('link')).toHaveCount(0);
@@ -67,6 +67,41 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('prel-detail')).toBeVisible(); expect((await read(r.id)).gyms.map((g: { id: string }) => g.id)).toEqual([draft.id]);
     // Someone else cannot take the same gym.
     const other = await prospect('Msitu Two', BEN); expect((await act(other.id, 'links', { gymId: draft.id }, BEN)).body).toMatchObject({ error: 'gym_already_linked', officer: 'Asha Officer', relationshipId: null });
+  });
+
+  test('contacts: the source stays, a mistake is corrected, and a "no" holds', async ({ page }) => {
+    const r = await prospect('Upepo Gym'); const other = await prospect('Upepo Two', BEN); await signIn(page, ASHA); await openOne(page, r.id); const row = page.getByTestId('prel-contact-row');
+    await page.getByTestId('prel-do-contact').click(); await page.getByTestId('prel-person-name').fill('Halma'); await page.getByTestId('prel-person-phone').fill(`+447700${digits}`); await page.getByTestId('prel-person-source').selectOption('referral'); await save(page, 'prel-person');
+    await expect(row).toContainText('Details from: Someone who introduced them'); await expect(row.getByRole('link')).toHaveCount(1);
+    await row.getByRole('button', { name: 'Edit Halma' }).click(); await expect(page.getByTestId('prel-person-source')).toHaveCount(0); await page.getByTestId('prel-person-name').fill('Halima'); await page.getByTestId('prel-person-may').selectOption('no'); await save(page, 'prel-person');
+    await expect(row).toContainText('Halima'); await expect(row).toContainText('No. Do not contact'); await expect(row.getByRole('link')).toHaveCount(0); await shot(page, 'p1-15-do-not-contact');
+    await row.getByRole('button', { name: 'Edit Halima' }).click(); await expect(page.getByTestId('prel-person-may').locator('option')).toHaveCount(2); await page.keyboard.press('Escape');
+    await page.getByTestId('prel-do-follow').click(); await page.getByTestId('prel-due').fill(day(1)); await save(page, 'prel-follow'); await expect(page.getByText('Everyone here asked us to stop.')).toBeVisible(); await page.getByTestId('prel-task').selectOption('other'); await save(page, 'prel-follow'); await expect(page.getByTestId('prel-task-row')).toHaveCount(1);
+    // A colleague is told, without learning whose number it is or where.
+    const again = await act(other.id, 'contacts', { requestId: crypto.randomUUID(), role: 'owner', name: 'Someone', phone: `+447700${digits}`, source: 'public_information' }, BEN); expect([again.status, again.body.field, again.body.reason]).toEqual([400, 'mayContact', 'asked_to_stop']); expect(JSON.stringify(again.body)).not.toContain('Upepo');
+  });
+
+  test('the first transaction says what is recorded and what is not; it is never called revenue', async ({ page }) => {
+    const gym = await selfRegistered('Fedha Gym', true); const r = await prospect('Fedha', ASHA, { gymId: gym.id, name: undefined }); const member = `${gym.id}_member`;
+    await sql(`INSERT INTO "User" (id, "userType", "displayName", "updatedAt") VALUES ($1, 'member', 'E2E Member', now())`, [member]);
+    await sql(`INSERT INTO "PaymentRequest" (id, "memberId", "gymId", "amountTzs", status, provider, "requestedAt", "decidedAt") VALUES ($1, $2, $3, 7777, 'approved', 'manual', '2026-12-20T09:00:00Z', '2026-12-20T09:00:00Z')`, [`pay_${gym.id}`, member, gym.id]);
+    await signIn(page, ASHA); await openOne(page, r.id); const card = page.getByTestId('prel-gym'); const step = page.getByTestId('prel-ms-first_transaction');
+    await expect(step).toContainText('First qualifying commercial transaction'); await step.locator('summary').click(); const says = (k: string, v: string) => expect(page.getByTestId(`prel-ev-${k}`)).toContainText(v);
+    await says('successful_payment', 'Gym plan, 20 Dec 2026'); await says('monetized_transaction', 'Not recorded'); await says('approved_settlement', 'None'); await says('recognized_revenue', 'Not recorded');
+    await expect(step).toContainText('Neither counts as FitFlex revenue.'); await expect(card).not.toContainText('7,777'); await expect(card).not.toContainText('First revenue'); await sound(page); await shot(page, 'p1-16-first-transaction');
+  });
+
+  test('keyboard only: views, a dialog that keeps and gives back the focus, a gym opened and closed', async ({ page }) => {
+    const gym = await selfRegistered('Kibodi Gym'); const r = await prospect('Kibodi', ASHA, { gymId: gym.id, name: undefined }); await signIn(page, ASHA); await page.goto('/admin/partner-relationships'); await expect(page.getByTestId('prel-do-add')).toBeVisible();
+    const focused = () => page.evaluate(() => { const e = document.activeElement as HTMLElement; const c = getComputedStyle(e); return { id: e.dataset.testid ?? '', role: e.getAttribute('role'), text: e.textContent ?? '', shown: (c.outlineStyle !== 'none' && c.outlineWidth !== '0px') || c.boxShadow !== 'none', inDialog: !!e.closest('[role=dialog]') }; });
+    const tabTo = async (want: (f: Awaited<ReturnType<typeof focused>>) => boolean, max = 120) => { for (let i = 0; i < max; i += 1) { await page.keyboard.press('Tab'); const f = await focused(); if (want(f)) return f; } throw new Error('not reachable with Tab'); };
+    expect((await tabTo(f => f.id === 'prel-do-add')).shown).toBe(true); await page.keyboard.press('Enter'); await expect(page.getByRole('dialog')).toBeVisible(); await expect.poll(async () => (await focused()).inDialog).toBe(true);
+    for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Tab'); expect((await focused()).inDialog).toBe(true); }
+    await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect.poll(async () => (await focused()).id).toBe('prel-do-add');
+    expect((await tabTo(f => f.role === 'tab')).shown).toBe(true); await page.keyboard.press('ArrowRight'); await expect(page.getByRole('tab', { selected: true })).not.toHaveText('Follow-ups');
+    await openOne(page, r.id); await tabTo(f => f.text.includes(gym.name) && f.text.includes('ctivated')); // one gym: open from the start
+    await page.keyboard.press('Enter'); await expect(page.getByTestId('prel-ms-first_transaction')).toBeHidden(); await page.keyboard.press('Enter'); await expect(page.getByTestId('prel-ms-first_transaction')).toBeVisible();
+    await tabTo(f => f.id === 'prel-do-contact'); await page.keyboard.press('Enter'); await expect(page.getByTestId('prel-person-name')).toBeVisible(); await tabTo(f => f.id === 'prel-person-name', 30); await page.keyboard.type('Typed Person'); await tabTo(f => f.id === 'prel-person-source'); await page.keyboard.press('T'); await tabTo(f => f.id === 'prel-person-confirm'); await page.keyboard.press('Enter'); await expect(page.getByTestId('prel-contact-row')).toContainText('Typed Person');
   });
 
   test('two branches keep their own milestones; converted waits for both; a suspension keeps the past', async ({ page }) => {
@@ -99,7 +134,7 @@ test.describe('flag on', () => {
   });
 
   test('who sees what: officers their own, the unassigned without contacts, nobody else anything', async ({ page, browser }) => {
-    const mine = await prospect('Private Gym'); const free = await prospect('Free Gym', BOSS); await act(free.id, 'contacts', { requestId: crypto.randomUUID(), role: 'owner', name: 'Hidden Person', phone: '0713000333' }, BOSS); const now = await read(free.id); await act(free.id, 'assign', { version: now.version, officerId: null }, BOSS);
+    const mine = await prospect('Private Gym'); const free = await prospect('Free Gym', BOSS); await act(free.id, 'contacts', { requestId: crypto.randomUUID(), role: 'owner', source: 'the_person', name: 'Hidden Person', phone: '0713000333' }, BOSS); const now = await read(free.id); await act(free.id, 'assign', { version: now.version, officerId: null }, BOSS);
     await signIn(page, BEN); await page.goto(`${page0}?view=list&id=${mine.id}`); await expect(page.getByText('This relationship was not found, or a colleague looks after it.')).toBeVisible();
     await openOne(page, free.id); await expect(page.getByTestId('prel-contacts')).toContainText('Contacts and notes are shown to the officer who looks after it.'); await expect(page.locator('main')).not.toContainText('Hidden Person'); await expect(page.getByTestId('prel-do-activity')).toHaveCount(0); await shot(page, 'p1-11-unassigned');
     await page.getByTestId('prel-take').click(); await expect(page.getByTestId('prel-contacts')).toContainText('Hidden Person'); await expect(page.getByTestId('prel-do-assign')).toHaveCount(0);

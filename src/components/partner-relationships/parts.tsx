@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Field, Input, Select, Textarea, useToast } from '
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { joinedDate, useText } from '@/components/gym-directory/parts';
 import { errorCode } from '@/lib/gym-directory';
-import { Conversion, Milestone, Row, relationError } from '@/lib/partner-relationships';
+import { Conversion, Evidence, Milestone, Row, relationError } from '@/lib/partner-relationships';
 
 export { joinedDate, useText };
 type Tx = ReturnType<typeof useText>;
@@ -67,6 +67,19 @@ export function StatusBadges({ r, stage = true }: { r: Pick<Row, 'stage' | 'disp
   );
 }
 
+/** The four things a first transaction must not blur: paid, earned, settled, recognized. */
+function MoneyRecords({ items }: { items: Evidence[] }) {
+  const tx = useText();
+  const says = (e: Evidence) => (e.state !== 'recorded' ? tx(`prel.ev.${e.state}`) : [tx(`prel.ev.type.${e.type}`), joinedDate(e.at) ?? tx('prel.ms.noDate'), e.refunded && tx('prel.ev.refunded')].filter(Boolean).join(', '));
+  return (
+    <details className="mt-1" data-testid="prel-evidence">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center underline">{tx('prel.ev.title')}</summary>
+      <p className="text-[var(--color-fg-tertiary)]">{tx('prel.ev.about')}</p>
+      <dl className="mt-2 space-y-1">{items.map(e => <div key={e.kind} data-testid={`prel-ev-${e.kind}`}><dt className="text-[var(--color-fg-tertiary)]">{tx(`prel.ev.${e.kind}`)}</dt><dd>{says(e)}</dd></div>)}</dl>
+    </details>
+  );
+}
+
 /** Where one gym stands: what is so now, what once was, and when. Read from the gym's own records each time. */
 export function Milestones({ items, name }: { items: Milestone[]; name: string }) {
   const tx = useText();
@@ -82,7 +95,7 @@ export function Milestones({ items, name }: { items: Milestone[]; name: string }
         const is = !m.applies ? 'na' : m.now ? 'now' : m.reached ? 'was' : 'not'; const said = note(m);
         return (
           <li key={m.key} className="flex items-start justify-between gap-3 py-2 text-sm" data-testid={`prel-ms-${m.key}`} data-is={is}>
-            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-medium">{tx(`prel.ms.${m.key}`)}</span>{said && <p className="text-[var(--color-fg-tertiary)]">{said}</p>}</div>
+            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-medium">{tx(`prel.ms.${m.key}`)}</span>{said && <p className="text-[var(--color-fg-tertiary)]">{said}</p>}{m.reached && m.evidence && <MoneyRecords items={m.evidence} />}</div>
             <div className="shrink-0 text-right"><Badge tone={is === 'now' ? 'success' : is === 'was' ? 'warning' : 'gray'}>{tx(`prel.ms.is.${is === 'not' && m.key === 'bookable' ? 'no' : is}`)}</Badge>{m.reached && m.key !== 'bookable' && <p className="mt-0.5 text-[var(--color-fg-tertiary)]">{joinedDate(m.reachedAt) ?? tx('prel.ms.noDate')}</p>}</div>
           </li>
         );

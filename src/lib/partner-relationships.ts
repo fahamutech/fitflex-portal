@@ -13,6 +13,7 @@ export const ACTIVITY_KINDS = ['call', 'visit', 'message', 'email', 'meeting', '
 export const CHANNELS = ['phone', 'whatsapp', 'sms', 'email', 'in_person', 'social_media', 'video', 'other'] as const;
 export const TASK_KINDS = ['call', 'visit', 'message', 'email', 'meeting', 'send_information', 'other'] as const;
 export const CONTACT_ROLES = ['owner', 'manager', 'reception', 'finance', 'other'] as const;
+export const CONTACT_SOURCES = ['the_person', 'colleague', 'public_information', 'referral', 'fitflex_account', 'other'] as const;
 export const INBOX_KINDS = ['open_claim', 'owner_registration', 'published_listing', 'directory_draft', 'existing_partner'] as const;
 export const WHEN = ['overdue', 'today', 'upcoming'] as const;
 
@@ -25,9 +26,11 @@ export type Row = {
   officer: Person; source: string; branches: number; conversion: Conversion; convertedAt: string | null; nextFollowUp: { dueOn: string; overdue: boolean } | null; updatedAt: string; version: number;
 };
 /** `now` and `reached` are separate: a suspended gym is not activated now, and was. `reachedAt: null` with `reached` = the date was never recorded. */
-export type Milestone = { key: string; applies: boolean; now: boolean; reached: boolean; reachedAt: string | null; note: string | null; basis: string | null; missing?: string[]; ownPlans?: boolean; passVisits?: boolean };
+/** What the records do and do not show about money. None of it is an amount, and none of it is FitFlex revenue. */
+export type Evidence = { kind: string; state: 'recorded' | 'none' | 'not_recorded'; type: string | null; source: string | null; at: string | null; refunded?: boolean };
+export type Milestone = { evidence?: Evidence[]; transactionType?: string | null; key: string; applies: boolean; now: boolean; reached: boolean; reachedAt: string | null; note: string | null; basis: string | null; missing?: string[]; ownPlans?: boolean; passVisits?: boolean };
 export type LinkedGym = { id: string; linkId: string; name: string; address: string | null; area: Place; linkedAt: string; milestones: Milestone[]; activated: boolean; counts: boolean };
-export type Contact = { id: string; role: string; name: string | null; phone: string | null; email: string | null; preferredLanguage: string | null; mayContact: 'yes' | 'no' | 'unknown'; mayContactBasis: string | null; erased: boolean; version: number };
+export type Contact = { id: string; role: string; name: string | null; phone: string | null; email: string | null; preferredLanguage: string | null; mayContact: 'yes' | 'no' | 'unknown'; mayContactBasis: string | null; source: string; erased: boolean; version: number };
 export type Activity = {
   id: string; kind: string; channel: string | null; at: string; recordedAt: string; by: Person; contactId: string | null; responseStatus: string | null; note: string | null; noteHidden: boolean; noteErased: boolean; correctsId: string | null; correctedBy: string | null;
   data: { from?: string; to?: string; reason?: string; reviewOn?: string; officer?: Person; change?: string; kind?: string };
@@ -69,13 +72,14 @@ export const relationsApi = {
 };
 
 /** Codes with their own sentence (prel.err.<code>). */
-const TOLD = new Set(['relationship_not_found', 'take_it_first', 'version_conflict', 'gym_already_linked', 'gym_merged', 'gym_archived', 'gym_not_found', 'not_activated', 'relationship_not_open', 'relationship_closed', 'already_corrected', 'follow_up_closed', 'contact_erased', 'nothing_to_change', 'acl_forbidden', 'too_many_links']);
+const TOLD = new Set(['relationship_not_found', 'take_it_first', 'version_conflict', 'gym_already_linked', 'gym_merged', 'gym_archived', 'gym_not_found', 'not_activated', 'relationship_not_open', 'relationship_closed', 'already_corrected', 'follow_up_closed', 'contact_erased', 'do_not_contact', 'nothing_to_change', 'acl_forbidden', 'too_many_links']);
 /** Fields whose error is shown by name (prel.field.<field>). */
 const FIELDS = new Set(['name', 'phone', 'email', 'knownBranches', 'dueOn', 'reviewOn', 'at', 'note', 'reason', 'mayContactBasis', 'contactId', 'closeNote', 'adminRegionId', 'adminDistrictId', 'officerId', 'sourceRef']);
 /** What went wrong, for a person. `tx` fills in the names. */
 export function relationError(tx: (key: string, vars?: Record<string, string | number>) => string, e: unknown): string {
   if (isOffline(e)) return tx('prel.err.offline');
   const code = errorCode(e); const body = errorBody(e);
+  if (code === 'invalid_field' && body.reason === 'asked_to_stop') return tx('prel.err.asked_to_stop');
   if (code === 'invalid_field' && FIELDS.has(String(body.field))) return tx('prel.err.field', { field: tx(`prel.field.${body.field}`) });
   if (code === 'gym_already_linked' && body.officer) return tx('prel.err.gym_already_linked.with', { name: String(body.officer) });
   return tx(`prel.err.${code && TOLD.has(code) ? code : 'generic'}`);
