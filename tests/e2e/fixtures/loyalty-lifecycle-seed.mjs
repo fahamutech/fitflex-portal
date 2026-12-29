@@ -59,7 +59,7 @@ async function gym(name, allowedCategories = ['direct', 'platform_pass']) {
 }
 
 // The pilot allows one live campaign per gym, so each lifecycle state has its own synthetic gym, all of one owner.
-const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'cancelled', 'scheduled', 'pass', 'pending', 'passPending', 'term'];
+const KEYS = ['active', 'revision', 'revRejected', 'ops', 'suspended', 'closed', 'closedPaused', 'cancelled', 'scheduled', 'pass', 'pending', 'passPending', 'term'];
 const G = {};
 for (const k of KEYS) G[k] = await gym(`${k} gym (e2e ${run})`);
 const gymL = G.active;
@@ -151,6 +151,8 @@ C.pass = (await approved('pass', 'Pass visitors club', { stampsRequired: 4, inve
 C.suspended = (await approved('suspended', 'Evening classes', { stampsRequired: 6, inventoryTotal: 6, cost: 2000 })).id;
 // running, enrolment already closed
 C.closed = (await approved('closed', 'Holiday stamps', { stampsRequired: 4, inventoryTotal: 6, cost: 2500 })).id;
+// D-R131: running, enrolment closed by the gym AND paused by the gym (two things at once, one primary status)
+C.closedPaused = (await approved('closedPaused', 'Lunchtime club', { stampsRequired: 4, inventoryTotal: 6, cost: 2500 })).id;
 // cancelled before it started (ended view)
 C.term = (await approved('term', 'Strong in December', { stampsRequired: 5, inventoryTotal: 10, cost: 7000 })).id; // M7-4 termination
 C.cancelled = (await approved('cancelled', 'Old idea', { stampsRequired: 3, inventoryTotal: 5, cost: 1000 })).id;
@@ -187,6 +189,11 @@ for (let i = 0; i < 2; i += 1) {
 { const u = await member(G.closed); now = new Date(+T0 + 3 * HOUR); await join(C.closed, u); }
 now = new Date(+T0 + 4 * HOUR);
 { const c = await row(C.closed); must(await svc.closeEnrolment({ actor: O, gymId: G.closed, campaignId: C.closed, body: { version: c.version, previewCommitted: c.committedCount, confirm: true, reasonCategory: 'reward_supply_ending', reason: 'The towel supplier stops next month' } }), 'close'); }
+// closedPaused: one member; the owner closes enrolment, then pauses
+{ const u = await member(G.closedPaused); now = new Date(+T0 + 3 * HOUR); await join(C.closedPaused, u); }
+now = new Date(+T0 + 4 * HOUR);
+{ const c = await row(C.closedPaused); must(await svc.closeEnrolment({ actor: O, gymId: G.closedPaused, campaignId: C.closedPaused, body: { version: c.version, previewCommitted: c.committedCount, confirm: true, reasonCategory: 'budget_limit', reason: 'This month\'s budget is used up' } }), 'close 2'); }
+{ const c = await row(C.closedPaused); must(await svc.pause({ actor: O, gymId: G.closedPaused, campaignId: C.closedPaused, body: { version: c.version, reasonCategory: 'staffing_issue', reason: 'Front desk is short this week' } }), 'pause 2'); }
 // suspended: one member, then FitFlex suspends
 { const u = await member(G.suspended); now = new Date(+T0 + 3 * HOUR); await join(C.suspended, u); }
 now = new Date(+T0 + 5 * HOUR);
@@ -205,7 +212,7 @@ now = new Date(+T0 + 6 * HOUR);
   const c = await row(C.revRejected);
   const r = must(await svc.createRevision({ actor: O, gymId: G.revRejected, campaignId: C.revRejected, body: { version: c.version, stampsRequired: 2 } }), 'revision 2');
   const s = must(await svc.submit({ actor: O, gymId: G.revRejected, campaignId: C.revRejected, body: { version: r.campaign.version } }), 'submit revision 2');
-  must(await svc.reject({ actor: A1, campaignId: C.revRejected, body: { version: s.campaign.version, reason: 'Two stamps is too few for this reward',
+  must(await svc.reject({ actor: A1, campaignId: C.revRejected, body: { version: s.campaign.version, reasonCategory: 'reward_details', reason: 'Two stamps is too few for this reward',
     requiredChanges: [{ field: 'stampsRequired', message: 'Ask for at least 3 visits for a towel' }], internalNote: 'e2e: internal only, never shown to the gym' } }), 'reject revision');
 }
 now = new Date();

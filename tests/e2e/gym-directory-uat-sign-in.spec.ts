@@ -32,6 +32,17 @@ async function uatRoutes(page: Page, answer: (code: string) => { status: number;
   return seen;
 }
 
+/**
+ * Open a second link in the same tab the way a person does: as a new page load. Going from one /uat-sign-in/#… address
+ * to another changes only the part after #, which loads nothing, and a reload after it can lose the new link: the page
+ * wipes the link from the address a moment after it has shown its result, and that late clean-up can land between the
+ * two steps. The reload then opens /uat-sign-in/ with no link at all and the page correctly says "missing".
+ */
+async function openLink(page: Page, url: string) {
+  await page.goto('about:blank');
+  await page.goto(url);
+}
+
 test.beforeAll(async () => {
   await sql(
     `insert into "User" (id, "userType", "displayName", email, "portalUser", "aclPermissions", "accountStatus", "approvalStatus", "updatedAt")
@@ -71,12 +82,10 @@ test('an incomplete link, an old session link, or a backend that is not UAT sign
   const seen = await uatRoutes(page, () => ({ status: 404, body: { error: 'not_found' } }));
   await page.goto('/uat-sign-in/#c=abc');
   await expect(page.getByTestId('uat-sign-in')).toHaveAttribute('data-state', 'missing');
-  await page.goto(`/uat-sign-in/#t=${sign(staffClaims)}`);
-  await page.reload();
+  await openLink(page, `/uat-sign-in/#t=${sign(staffClaims)}`);
   await expect(page.getByTestId('uat-sign-in')).toHaveAttribute('data-state', 'missing');
   expect(seen.redeem).toHaveLength(0);
-  await page.goto(`/uat-sign-in/#c=${CODE}`);
-  await page.reload();
+  await openLink(page, `/uat-sign-in/#c=${CODE}`);
   await expect(page.getByTestId('uat-sign-in')).toHaveAttribute('data-state', 'not_available');
   expect((await stored(page)).token).toBeNull();
 });

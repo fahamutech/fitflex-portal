@@ -1,6 +1,6 @@
 // Thin client for the bfast-functions backend.
 
-import { TRAINER_PORTAL } from './flags';
+import { MEMBER_PORTAL, TRAINER_PORTAL } from './flags';
 
 // Set by next.config.mjs, which refuses to build or start without it (config/environment.mjs). Never defaulted to the live
 // backend: if it were ever missing, requests would go nowhere rather than to production.
@@ -385,7 +385,8 @@ export const api = {
     request<{ token: string; user: { id: string; userType: string; gymId?: string; email?: string; portalUser?: boolean; aclPermissions?: string[] } }>(
       '/auth/firebase/session', { method: 'POST', body: JSON.stringify({ idToken, requestedRole }) }
     ),
-  portalSession: async (idToken: string): Promise<SessionResult> => {
+  /** `memberOnly`: a member with no business, gym or organisation role; the caller opens the member area (/m), not the portal. */
+  portalSession: async (idToken: string): Promise<SessionResult & { memberOnly?: boolean }> => {
     let refused: unknown;
     for (const role of PORTAL_SIGN_IN_ROLES) {
       try {
@@ -412,6 +413,8 @@ export const api = {
       const { organizations } = await request<{ organizations: Array<{ id: string; role: string }> }>('/b2b/me/organizations', {}, session.token);
       // Any role in an organisation opens its area; what each role sees is decided there and on the server.
       if (organizations.length) return { token: session.token, user: { ...session.user, organizationUser: true, organizationRoles: [...new Set(organizations.map(o => o.role))] } };
+      // With the member area on, a plain member signs in here too, as they already can with their PIN.
+      if (MEMBER_PORTAL && session.user.userType === 'member') return { token: session.token, user: session.user, memberOnly: true };
     } catch (err) {
       const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
       if (code && !NO_SUCH_PROFILE.has(code)) throw err;
@@ -908,8 +911,14 @@ export const api = {
     request<{ archived: boolean }>(`${groupsBase(orgId)}/${encodeURIComponent(id)}/archive`, { method: 'POST' }, token),
   corporateGroupMember: (token: string, id: string, userId: string, action: GroupMemberAction, orgId?: string) =>
     request<{ group: SocialGroup; members: GroupMember[] }>(`${groupsBase(orgId)}/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/${action}`, { method: 'POST' }, token),
-  socialReports: (token: string, status: SocialReportStatus) =>
-    request<{ reports: SocialReport[] }>(`/admin/social/reports?${new URLSearchParams({ status })}`, {}, token),
+  /** One page of the report queue. `open` comes oldest first, the other statuses newest first; `nextCursor` is null on the last page. */
+  socialReports: (token: string, status: SocialReportStatus, page: { limit?: number; cursor?: string | null } = {}) =>
+    request<{ reports: SocialReport[]; nextCursor?: string | null }>(
+      `/admin/social/reports?${new URLSearchParams({ status, ...(page.limit ? { limit: String(page.limit) } : {}), ...(page.cursor ? { cursor: page.cursor } : {}) })}`, {}, token),
+  /** Hide a product review, or put a hidden one back (admin, scope `social`). 400 invalid_action, 404 review_not_found. */
+  moderateProductReview: (token: string, id: string, action: 'hide' | 'restore') =>
+    request<{ ok: boolean; reviewId: string; status: 'hidden' | 'published' }>(
+      `/admin/product-reviews/${encodeURIComponent(id)}/moderate`, { method: 'POST', body: JSON.stringify({ action }) }, token),
   resolveSocialReport: (token: string, id: string, action: 'remove' | 'dismiss' | 'clear_username') =>
     request<{ resolved: boolean }>(`/admin/social/reports/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }, token),
   // ─── Gym and trainer reviews ───
@@ -3293,15 +3302,40 @@ export interface ReviewSummary {
   distribution: Record<string, number>;
 }
 export type SocialReportStatus = 'open' | 'actioned' | 'dismissed';
+/** The targets the report queue knows how to show. The last five arrive only when the server's UGC_REPORTS_EXTENDED is on. */
+export type SocialReportTargetType = 'user' | 'activity' | 'comment' | 'group' | 'gym_review' | 'trainer_review' | 'product_review' | 'trainer_enquiry' | 'shop_enquiry';
+export type SocialReportPartyRole = 'member' | 'trainer' | 'customer' | 'vendor';
 export interface SocialReport {
   id: string;
-  targetType: 'user' | 'activity' | 'comment' | 'group';
+  /** A type this portal does not know yet is still listed (a neutral row), so the union is open. */
+  targetType: SocialReportTargetType | (string & {});
   targetId: string;
   reason: string | null;
   status: SocialReportStatus;
   createdAt: string;
   reporter: string | null;
-  target: { text?: string; author?: string | null; authorUsername?: string | null; removed?: boolean; displayName?: string | null; username?: string | null; name?: string; archived?: boolean; owner?: string | null; type?: string; title?: string | null } | null;
+  /** Reviews and threads only (absent on the four original types). The reporter's role; null when the account is gone. */
+  reporterRole?: string | null;
+  /** Reviews: true when the reporter is the reviewed gym, trainer or vendor (or its staff). null for a thread or a review that is gone. */
+  reporterIsSubjectOwner?: boolean | null;
+  /** Threads: which side of the conversation reported it. null for a review or a thread that is gone. */
+  reporterParty?: SocialReportPartyRole | null;
+  /**
+   * What was reported; null when it no longer exists. One loose shape for every type:
+   * comment { text, author, authorUsername, removed } · user { displayName, username } · group { name, archived } ·
+   * activity { owner, type, title } · reviews { text, rating, author, subjectId, subjectName, status } ·
+   * trainer_enquiry { status, parties, messages } · shop_enquiry { status, subject, parties, messages } (last 50 messages).
+   * A thread's `messages` and `subject` are sent only while its report is open; afterwards the keys are absent.
+   */
+  target: {
+    text?: string | null; author?: string | null; authorUsername?: string | null; removed?: boolean;
+    displayName?: string | null; username?: string | null; name?: string; archived?: boolean;
+    owner?: string | null; type?: string; title?: string | null;
+    rating?: number | null; subjectId?: string | null; subjectName?: string | null; status?: string | null;
+    subject?: string | null;
+    parties?: { role: SocialReportPartyRole; name: string | null }[];
+    messages?: { from: SocialReportPartyRole; text: string | null; at: string | null }[];
+  } | null;
 }
 export type RewardType = 'points' | 'discount' | 'gym_pass' | 'trainer_session' | 'vendor_voucher' | 'corporate_reward' | 'badge' | 'certificate' | 'other';
 export type RewardRule = 'finishers' | 'top' | 'team';

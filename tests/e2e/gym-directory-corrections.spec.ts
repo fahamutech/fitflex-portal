@@ -285,7 +285,8 @@ test('Zanzibar: Magharibi A and B are offered; the retired "Zanzibar West" stays
   // Saving something else keeps it; choosing a current district clears the note.
   await page.getByTestId('gd-description').fill('Edited');
   await page.getByTestId('gd-save').click();
-  await expect(page.getByTestId('gd-save')).toBeDisabled();
+  // The button is disabled while saving too: wait for the save to end, or its answer would undo the next choice.
+  await expect(page.getByTestId('gd-save')).toBeDisabled(); await expect(page.getByTestId('gd-save')).not.toHaveAttribute('aria-busy', 'true');
   expect((await sql(`SELECT "adminDistrictId" FROM "Gym" WHERE id = $1`, [l.id])).rows[0].adminDistrictId).toBe('tzd-mjini-magharibi-zanzibar-west');
   await district.selectOption({ label: 'Magharibi B' });
   await expect(page.getByTestId('gd-district-retired')).toHaveCount(0);

@@ -19,7 +19,6 @@ const managerC = (): Claims => ({ sub: S.manager, userType: 'gym_staff', aclPerm
 const redeemerC = (): Claims => ({ sub: S.redeemer, userType: 'gym_staff', aclPermissions: ['checkins', 'loyalty_redeem'], gymId: S.gymA, gymIds: [S.gymA] });
 const plainC = (): Claims => ({ sub: S.plain, userType: 'gym_staff', aclPermissions: ['checkins', 'members'], gymId: S.gymA, gymIds: [S.gymA] });
 const adminC = (): Claims => ({ sub: S.reviewer, userType: 'admin', portalUser: true, aclPermissions: ['loyalty'] });
-const admin2C = (): Claims => ({ sub: S.reviewer2, userType: 'admin', portalUser: true, aclPermissions: ['loyalty'] });
 async function signIn(page: Page, c: Claims, locale = 'en') {
   await page.addInitScript(([token, user, l]) => {
     if (sessionStorage.getItem('e2e-signed')) return;
@@ -243,15 +242,21 @@ test.describe('flag on', () => {
   test('approval tracking: FitFlex asks for changes, the owner fixes and resubmits, FitFlex approves', async ({ page }) => {
     const cur = async () => (await api('GET', `/admin/loyalty/campaigns/${C.main}`, adminC())).body.campaign;
     let c = await cur();
-    const rej = await api('POST', `/admin/loyalty/campaigns/${C.main}/reject`, adminC(), { version: c.version, reason: 'Two small changes', requiredChanges: [{ field: 'terms', message: 'Say which reception desk' }] });
+    const rej = await api('POST', `/admin/loyalty/campaigns/${C.main}/reject`, adminC(), { version: c.version, reasonCategory: 'information_unclear', reason: 'Two small changes', requiredChanges: [{ field: 'terms', message: 'Say which reception desk' }] });
     expect(rej.status, JSON.stringify(rej.body)).toBe(200);
     await signIn(page, ownerC());
     await open(page, `?g=${S.gymA}&c=${C.main}`);
     await expect(page.getByTestId('pc-detail')).toHaveAttribute('data-stage', 'changes_requested');
     await expect(page.getByTestId('pc-changes')).toContainText('Say which reception desk');
+    // D-R129: the change names its field in words and leads straight to it in the editor
+    const asked = page.getByTestId('pc-changes-item').first();
+    await expect(asked).toHaveAttribute('data-field', 'terms');
+    await noRawText(page);
     await shot(page, 'en-15-changes-requested');
-    await page.getByTestId('pc-edit').click();
-    await page.getByRole('button', { name: /^4\. Stamps and reward$/ }).click();
+    await page.getByTestId('pc-changes-goto').first().click();
+    await expect(page.getByTestId('pc-asked').first()).toContainText('Say which reception desk');
+    await expect(page.getByTestId('pc-terms-en')).toBeVisible(); // the editor opened on the step that holds the field
+    await shot(page, 'en-15b-changes-goto-field');
     await page.getByTestId('pc-terms-en').fill('Collect your reward at the main reception desk during opening hours.');
     await page.getByTestId('pc-terms-sw').fill('Chukua zawadi yako kwenye dawati kuu la mapokezi wakati wa saa za kazi.');
     await page.getByTestId('pc-save').click();

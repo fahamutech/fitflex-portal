@@ -57,7 +57,7 @@ test.describe('Part F integrated acceptance (M7-3 + M7-4)', () => {
   });
   test.afterAll(() => { if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'acceptance-results.json'), JSON.stringify(results, null, 2)); });
 
-  test('service-level journeys 8–12, 18, 19, 21, 23, 24, 26, 27, 28, 30 (labelled; no member screens before M7-5)', () => {
+  test('service-level journeys 8–12, 18, 19, 21, 23, 24, 26, 27, 28, 30 (labelled as service level: the member screens are in the mobile app, not this portal)', () => {
     const r = driver('run');
     for (const x of r.results) results.push(x);
     const failed = r.results.filter((x: { ok: boolean }) => !x.ok);

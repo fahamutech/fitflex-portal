@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import { useApp } from '../../../app/providers';
 import { Alert, Badge, Button, Card, CardContent } from '@/components/shared';
-import { campaignApi, formatTzs, REVISABLE, type Campaign, type Settings, type Terms } from '@/lib/loyalty-campaigns';
+import { campaignApi, formatTzs, rejectionOf, REVISABLE, standingOf, type Campaign, type Settings, type Terms } from '@/lib/loyalty-campaigns';
 import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, type Tx } from './common';
+import { RejectionFeedback, Standing } from './feedback';
 
 /**
  * M7-3 items 1–2: what is happening to the campaign now, in plain words. Every fact comes from the server's detail answer;
@@ -11,6 +12,9 @@ import { explain, fmtDay, fmtLastDay, fmtTime, pickBi, type Tx } from './common'
  */
 export function StatusExplainer({ c, tx }: { c: Campaign; tx: Tx }) {
   const { locale } = useApp();
+  // D-R131: a running campaign under any restriction shows ONE primary status with each consequence (Standing).
+  const standing = standingOf(c);
+  if (standing.primary && standing.primary !== 'active') return <Standing c={c} tx={tx} />;
   let key = '';
   const vars: Record<string, string> = { start: fmtDay(c.startsAt, locale), end: fmtLastDay(c.endsAt, locale) };
   if (c.terminated) { key = 'pc.l.st.terminated'; vars.date = fmtDay(c.terminatedAt, locale); }
@@ -43,7 +47,7 @@ type Row = { key: string; label: string; before: string; after: string | null };
  * the change's place in review. "Changed" is written out (never colour alone). The owner may take a change back from
  * FitFlex; owners and managers may prepare one while the campaign can still change.
  */
-export function TermsPanel({ c, settings, tx, onChanged, onRevise }: { c: Campaign; settings: Settings; tx: Tx; onChanged: () => Promise<void>; onRevise: () => void }) {
+export function TermsPanel({ c, settings, tx, onChanged, onRevise }: { c: Campaign; settings: Settings; tx: Tx; onChanged: () => Promise<void>; onRevise: (field?: string | null) => void }) {
   const { token, locale } = useApp();
   const [confirming, setConfirming] = useState(false); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -94,12 +98,10 @@ export function TermsPanel({ c, settings, tx, onChanged, onRevise }: { c: Campai
 
       {proposed?.status === 'draft' && <Alert tone="info"><span data-testid="pc-l-rev-state" data-state="draft">{tx('pc.l.rev.draft')}</span></Alert>}
       {proposed?.status === 'pending_approval' && <Alert tone="info"><span data-testid="pc-l-rev-state" data-state="pending">{tx('pc.l.rev.pending', { date: fmtDay(proposed.submittedAt, locale) })}</span></Alert>}
-      {rejectedShown && <Alert tone="warning"><div data-testid="pc-l-rev-state" data-state="rejected">
-        <p>{tx('pc.l.rev.rejected', { date: fmtDay(rejectedShown.decidedAt, locale) })}</p>
-        {!!rejectedShown.requiredChanges?.length && <><p className="mt-1 font-semibold">{tx('pc.l.rev.asked')}</p>
-          <ul className="list-disc ps-5" data-testid="pc-l-rev-asked">{rejectedShown.requiredChanges.map((r, i) => <li key={i}>{r.message}</li>)}</ul></>}
-        <p className="mt-1 text-sm">{tx('pc.l.rev.rejected.next')}</p>
-      </div></Alert>}
+      {rejectedShown && <div data-testid="pc-l-rev-state" data-state="rejected">
+        <RejectionFeedback rejection={rejectionOf(rejectedShown)!} tx={tx} testId="pc-l-rev-asked" title={tx('pc.l.rev.rejected', { date: fmtDay(rejectedShown.decidedAt, locale) })}
+          next={tx('pc.l.rev.rejected.next')} onFix={canRevise ? field => onRevise(field) : undefined} />
+      </div>}
 
       <Card><CardContent className="p-0">
         <div role="table" aria-label={tx(proposed ? 'pc.l.terms.title' : 'pc.l.terms.titleOnly')} className="divide-y divide-[var(--color-border-secondary)]" data-testid="pc-l-compare">
@@ -140,8 +142,8 @@ export function TermsPanel({ c, settings, tx, onChanged, onRevise }: { c: Campai
             </div>
           </div>)}
         {proposed?.status === 'pending_approval' && !isOwner && <p className="text-xs text-[var(--color-fg-quaternary)]">{tx('pc.l.withdraw.ownerOnly')}</p>}
-        {proposed?.status === 'draft' && caps.includes('campaign.manage') && <Button variant="secondary" onClick={onRevise} data-testid="pc-l-revise-edit">{tx('pc.l.revise.edit')}</Button>}
-        {canRevise && <Button variant="secondary" onClick={onRevise} data-testid="pc-l-revise">{tx('pc.l.revise')}</Button>}
+        {proposed?.status === 'draft' && caps.includes('campaign.manage') && <Button variant="secondary" onClick={() => onRevise()} data-testid="pc-l-revise-edit">{tx('pc.l.revise.edit')}</Button>}
+        {canRevise && <Button variant="secondary" onClick={() => onRevise()} data-testid="pc-l-revise">{tx('pc.l.revise')}</Button>}
         {caps.includes('campaign.manage') && !open && REVISABLE.includes(c.status) && c.enrolmentClosed && <p className="text-xs" data-testid="pc-l-revise-closed">{tx('pc.l.revise.closed')}</p>}
       </div>
       {canRevise && <p className="text-xs text-[var(--color-fg-quaternary)]">{tx('pc.l.revise.hint')}</p>}

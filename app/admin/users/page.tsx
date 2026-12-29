@@ -7,7 +7,7 @@ import { useApp } from '../../providers';
 import { api, PortalUser, ApiError } from '@/lib/api';
 import { Button, PageHeader, Alert, Spinner, Card, Badge, ErrorState, Field, ListSearch, Pager, SkeletonTable, Table, TBody, Td, Th, THead, Tr, usePagedSearch } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
-import { EVENTS_MODULE, GYM_DIRECTORY, HERO_IMAGES_ADMIN, LOYALTY_REDEMPTION_CASES, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
+import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, EVENTS_MODULE, GYM_DIRECTORY, HERO_IMAGES_ADMIN, LOYALTY_REDEMPTION_CASES, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN } from '@/lib/flags';
 import { fmt } from '@/lib/vendor';
 import type { MessageKey } from '@/lib/i18n';
 
@@ -60,10 +60,21 @@ const ALL_ACL_SCOPES = [
   // `directory` adds and edits drafts (field staff); `directory_manage` also publishes, merges and archives. Neither opens partner gyms.
   { key: 'directory', label: 'Gym directory: add and edit drafts' },
   { key: 'directory_manage', label: 'Gym directory: publish, merge and archive' },
+  // Growth & acquisition (/admin/growth). Offered only in builds with NEXT_PUBLIC_ACQUISITION_GATEWAY=true; its label is translated (growth.scope) where it is drawn.
+  { key: 'growth', label: 'Growth & acquisition' },
   // FitFlex Rewards (M6b reward cases). Offered only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true; labels are translated (lc.scope*).
   // `loyalty_redemption_admin` decides reward cases. It is never given automatically, including to super-admins: grant it on purpose.
   { key: 'loyalty', label: 'FitFlex Rewards: programmes, campaigns and reward cases' },
   { key: 'loyalty_redemption_admin', label: 'FitFlex Rewards: decide redemption corrections and disputes' },
+  // Flexi · AI knowledge (AI-2C). Offered only in builds with NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true; labels are translated (ak.scope.*).
+  // Never part of a role preset and never given automatically, super-admins included. The three approval permissions can be granted
+  // by a super-admin only (the server refuses anyone else).
+  { key: 'knowledge_view', label: 'AI knowledge: view' },
+  { key: 'knowledge_author', label: 'AI knowledge: write and edit articles' },
+  { key: 'knowledge_translate', label: 'AI knowledge: write translations' },
+  { key: 'knowledge_translation_review', label: 'AI knowledge: approve language versions' },
+  { key: 'knowledge_review', label: 'AI knowledge: review and approve articles' },
+  { key: 'knowledge_publish', label: 'AI knowledge: publish, schedule and withdraw' },
   // Commercial Management Centre (partner plans P2). Offered only in builds with NEXT_PUBLIC_PARTNER_COMMERCIAL=true. Viewing, preparing
   // and approving are separate grants; nobody approves their own request. Labels are translated (com.scope.*) where they are drawn.
   { key: 'partner_plans', label: 'Commercial: view' },
@@ -86,7 +97,9 @@ type AclScope = typeof ALL_ACL_SCOPES[number]['key'];
 const COMMERCIAL_SCOPES = new Set<string>(['partner_plans', 'partner_commercial', 'partner_commercial_approve']);
 const BILLING_SCOPES = new Set<string>(['partner_finance_view', 'partner_billing', 'partner_billing_verify', 'partner_billing_approve', 'partner_finance_adjust', 'partner_finance_approve']);
 // brand_media is also what sets a partner's photo or logo (Partner photos, NEXT_PUBLIC_PARTNER_MEDIA_ADMIN), so either flag offers it.
-const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!['directory', 'directory_manage'].includes(s.key) || GYM_DIRECTORY) && (!['loyalty', 'loyalty_redemption_admin'].includes(s.key) || LOYALTY_REDEMPTION_CASES) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN) && (s.key !== 'partner_billing_lookup' || PARTNER_BILLING_LOOKUP_ADMIN));
+const KNOWLEDGE_SCOPES = new Set<string>(['knowledge_view', 'knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish']);
+const KNOWLEDGE_APPROVAL_SCOPES = new Set<string>(['knowledge_translation_review', 'knowledge_review', 'knowledge_publish']);
+const ACL_SCOPES = ALL_ACL_SCOPES.filter(s => (!KNOWLEDGE_SCOPES.has(s.key) || AI_KNOWLEDGE_ADMIN) && (s.key !== 'brand_media' || HERO_IMAGES_ADMIN || PARTNER_MEDIA_ADMIN) && (s.key !== 'events' || EVENTS_MODULE) && (!['directory', 'directory_manage'].includes(s.key) || GYM_DIRECTORY) && (s.key !== 'growth' || ACQUISITION_GATEWAY) && (!['loyalty', 'loyalty_redemption_admin'].includes(s.key) || LOYALTY_REDEMPTION_CASES) && (!COMMERCIAL_SCOPES.has(s.key) || PARTNER_COMMERCIAL_ADMIN) && (!BILLING_SCOPES.has(s.key) || PARTNER_BILLING_ADMIN) && (s.key !== 'partner_billing_lookup' || PARTNER_BILLING_LOOKUP_ADMIN));
 
 const ROLE_PRESETS = [
   { key: 'custom',      label: 'Custom',      scopes: [] as AclScope[] },
@@ -108,7 +121,7 @@ const EMPTY_FORM: CreateForm = { email: '', password: '', displayName: '', aclPe
 
 export default function PortalUsersPage() {
   const { token, user, t, hasPermission } = useApp();
-  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'directory' ? t('gd.scope') : s.key === 'directory_manage' ? t('gd.scope.manage') : s.key === 'loyalty' ? t('lc.scope') : s.key === 'loyalty_redemption_admin' ? t('lc.scope.decide') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
+  const scopeLabel = (s: typeof ALL_ACL_SCOPES[number]) => (KNOWLEDGE_SCOPES.has(s.key) ? t(`ak.scope.${s.key}` as MessageKey) : COMMERCIAL_SCOPES.has(s.key) || BILLING_SCOPES.has(s.key) ? t(`com.scope.${s.key}` as MessageKey) : s.key === 'brand_media' ? t('admin.nav.heroImages') : s.key === 'security_incidents' ? t('secInc.scope') : s.key === 'growth' ? t('growth.scope') : s.key === 'directory' ? t('gd.scope') : s.key === 'directory_manage' ? t('gd.scope.manage') : s.key === 'loyalty' ? t('lc.scope') : s.key === 'loyalty_redemption_admin' ? t('lc.scope.decide') : s.key === 'refunds_approve' || s.key === 'refunds_pay' || s.key === 'audit' ? t(`refundMoney.scope.${s.key}` as MessageKey) : s.label);
   const [users, setUsers]           = useState<PortalUser[]>([]);
   const [loading, setLoading]       = useState(true);
   // Phase 2B S8: the list failed to load. Shown with a retry, never as "No portal users yet".
@@ -130,7 +143,8 @@ export default function PortalUsersPage() {
 
   const isSuperAdmin = user?.userType === 'admin' && !user?.portalUser;
   // Staff may only give or take away scopes they hold themselves (functions#217); super-admins any.
-  const canGrant = (scope: string) => isSuperAdmin || hasPermission(scope);
+  // The knowledge approval permissions are a super-admin's to give, whoever else holds them.
+  const canGrant = (scope: string) => isSuperAdmin || (!KNOWLEDGE_APPROVAL_SCOPES.has(scope) && hasPermission(scope));
   const notHeldTitle = t('users.scope.notHeld');
   /** Refusals from the portal-users routes in the reader's language; anything else as before. */
   function accessRefusal(err: unknown): string | null {
@@ -367,6 +381,7 @@ export default function PortalUsersPage() {
                     ))}
                   </div>
                   <p className="text-xs text-[var(--color-fg-tertiary)]" data-testid="refund-scopes-hint">{t('refundMoney.scopeHint')}</p>
+{AI_KNOWLEDGE_ADMIN && <p className="text-xs text-[var(--color-fg-tertiary)]" data-testid="knowledge-scopes-hint">{t('ak.scope.hint')}</p>}
                   <p className="text-xs font-medium text-[var(--color-fg-secondary)]">ACL Permissions</p>
                   <div className="flex flex-wrap gap-2">
                     {ACL_SCOPES.map(s => (
@@ -464,6 +479,7 @@ export default function PortalUsersPage() {
                 ))}
               </div>
               <p className="text-xs text-[var(--color-fg-tertiary)]" data-testid="refund-scopes-hint">{t('refundMoney.scopeHint')}</p>
+{AI_KNOWLEDGE_ADMIN && <p className="text-xs text-[var(--color-fg-tertiary)]" data-testid="knowledge-scopes-hint">{t('ak.scope.hint')}</p>}
             </div>
 
             <div className="flex flex-wrap items-center gap-6">

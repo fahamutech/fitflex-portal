@@ -81,15 +81,19 @@ const backendEnv = {
 const reuseExistingServer = !process.env.CI && process.env.FITFLEX_E2E_REUSE_SERVERS === '1';
 
 export default defineConfig({
+  // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
+  tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
   // Run by their own playwright.*.config.ts: a build flag is fixed when the portal starts, and each spec here needs its own value.
   testIgnore: [
     /events-[a-z0-9-]+\.spec\.ts$/,
+    /assistant-knowledge\.spec\.ts$/,
     /partner-media\.spec\.ts$/,
     /web-checkin\.spec\.ts$/,
     /web-gym-profile\.spec\.ts$/,
     /shop-(banners|flash-sales)\.spec\.ts$/,
     /admin-load-errors\.spec\.ts$/,
+    /admin-growth\.spec\.ts$/,
     /member-portal\.spec\.ts$/,
     /gym-passes\.spec\.ts$/,
     /partner-commercial\.spec\.ts$/,
@@ -101,7 +105,7 @@ export default defineConfig({
     /partner-provider\.spec\.ts$/,
     /partner-centre\.spec\.ts$/,
     /owner-members\.spec\.ts$/,
-    /gym-directory(-corrections|-consent|-reports|-mobile|-uat-sign-in)?\.spec\.ts$/,
+    /gym-directory[a-z-]*\.spec\.ts$/,
     /vendor-workspace\.spec\.ts$/,
     /partner-verification\.spec\.ts$/,
     /partner-own-media\.spec\.ts$/,
@@ -110,7 +114,7 @@ export default defineConfig({
     /trainer-portal(-work|-people|-workouts|-plans|-gyms|-pay|-register|-verification)?\.spec\.ts$/,
     /loyalty-cases\.spec\.ts$/,
     /loyalty-partner\.spec\.ts$/,
-    /loyalty-(campaigns|lifecycle|operations|admin-campaigns|acceptance)\.spec\.ts$/,
+    /loyalty-(campaigns|lifecycle|operations|admin-campaigns|acceptance|reviewer-attribution)\.spec\.ts$/,
   ],
   timeout: 30_000,
   // next dev compiles a page on its first visit, and again once it has been idle: on CI that can outlast the default 5s.

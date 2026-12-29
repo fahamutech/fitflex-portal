@@ -8,7 +8,7 @@ import type { Campaign, ClosureCards, Inventory, Terms } from './loyalty-campaig
 /** The admin campaign view adds what partners never see (internal note, exposure review, closure reason, raw actor ids). */
 export type AdminTerms = Terms & {
   qualifyingSources?: string[]; maxStampsPerDay?: number; rewardsPerMember?: number; createdBy?: string | null; submittedBy?: string | null;
-  decidedBy?: string | null; decisionReason?: string | null; internalNote?: string | null; passExposureAckBy?: string | null; passExposureAckAt?: string | null;
+  decidedBy?: string | null; decisionReason?: string | null; rejectionCategory?: string | null; decisionReasonPartnerFacing?: boolean; internalNote?: string | null; passExposureAckBy?: string | null; passExposureAckAt?: string | null;
   passExposureNote?: string | null;
 };
 export type AdminCampaign = Omit<Campaign, 'currentTerms' | 'openTerms' | 'termsVersions'> & {
@@ -43,7 +43,7 @@ export const adminCampaignApi = {
   history: (token: string, id: string) => request<{ history: AdminHistoryEntry[] }>(`${one(id)}/history`, {}, token).then(r => r.history),
   approve: (token: string, id: string, body: { version: number; reason?: string; internalNote?: string; passExposureAcknowledged?: boolean; passExposureNote?: string }) =>
     send<{ campaign: AdminCampaign }>('POST', `${one(id)}/approve`, token, body).then(r => r.campaign),
-  reject: (token: string, id: string, body: { version: number; reason: string; requiredChanges?: RequiredChange[]; internalNote?: string }) =>
+  reject: (token: string, id: string, body: { version: number; reasonCategory: string; reason: string; requiredChanges: RequiredChange[]; internalNote?: string }) =>
     send<{ campaign: AdminCampaign }>('POST', `${one(id)}/reject`, token, body).then(r => r.campaign),
   suspend: (token: string, id: string, body: { version: number; reason: string; holdKind: string }) => send<{ campaign: AdminCampaign }>('POST', `${one(id)}/suspend`, token, body).then(r => r.campaign),
   lift: (token: string, id: string, body: { version: number; reason: string }) => send<{ campaign: AdminCampaign }>('POST', `${one(id)}/lift-suspension`, token, body).then(r => r.campaign),

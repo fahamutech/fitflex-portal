@@ -71,6 +71,29 @@ jobs:
       # with the desk actions, for owners and gym staff with the members permission; also the Members menu entry and
       # the member links on Gym management. The server decides who may do what. Off unless exactly 'true'.
       NEXT_PUBLIC_OWNER_MEMBERS: ${{ vars.NEXT_PUBLIC_OWNER_MEMBERS || 'false' }}
+      # FitFlex Rewards (src/lib/flags.ts LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES): the
+      # partner campaign builder /owner/campaigns with FitFlex approval /admin/loyalty-campaigns, giving rewards at the
+      # gym /owner/rewards, and the staff case queue /admin/loyalty-cases. Each one is off unless its repository
+      # variable is exactly 'true'. The server's LOYALTY* switches decide everything; with them off these pages can do
+      # nothing.
+      NEXT_PUBLIC_LOYALTY_CAMPAIGNS: ${{ vars.NEXT_PUBLIC_LOYALTY_CAMPAIGNS || 'false' }}
+      NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION: ${{ vars.NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION || 'false' }}
+      NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES: ${{ vars.NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES || 'false' }}
+      # Gym directory for FitFlex staff /admin/gym-directory (src/lib/flags.ts GYM_DIRECTORY). Off unless the repository
+      # variable is exactly 'true'. Needs the server's GYM_DIRECTORY; members see nothing either way.
+      NEXT_PUBLIC_GYM_DIRECTORY: ${{ vars.NEXT_PUBLIC_GYM_DIRECTORY || 'false' }}
+      # Growth & acquisition for FitFlex staff /admin/growth (src/lib/flags.ts ACQUISITION_GATEWAY): the join-page funnel
+      # and the app distribution links. Off unless the repository variable is exactly 'true'. Needs the server's
+      # ACQUISITION_GATEWAY; members see nothing either way.
+      NEXT_PUBLIC_ACQUISITION_GATEWAY: ${{ vars.NEXT_PUBLIC_ACQUISITION_GATEWAY || 'false' }}
+      # Owner claims on directory gyms (src/lib/flags.ts GYM_CLAIMS). Off unless exactly 'true'. Needs the server's GYM_CLAIMS.
+      NEXT_PUBLIC_GYM_CLAIMS: ${{ vars.NEXT_PUBLIC_GYM_CLAIMS || 'false' }}
+      # Claimed gyms becoming partners (src/lib/flags.ts GYM_ACTIVATION). Off unless exactly 'true'. Needs the server's GYM_ACTIVATION.
+      NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
+      # What members say about listed gyms (src/lib/flags.ts GYM_DEMAND). Off unless exactly 'true'. Needs the server's GYM_DEMAND.
+      NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
+      # Many gyms from one file (src/lib/flags.ts GYM_IMPORT). Off unless exactly 'true'. Needs the server's GYM_IMPORT.
+      NEXT_PUBLIC_GYM_IMPORT: ${{ vars.NEXT_PUBLIC_GYM_IMPORT || 'false' }}
 
     steps:
       - name: Checkout repository

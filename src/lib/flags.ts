@@ -53,6 +53,19 @@ export const WEB_QR_CHECKIN = process.env.NEXT_PUBLIC_WEB_QR_CHECKIN === 'true';
 export const MEMBER_PORTAL = process.env.NEXT_PUBLIC_MEMBER_PORTAL === 'true';
 
 /**
+ * Where a new customer registers: the sign-up screen of the FitFlex web app (Google, mobile number or email). The portal
+ * itself creates no accounts. `lang` opens the web app in the language of the page they came from.
+ *
+ * Its own address, not NEXT_PUBLIC_APP_URL: invitation links keep fitflex-af-app.web.app, the address the Android app opens
+ * by itself (AndroidManifest.xml). Both addresses show the same web app.
+ */
+export const createAccountUrl = (lang: string) =>
+  `${process.env.NEXT_PUBLIC_WEB_APP_URL || 'https://app.fitflex.africa'}/?lang=${lang === 'sw' ? 'sw' : 'en'}#/auth/signup`;
+
+/** Where a company asks for FitFlex for its staff: the form on the website. FitFlex then opens the company's HR account. */
+export const companyRequestUrl = (lang: string) => `https://www.fitflex.africa/${lang === 'sw' ? 'sw/' : ''}business/#talk`;
+
+/**
  * Custom gym passes & flexible membership (backend functions#355): the owner page /owner/memberships ("Membership & Pass
  * Management") and its nav item, and the invite landing page /gym-pass/. Off, the nav item is absent, both pages show the
  * "not available yet" state and make no request. The server has its own GYM_CUSTOM_PASSES flag (every route answers
@@ -182,6 +195,31 @@ export const TRAINER_REGISTRATION = TRAINER_PORTAL && process.env.NEXT_PUBLIC_TR
 export const GYM_DIRECTORY = process.env.NEXT_PUBLIC_GYM_DIRECTORY === 'true';
 
 /**
+ * Owner claims on directory listings (gym directory Phase 4): /owner/claim-gym for gym owners and /admin/gym-claims for
+ * directory supervisors. Off, both are the not-found page and neither menu item exists. The server's GYM_CLAIMS decides
+ * whether they work. Default off.
+ */
+export const GYM_CLAIMS = process.env.NEXT_PUBLIC_GYM_CLAIMS === 'true';
+
+/**
+ * A claimed listing becomes a partner gym (gym directory Phase 5): /admin/gym-activation for staff who manage partner gyms.
+ * Off, it is the not-found page and has no menu item. The server's GYM_ACTIVATION decides whether it works. Default off.
+ */
+export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
+
+/**
+ * What members say about listed gyms (gym directory Phase 6): the "From members" part of /admin/gym-directory. Off, the part is
+ * absent and nothing is asked of the server. The server's GYM_DEMAND decides whether it works. Default off.
+ */
+export const GYM_DEMAND = process.env.NEXT_PUBLIC_GYM_DEMAND === 'true';
+
+/**
+ * Many gyms from one file (gym directory Phase 8): the "Add from a file" part of /admin/gym-directory, for supervisors. Off, the
+ * part is absent and nothing is asked of the server. The server's GYM_IMPORT decides whether it works. Default off.
+ */
+export const GYM_IMPORT = process.env.NEXT_PUBLIC_GYM_IMPORT === 'true';
+
+/**
  * FitFlex Rewards · M6b: the redemption case queue for FitFlex staff (/admin/loyalty-cases): partner correction requests,
  * member disputes, assignment, notes, information requests, escalation, decisions and appeals. Off, the nav item and the
  * `loyalty` / `loyalty_redemption_admin` choices on Users are absent and the page is the not-found page (no request). The
@@ -222,3 +260,22 @@ export const LOYALTY_CAMPAIGNS = process.env.NEXT_PUBLIC_LOYALTY_CAMPAIGNS === '
  * TEST data only: nothing here charges anyone. Default off.
  */
 export const PARTNER_COMMERCIAL_CENTRE = process.env.NEXT_PUBLIC_PARTNER_COMMERCIAL_CENTRE === 'true';
+
+/**
+ * Flexi · AI Assistant Management for FitFlex staff (AI-2C): knowledge library, review, translation, product register,
+ * knowledge simulation and readiness, at /admin/assistant-knowledge. A build without NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true
+ * has no menu entry, the page is the not-found page and no request is made. The server (AI_KNOWLEDGE_ADMIN) decides
+ * everything, and each person needs a knowledge permission stored on their account. This is NOT the customer
+ * assistant and switches nothing on for customers. Default off.
+ */
+export const AI_KNOWLEDGE_ADMIN = process.env.NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN === 'true';
+
+/**
+ * Growth & Acquisition (initiative IOS): the admin page /admin/growth, its nav item and the `growth` permission on the
+ * Portal Users page. The acquisition funnel from www.fitflex.africa/join, campaign and partner tables, and the app
+ * distribution links (Google Play, TestFlight, App Store) with their change history. Off, the nav item and the
+ * permission are absent and the page is the not-found page (no request). The server has its own ACQUISITION_GATEWAY
+ * switch (every admin route answers 404 feature_disabled while it is off). Nothing here publishes anything by itself:
+ * a link changes only when an admin saves it. Default off.
+ */
+export const ACQUISITION_GATEWAY = process.env.NEXT_PUBLIC_ACQUISITION_GATEWAY === 'true';

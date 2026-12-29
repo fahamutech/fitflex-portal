@@ -28,6 +28,7 @@ import {
   BarChart3,
   LineChart,
   Target,
+  TrendingUp,
   Activity,
   BookOpen,
   UserCog,
@@ -44,6 +45,7 @@ import {
   HandCoins,
   SlidersHorizontal,
   Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -57,11 +59,13 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
+import { CLAIM_GYM_PATH, GYM_SIGN_IN_PATH, canClaimGym, isGymSignIn } from '@/lib/gym-owner-entry';
+import { ORGANIZER_REQUEST_PATH, ORGANIZER_SIGN_IN_PATH, canRequestOrganizer, isOrganizerSignIn, isPlainMember, openMemberArea } from '@/lib/organizer-entry';
 import { useAdminEventsSummary, useOrganizer } from './organizer-context';
 import { useCorporateEventsAvailable, useEventsOptions } from './events-options';
 import { resultsOf } from '@/lib/events-results';
@@ -173,6 +177,8 @@ const OPERATOR_NAV: NavItem[] = [
   // permission (the one the server asks for to change them; other staff can still open the page by link, read-only).
   ...(PARTNER_OWN_MEDIA ? [{ href: '/owner/brand-media', labelKey: 'pom.nav' as const, icon: ImageUp, aclScope: 'gyms' }] : []),
   ...(PARTNER_VERIFICATION ? [{ href: '/owner/verification', labelKey: 'pv.nav' as const, icon: BadgeCheck, aclScope: 'owner_only' }] : []),
+  // Claim a gym from the directory: only in builds with NEXT_PUBLIC_GYM_CLAIMS=true. The owner's own account only.
+  ...(GYM_CLAIMS ? [{ href: '/owner/claim-gym', labelKey: 'gc.nav' as const, icon: MapPinned, aclScope: 'owner_only' }] : []),
 ];
 
 // A trainer's own workspace (flag NEXT_PUBLIC_TRAINER_PORTAL).
@@ -245,6 +251,7 @@ function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; po
     : type === 'trainer' ? t('tr.role')
     : type === 'gym_operator' ? t('nav.personaOwner')
     : type === 'gym_staff' ? t('nav.personaStaff')
+    : type === 'member' ? t('login.role.member')
     : type;
   return user?.portalUser ? `${base} · ${t('shell.role.staffSuffix')}` : base;
 }
@@ -254,9 +261,18 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/gyms',          labelKey: 'admin.nav.gyms',           icon: Building2,       groupKey: 'nav.group.platform', aclScope: 'gyms' },
   // Gym directory (Phase 2): only in builds with NEXT_PUBLIC_GYM_DIRECTORY=true. `gyms` does not open it.
   ...(GYM_DIRECTORY ? [{ href: '/admin/gym-directory', labelKey: 'admin.nav.gymDirectory', icon: MapPinned, groupKey: 'nav.group.platform', aclScope: 'directory', aclAny: ['directory_manage'] }] : []),
+  // Growth & acquisition (initiative IOS): only in builds with NEXT_PUBLIC_ACQUISITION_GATEWAY=true.
+  ...(ACQUISITION_GATEWAY ? [{ href: '/admin/growth', labelKey: 'growth.nav' as const, icon: TrendingUp, groupKey: 'nav.group.platform', aclScope: 'growth' }] : []),
+  // Gym directory Phase 4 · owner claims: only in builds with NEXT_PUBLIC_GYM_CLAIMS=true. Supervisors only, not field staff.
+  ...(GYM_CLAIMS ? [{ href: '/admin/gym-claims', labelKey: 'admin.nav.gymClaims' as const, icon: BadgeCheck, groupKey: 'nav.group.platform', aclScope: 'directory_manage' }] : []),
+  // Gym directory Phase 5 · claimed gyms becoming partners: only in builds with NEXT_PUBLIC_GYM_ACTIVATION=true.
+  ...(GYM_ACTIVATION ? [{ href: '/admin/gym-activation', labelKey: 'admin.nav.gymActivation' as const, icon: Building2, groupKey: 'nav.group.platform', aclScope: 'gyms' }] : []),
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
   // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
   ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
+  // Flexi · AI Assistant Management (AI-2C): only in builds with NEXT_PUBLIC_AI_KNOWLEDGE_ADMIN=true, and only for people who hold a
+  // knowledge permission on their own account. Super-admins are not an exception (see the menu filter below).
+  ...(AI_KNOWLEDGE_ADMIN ? [{ href: '/admin/assistant-knowledge', labelKey: 'admin.nav.assistantKnowledge' as const, icon: BookOpenCheck, groupKey: 'nav.group.trust', aclScope: 'knowledge_view', aclAny: ['knowledge_author', 'knowledge_translate', 'knowledge_translation_review', 'knowledge_review', 'knowledge_publish'] }] : []),
   ...(LOYALTY_REDEMPTION_CASES ? [{ href: '/admin/loyalty-cases', labelKey: 'admin.nav.loyaltyCases', icon: Scale, groupKey: 'nav.group.trust', aclScope: 'loyalty', aclAny: ['loyalty_redemption_admin'] }] : []),
   { href: '/admin/owners',        labelKey: 'admin.nav.owners',         icon: UserCheck,       groupKey: 'nav.group.platform', aclScope: 'owners' },
   { href: '/admin/members',       labelKey: 'admin.nav.members',        icon: Users,           groupKey: 'nav.group.platform', aclScope: 'members' },
@@ -327,14 +343,14 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
  */
 const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/gym-directory', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
-  ['nav.group.verification',   ['/admin/kyc', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
+  ['nav.group.verification',   ['/admin/kyc', '/admin/gym-claims', '/admin/gym-activation', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
   ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/b2b-billing']],
   ['nav.group.financeRecords', ['/admin/distributions', '/admin/book-keeping']],
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],
   ['nav.group.promotionShop',  ['/admin/promotion-overview', '/admin/promotions', '/admin/promotion-campaigns', '/admin/shop-merch', '/admin/promotion-analytics', '/admin/promotion-limits']],
-  ['nav.group.trust',          ['/admin/moderation', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
-  ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets']],
+  ['nav.group.trust',          ['/admin/moderation', '/admin/assistant-knowledge', '/admin/loyalty-campaigns', '/admin/loyalty-cases', '/admin/partner-media', '/admin/reviews', '/admin/social', '/admin/hero-images']],
+  ['nav.group.insights',       ['/admin/analytics', '/admin/kpi-targets', '/admin/growth']],
   ['nav.group.system',         ['/admin/settings', '/admin/settlement-config', '/admin/tax-rates', '/admin/commercial', '/admin/users', '/admin/audit']],
 ];
 const ADMIN_PLACE = new Map<string, { groupKey: string; order: number }>();
@@ -749,7 +765,7 @@ function SidebarContent({
             <>
               <p className="truncate text-sm font-semibold text-white">FitFlex Af</p>
               <p className="truncate text-xs text-[var(--color-gray-400)]">
-                {user?.userType === 'trainer' ? t('tr.subtitle') : user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
+                {isPlainMember(user) ? t('member.nav.label') : user?.userType === 'trainer' ? t('tr.subtitle') : user?.userType === 'admin' ? t('shell.subtitle.admin') : user?.userType === 'corporate_hr' || user?.organizationUser ? t('shell.subtitle.business') : t('shell.subtitle.operator')}
               </p>
             </>
           )}
@@ -881,6 +897,8 @@ export function Shell({ children }: { children: ReactNode }) {
         if (item.href === '/admin/tax-rates' && !taxRatesOn) return false;
         if (item.href === '/admin/events' && !adminEvents.available) return false;
         if (item.href === '/admin/event-rewards' && !(adminEvents.available && eventRewardsOn)) return false;
+        // Knowledge permissions are held on purpose by named people: a super-admin without one does not get the entry either.
+        if (item.href === '/admin/assistant-knowledge') return scopesOf(item).some(s => (user?.aclPermissions ?? []).includes(s));
         if (!item.aclScope) return true;             // no scope = super-admin only (overview)
         if (!isPortalStaff) return true;             // super-admin sees everything
         return scopesOf(item).some(hasPermission);   // portal staff: check ACL
@@ -892,6 +910,7 @@ export function Shell({ children }: { children: ReactNode }) {
     : isTrainer ? TRAINER_NAV
     : isOrgUser ? orgNav(user?.organizationRoles, corporateEvents)
     : isHr ? hrNav(corporateEvents)
+    : isPlainMember(user) ? []
     : OPERATOR_NAV.filter(item => !item.aclScope || user?.userType !== 'gym_staff' || scopesOf(item).some(hasPermission));
   // The partner inbox item carries the unread count.
   const visibleNav: NavItem[] = unreadInbox > 0
@@ -919,7 +938,16 @@ export function Shell({ children }: { children: ReactNode }) {
     if (isMemberArea) return null;
     // Registering as a trainer (flag NEXT_PUBLIC_TRAINER_REGISTRATION) starts signed out.
     // A test sign-in link (/uat-sign-in, src/lib/uat-sign-in.ts) starts signed out too; outside UAT, test and development it stores nothing.
+    // Someone who opened the organizer request signed out is told so on the sign-in page, and comes back to the form.
+    if (!token && EVENTS_MODULE && path === '/organizer/onboarding') return ORGANIZER_SIGN_IN_PATH;
+    if (!token && GYM_CLAIMS && path === '/owner/claim-gym') return GYM_SIGN_IN_PATH;
     if (!token) return path !== '/login' && path !== '/' && path !== '/uat-sign-in' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
+
+    // Claiming a listed gym is open to everyone who may hold a gym owner role, whatever their own area is.
+    if (GYM_CLAIMS && canClaimGym(user)) {
+      if (path === '/owner/claim-gym') return null;
+      if (path === '/login' && isGymSignIn(new URLSearchParams(window.location.search))) return CLAIM_GYM_PATH;
+    }
 
     // A business (vendor or vendor staff) only ever sees /vendor; nobody else does.
     const inVendorArea = path === '/vendor' || path.startsWith('/vendor/');
@@ -936,6 +964,11 @@ export function Shell({ children }: { children: ReactNode }) {
     const inTrainerArea = path === '/trainer' || path.startsWith('/trainer/');
     if (isTrainer) return inTrainerArea ? null : '/trainer/';
     if (inTrainerArea) return homeFor(user);
+
+    // Signed in from /login/?for=organizer: the request form, whatever their usual first page is.
+    if (path === '/login' && isOrganizerSignIn(new URLSearchParams(window.location.search)) && canRequestOrganizer(user)) return ORGANIZER_REQUEST_PATH;
+    // A member with no portal role is here for that form only; anywhere else is their member area.
+    if (MEMBER_PORTAL && path !== '/organizer/onboarding' && path !== '/login' && isPlainMember(user)) return '/m/';
 
     // Organizer onboarding is open to everyone signed in (above). The area rules below (organisation, company HR, …)
     // would otherwise send a company admin back to /org before the request form shows.
@@ -982,14 +1015,20 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Vendor pages need their permission: without it, back to the dashboard with a note (once per visit).
   const bouncedFrom = useRef<string | null>(null);
+  const leavingForMemberArea = useRef(false);
   useEffect(() => {
     if (!redirectTo) { if (!vendorPermissionMissing) bouncedFrom.current = null; return; }
     if (vendorPermissionMissing && bouncedFrom.current !== path) {
       if (!vendorBounceQuiet) toast.error(t(vendorArea?.noAccessKey ?? 'vendor.noAccess'));
       bouncedFrom.current = path;
     }
+    // Their member area has its own session: hand this one over (once) instead of opening it signed out.
+    if (redirectTo === '/m/' && token && user) {
+      if (!leavingForMemberArea.current) { leavingForMemberArea.current = true; void openMemberArea(token, user); }
+      return;
+    }
     router.replace(redirectTo);
-  }, [redirectTo, vendorPermissionMissing, vendorBounceQuiet, vendorArea, path, router, toast, t]);
+  }, [redirectTo, token, user, vendorPermissionMissing, vendorBounceQuiet, vendorArea, path, router, toast, t]);
 
   /* Close mobile drawer on route change */
   useEffect(() => { setMobileOpen(false); }, [pathname]);
