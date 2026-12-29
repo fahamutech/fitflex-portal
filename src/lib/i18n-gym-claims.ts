@@ -11,6 +11,11 @@ const ownerEn = {
   'gc.off.title': 'Not available yet',
   'gc.off.body': 'Claiming a gym is not switched on.',
   'gc.ownerOnly': 'Only the gym owner’s own account can claim a gym.',
+  'gc.start.title': 'Continue as a gym owner',
+  'gc.start.body': 'We add a gym owner role to your FitFlex account. Your other pages stay as they are. Then you find your gym and claim it.',
+  'gc.start.notListed': 'Is your gym not on FitFlex yet? Register it in the FitFlex app instead.',
+  'gc.start.go': 'Continue as a gym owner',
+  'gc.start.member': 'My member pages',
   'gc.mine': 'Your claims',
   'gc.find': 'Find your gym',
   'gc.find.label': 'Gym name, street or area',
@@ -97,6 +102,9 @@ const ownerEn = {
   'gc.err.file_too_large': 'This file is over 10 MB.',
   'gc.err.storage_service_unavailable': 'Papers cannot be opened or saved right now. Try again later.',
   'gc.err.rate_limited': 'Too many tries. Wait a minute.',
+  'gc.err.persona_not_allowed': 'This account cannot open a gym owner role. Contact FitFlex.',
+  'gc.err.persona_identifier_in_use': 'A gym owner account already uses your email. Sign out, then sign in with that account.',
+  'gc.err.partner_under_18': 'You must be 18 or older to run a gym on FitFlex.',
 } as const;
 
 const ownerSw: { [K in keyof typeof ownerEn]: string } = {
@@ -106,6 +114,11 @@ const ownerSw: { [K in keyof typeof ownerEn]: string } = {
   'gc.off.title': 'Bado haijaanza',
   'gc.off.body': 'Kudai gym bado hakujawashwa.',
   'gc.ownerOnly': 'Akaunti ya mmiliki wa gym pekee ndiyo inaweza kudai gym.',
+  'gc.start.title': 'Endelea kama mmiliki wa gym',
+  'gc.start.body': 'Tunaongeza nafasi ya mmiliki wa gym kwenye akaunti yako ya FitFlex. Kurasa zako nyingine zinabaki kama zilivyo. Kisha utafute gym yako na uidai.',
+  'gc.start.notListed': 'Gym yako bado haiko FitFlex? Isajili kwenye app ya FitFlex.',
+  'gc.start.go': 'Endelea kama mmiliki wa gym',
+  'gc.start.member': 'Kurasa zangu za mwanachama',
   'gc.mine': 'Madai yako',
   'gc.find': 'Tafuta gym yako',
   'gc.find.label': 'Jina la gym, mtaa au eneo',
@@ -192,6 +205,9 @@ const ownerSw: { [K in keyof typeof ownerEn]: string } = {
   'gc.err.file_too_large': 'Faili hili linazidi MB 10.',
   'gc.err.storage_service_unavailable': 'Nyaraka haziwezi kufunguliwa au kuhifadhiwa sasa. Jaribu tena baadaye.',
   'gc.err.rate_limited': 'Umejaribu mara nyingi. Subiri dakika moja.',
+  'gc.err.persona_not_allowed': 'Akaunti hii haiwezi kufungua nafasi ya mmiliki wa gym. Wasiliana na FitFlex.',
+  'gc.err.persona_identifier_in_use': 'Kuna akaunti ya mmiliki wa gym inayotumia barua pepe yako. Toka, kisha ingia kwa akaunti hiyo.',
+  'gc.err.partner_under_18': 'Lazima uwe na miaka 18 au zaidi ili kuendesha gym kwenye FitFlex.',
 };
 
 const staffEn = {

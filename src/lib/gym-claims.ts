@@ -43,6 +43,8 @@ const staff = (id: string) => `/admin/gym-claims/${encodeURIComponent(id)}`;
 const post = <T>(token: string, path: string, body: object = {}) => request<{ claim: T }>(path, { method: 'POST', body: JSON.stringify(body) }, token).then(r => r.claim);
 
 export const claimsApi = {
+  /** A gym owner role with no gym, for someone signed in with another role. Then switch to it. */
+  start: (token: string) => request<{ personaId: string; created: boolean }>('/me/gym-owner', { method: 'POST', body: JSON.stringify({}) }, token),
   search: (token: string, q: string) => request<{ gyms: ClaimableGym[] }>(`/owner/claimable-gyms${qs({ q })}`, {}, token).then(r => r.gyms),
   mine: (token: string) => request<{ claims: OwnClaim[] }>('/owner/gym-claims', {}, token).then(r => r.claims),
   submit: (token: string, body: ClaimForm) => post<OwnClaim>(token, '/owner/gym-claims', body),
@@ -63,7 +65,7 @@ export const claimsApi = {
 /** Codes with their own sentence (gc.err.<code>). Anything else says "That did not work. Try again." */
 const TOLD = new Set(['contact_not_verified', 'account_not_allowed', 'gym_not_claimable', 'claim_already_open', 'too_many_claims', 'claim_cool_off', 'claim_closed', 'claim_not_found', 'nothing_asked',
   'too_many_documents', 'unsupported_file_type', 'encrypted_pdf', 'pdf_with_active_content', 'unreadable_image', 'file_too_large', 'storage_service_unavailable', 'rate_limited', 'acl_forbidden',
-  'own_claim', 'gym_has_owner', 'claimant_not_allowed', 'checks_required', 'checks_not_enough', 'no_accepted_document', 'listing_has_no_phone', 'document_not_found']);
+  'own_claim', 'gym_has_owner', 'claimant_not_allowed', 'persona_not_allowed', 'persona_identifier_in_use', 'partner_under_18', 'checks_required', 'checks_not_enough', 'no_accepted_document', 'listing_has_no_phone', 'document_not_found']);
 export const claimError = (e: unknown): { key: string; until?: string; field?: string } => {
   if (isOffline(e)) return { key: 'gc.err.offline' };
   const code = errorCode(e); const body = errorBody(e);

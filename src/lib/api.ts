@@ -1,6 +1,6 @@
 // Thin client for the bfast-functions backend.
 
-import { TRAINER_PORTAL } from './flags';
+import { MEMBER_PORTAL, TRAINER_PORTAL } from './flags';
 
 // Set by next.config.mjs, which refuses to build or start without it (config/environment.mjs). Never defaulted to the live
 // backend: if it were ever missing, requests would go nowhere rather than to production.
@@ -385,7 +385,8 @@ export const api = {
     request<{ token: string; user: { id: string; userType: string; gymId?: string; email?: string; portalUser?: boolean; aclPermissions?: string[] } }>(
       '/auth/firebase/session', { method: 'POST', body: JSON.stringify({ idToken, requestedRole }) }
     ),
-  portalSession: async (idToken: string): Promise<SessionResult> => {
+  /** `memberOnly`: a member with no business, gym or organisation role; the caller opens the member area (/m), not the portal. */
+  portalSession: async (idToken: string): Promise<SessionResult & { memberOnly?: boolean }> => {
     let refused: unknown;
     for (const role of PORTAL_SIGN_IN_ROLES) {
       try {
@@ -412,6 +413,8 @@ export const api = {
       const { organizations } = await request<{ organizations: Array<{ id: string; role: string }> }>('/b2b/me/organizations', {}, session.token);
       // Any role in an organisation opens its area; what each role sees is decided there and on the server.
       if (organizations.length) return { token: session.token, user: { ...session.user, organizationUser: true, organizationRoles: [...new Set(organizations.map(o => o.role))] } };
+      // With the member area on, a plain member signs in here too, as they already can with their PIN.
+      if (MEMBER_PORTAL && session.user.userType === 'member') return { token: session.token, user: session.user, memberOnly: true };
     } catch (err) {
       const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : undefined;
       if (code && !NO_SUCH_PROFILE.has(code)) throw err;
