@@ -63,6 +63,7 @@ import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWN
 // On its own line so that other work adding a flag to the list above does not collide with it.
 import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
+import { isKnowledgeTester } from '@/lib/uat-sign-in';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
 import { CLAIM_GYM_PATH, GYM_SIGN_IN_PATH, canClaimGym, isGymSignIn } from '@/lib/gym-owner-entry';
 import { ORGANIZER_REQUEST_PATH, ORGANIZER_SIGN_IN_PATH, canRequestOrganizer, isOrganizerSignIn, isPlainMember, openMemberArea } from '@/lib/organizer-entry';
@@ -92,6 +93,8 @@ type NavItem = {
   /** A count pill (e.g. low stock) and the accessible name that says what it counts. */
   count?: { n: number; labelKey: MessageKey; tone: 'warning' | 'fuel' };
 };
+/** Flexi AI-3B.2: a knowledge tester's whole menu. */
+const TESTER_NAV: NavItem[] = [{ href: '/assistant-tester', labelKey: 'ak.ts.nav' as MessageKey, icon: BookOpenCheck }];
 const scopesOf = (item: NavItem) => [item.aclScope, ...(item.aclAny ?? [])].filter(Boolean) as string[];
 
 /**
@@ -863,6 +866,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const isHr          = token && user?.userType === 'corporate_hr';
   const isOrgUser     = token && user?.organizationUser === true && user?.userType !== 'admin';
   const isPortalStaff = isAdminUser && user?.portalUser === true;
+  const isTester      = isPortalStaff && isKnowledgeTester(user);
   const isVendor      = !!token && VENDOR_USER_TYPES.has(user?.userType ?? '');
   const isOrganizer   = !!token && ORGANIZER_USER_TYPES.has(user?.userType ?? '');
   const isTrainer     = TRAINER_PORTAL && !!token && user?.userType === 'trainer';
@@ -891,6 +895,8 @@ export function Shell({ children }: { children: ReactNode }) {
     ? (vendor.status === 'ready' ? vendorNav(vendor.me?.permissions ?? [], vendor.me?.tools, vendor.lowCount, vendor.waitingCount, bannersOn) : [])
     : isOrganizer
     ? (!EVENTS_MODULE ? [] : organizer.status === 'ready' ? organizerNav(organizer.organizer?.status ?? null, organizer.role, integrationsOn) : organizerNav(null, null))
+    : isTester
+    ? TESTER_NAV
     : isAdminUser
     ? ADMIN_NAV.filter(item => {
         if (item.href === '/admin/shop-merch' && !bannersOn) return false;
@@ -942,6 +948,9 @@ export function Shell({ children }: { children: ReactNode }) {
     if (!token && EVENTS_MODULE && path === '/organizer/onboarding') return ORGANIZER_SIGN_IN_PATH;
     if (!token && GYM_CLAIMS && path === '/owner/claim-gym') return GYM_SIGN_IN_PATH;
     if (!token) return path !== '/login' && path !== '/' && path !== '/uat-sign-in' && !(TRAINER_REGISTRATION && path === '/trainer/register') ? '/login' : null;
+
+    // A Flexi knowledge tester (UAT only) sees the test workspace and no administrative page at all, the overview included.
+    if (isTester) return path === '/assistant-tester' || path === '/uat-sign-in' ? null : '/assistant-tester/';
 
     // Claiming a listed gym is open to everyone who may hold a gym owner role, whatever their own area is.
     if (GYM_CLAIMS && canClaimGym(user)) {

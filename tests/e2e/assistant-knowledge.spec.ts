@@ -2,6 +2,7 @@
 // (playwright.assistant-knowledge.config.ts). Every person and every article here is made up: accounts are "e2e_ak_*" and
 // article keys start "demo-", which the product itself labels "Synthetic". No AI model is connected and none is called; the
 // customer assistant's switches stay off for the whole run.
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { backendRequire, noSidewaysScroll, sql, type Claims } from './gym-directory.helpers';
@@ -15,6 +16,8 @@ const HOME = '/admin/assistant-knowledge';
 const BASE = '/admin/assistant/knowledge';
 const letters = (n: number) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('');
 const run = letters(6);
+/** The purpose the backend stores on a one-time UAT link (uat-sign-in-service.mjs). */
+const UAT_LINK_PURPOSE = 'uat_sign_in';
 /** Made-up words nothing else in the database can match (the matcher forgives small spelling differences). */
 const word = () => `${letters(4)}q${letters(5)}`;
 
@@ -36,18 +39,31 @@ const U = {
   outsider: { sub: 'e2e_ak_member', userType: 'member' } as Claims,
 };
 const tokenOf = (c: Claims): string => backendRequire()('jsonwebtoken').sign(c, process.env.GD_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' });
-async function signIn(page: Page, c: Claims, locale = 'en') {
+async function signIn(page: Page, c: Claims, locale = 'en', token = flagOn ? tokenOf(c) : 'x') {
   page.on('pageerror', e => console.log(`PAGE ERROR: ${e.message}`));   // a crashed screen says why in the run's output
   page.on('response', r => { if (r.status() >= 400 && process.env.AK_DEBUG) console.log(`HTTP ${r.status()} ${r.url()}`); });
   page.on('pageerror', e => { if (process.env.AK_DEBUG) console.log(`STACK: ${(e.stack ?? '').slice(0, 900)}`); });
   page.on('console', m => { if (m.type() === 'error' && process.env.AK_DEBUG) console.log(`CONSOLE: ${m.text().slice(0, 600)}`); });
   await page.addInitScript(([token, user, l]) => { localStorage.setItem('token', token); localStorage.setItem('user', user); localStorage.setItem('locale', l); },
-    [flagOn ? tokenOf(c) : 'x', JSON.stringify({ id: c.sub, displayName: `Synthetic ${c.sub}`, email: `${c.sub}@e2e.test`, ...c }), locale] as const);
+    [token, JSON.stringify({ id: c.sub, displayName: `Synthetic ${c.sub}`, email: `${c.sub}@e2e.test`, ...c }), locale] as const);
 }
 async function api(method: string, p: string, c: Claims, body?: object) {
   const r = await fetch(`${API}${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenOf(c)}` }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => ({})) as Record<string, any> };
 }
+/** The backend that runs as UAT: its own address, database and signing secret. */
+const uat = {
+  api: process.env.AK_UAT_API_URL!,
+  token: (c: Claims): string => backendRequire()('jsonwebtoken').sign(c, process.env.AK_UAT_JWT_SECRET!, { expiresIn: '2h', issuer: 'fitflex' }),
+  async call(method: string, p: string, c: Claims, body?: object) {
+    const r = await fetch(`${uat.api}${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${uat.token(c)}` }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => ({})) as Record<string, any> };
+  },
+  async sql(text: string, values: unknown[] = []) {
+    const { Client } = backendRequire()('pg'); const db = new Client({ connectionString: process.env.AK_UAT_DATABASE_URL }); await db.connect();
+    try { return await db.query(text, values); } finally { await db.end(); }
+  },
+};
 const ok = async (method: string, p: string, c: Claims, body?: object) => { const r = await api(method, p, c, body); if (r.status >= 300) throw new Error(`${method} ${p} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
 /** A picture of the whole screen. The shell scrolls its own content, so the window is made tall for the picture and put back. */
 async function shot(page: Page, file: string) {
@@ -118,6 +134,8 @@ test.describe('flag off', () => {
     await expect(page.getByTestId('ak-root')).toHaveCount(0);
     await expect(page.getByTestId('ak-denied')).toHaveCount(0);
     await expect(page.locator(`a[href^="${HOME}"]`)).toHaveCount(0);
+    await page.goto('/assistant-tester/');
+    await expect(page.locator('[data-testid^="ak-ts"]')).toHaveCount(0);
     await page.goto('/admin/users');
     await expect(page.getByTestId('scope-toggle-knowledge_view')).toHaveCount(0);
     expect(calls).toEqual([]);
@@ -1217,15 +1235,16 @@ test.describe('AI Assistant Management', () => {
     await sql('delete from "AssistantArticle" where id = any($1)', [imported]);
     imported.length = 0;
   }
-  async function importRealDrafts() {
+  /** `call` and `into`: the UAT backend has its own database, where the drafts may stay for the next run. */
+  async function importRealDrafts(call = api, into: string[] = imported) {
     const file = path.join(process.env.FITFLEX_FUNCTIONS_DIR!, 'docs/ai/knowledge-drafts/flexi-knowledge-drafts-current.json');
     const { articles } = backendRequire()(file) as { articles: any[] };
     for (const a of articles) {
-      const r = await api('POST', `${BASE}/articles`, U.author, { articleKey: a.articleKey, categoryKey: a.categoryKey, audience: a.audience, authorisedRoles: a.authorisedRoles ?? [], productKey: a.productKey, requiredFlags: a.requiredFlags ?? [],
+      const r = await call('POST', `${BASE}/articles`, U.author, { articleKey: a.articleKey, categoryKey: a.categoryKey, audience: a.audience, authorisedRoles: a.authorisedRoles ?? [], productKey: a.productKey, requiredFlags: a.requiredFlags ?? [],
         sensitivity: a.sensitivity, capability: a.capability ?? 'explain', sourceRef: a.sourceRef, sourceVersion: a.sourceVersion ?? null,
         translations: [{ locale: 'en', title: a.en.title, question: a.en.question, answer: a.en.answer, alternativeQuestions: a.en.alternativeQuestions ?? [], keywords: a.en.keywords ?? [] }] });
       if (r.status >= 300 && r.status !== 409) throw new Error(`draft ${a.articleKey}: ${r.status} ${JSON.stringify(r.body)}`);
-      if (r.status < 300) imported.push(r.body.articleId);
+      if (r.status < 300) into.push(r.body.articleId);
     }
     return articles as { articleKey: string; en: { title: string; question: string; answer: string } }[];
   }
@@ -1262,10 +1281,11 @@ test.describe('AI Assistant Management', () => {
     await expect(author.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.draft']);
     await expect(author.getByTestId('ak-cp-name')).toHaveText('Flexi');
     await expect(author.getByTestId('ak-cp-avatar').first()).toBeVisible();
-    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.intro.en);
+    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.greeting_guest.en);   // AI-3B.2: each persona has its own greeting
     await author.getByTestId('ak-cp-persona').selectOption('member');
-    await expect(author.getByTestId('ak-cp-starter')).toHaveCount(4);
-    await author.getByTestId('ak-cp-starter').filter({ hasText: of('what-is-a-pass').question }).click();
+    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.greeting_member.en);
+    await expect(author.getByTestId('ak-cp-starter').first()).toBeVisible();
+    await author.getByTestId('ak-cp-input').fill(of('what-is-a-pass').question); await author.getByTestId('ak-cp-send').click();
     reply = author.locator('[data-testid="ak-cp-msg"][data-who="flexi"]').first();
     await expect(reply).toHaveAttribute('data-kind', 'answer');
     await expect(await whole(reply)).toHaveText(of('what-is-a-pass').answer);   // the approved wording, unchanged
@@ -1455,7 +1475,7 @@ test.describe('AI Assistant Management', () => {
     await translator.goto(`${HOME}?view=translations`);
     await expect(translator.getByTestId('ak-kd')).toBeVisible();
     const count = (state: string) => translator.locator(`[data-testid="ak-kd-count"][data-state="${state}"]`);
-    await expect(count('ai_generated_draft')).toHaveAttribute('data-count', '192');   // 151 from the workbook + 41 added in AI-3B (journey names, partnership sentences, preview controls)
+    await expect(count('ai_generated_draft')).toHaveAttribute('data-count', '212');   // 151 from the workbook + 41 added in AI-3B + 20 in AI-3B.2 (journey names, partnership sentences, preview controls)
     await expect(count('awaiting_native_review')).toHaveAttribute('data-count', '59');   // every existing draft is kept
     await expect(count('missing')).toHaveAttribute('data-count', '0');
     await expect(count('native_approved')).toHaveAttribute('data-count', '0');
@@ -1543,8 +1563,8 @@ test.describe('AI Assistant Management', () => {
     // Six starting experiences. An organisation enquiry starts with questions, and a business is asked what kind it is.
     await expect(author.getByTestId('ak-cp-persona').locator('option')).toHaveText(['guest', 'member', 'gym_owner', 'trainer', 'vendor', 'organisation'].map(r => en[`ak.cp.role.${r}`]));
     await author.getByTestId('ak-cp-persona').selectOption('organisation');
-    await expect(author.getByTestId('ak-cp-starter')).toHaveCount(3);
-    await author.getByTestId('ak-cp-starter').first().click();
+    await expect(author.getByTestId('ak-cp-starter')).toHaveCount(4);
+    await author.getByTestId('ak-cp-starter').filter({ hasText: /register my business/i }).click();
     let reply = flexi(author).first();
     await expect(reply).toHaveAttribute('data-kind', 'clarify');
     expect(await reply.getByTestId('ak-cp-journey').evaluateAll(els => els.map(e => e.getAttribute('data-code')))).toEqual(info.journeys.business);
@@ -1587,7 +1607,7 @@ test.describe('AI Assistant Management', () => {
     await expect(reply.getByTestId('ak-cp-rated')).toHaveText(copy.thanksForFeedback.sw);
     await author.getByTestId('ak-cp-reset').click();
     await expect(author.getByTestId('ak-cp-msg')).toHaveCount(0);
-    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.intro.sw);
+    await expect(author.getByTestId('ak-cp-greeting')).toHaveText(copy.greeting_guest.sw);
     await expect(author.getByTestId('ak-cp-empty')).toHaveText(copy.tryAsking.sw);
     await author.getByTestId('ak-cp-send').click();   // nothing typed: said in the customer's language
     await expect(author.getByTestId('ak-cp-error')).toHaveText(copy.emptyState.sw);
@@ -1712,13 +1732,331 @@ test.describe('AI Assistant Management', () => {
     await author.getByTestId('ak-mc-find').fill('register'); await author.getByTestId('ak-mc-find').blur();
     await expect(author.getByTestId('ak-mc-question').locator('option').first()).toContainText(/register/i);
     await author.getByTestId('ak-mc-run').click();
-    await expect(author.getByTestId('ak-mc-row')).toHaveCount(4);
+    await expect(author.getByTestId('ak-mc-row')).toHaveCount(6);
     for (const design of ['A', 'B']) await expect(author.locator(`[data-testid="ak-mc-row"][data-design="${design}"]`)).toHaveAttribute('data-ran', 'yes');
-    for (const design of ['C', 'D']) { const row = author.locator(`[data-testid="ak-mc-row"][data-design="${design}"]`); await expect(row).toHaveAttribute('data-ran', 'no'); await expect(row.getByTestId('ak-mc-notrun')).toContainText(en['ak.mc.notRun']); }
+    for (const design of ['C', 'D', 'E', 'F']) { const row = author.locator(`[data-testid="ak-mc-row"][data-design="${design}"]`); await expect(row).toHaveAttribute('data-ran', 'no'); await expect(row.getByTestId('ak-mc-notrun')).toContainText(en['ak.mc.notRun']); }
     await shot(author, '87-model-connector-shut');
     await author.setViewportSize({ width: 390, height: 844 });
     await noSidewaysScroll(author);
     expect((await sql('select count(*)::int as n from "AssistantModelUsage"')).rows[0].n).toBe(0);   // nothing was reserved, sent or spent
     await author.context().close();
+  });
+
+  // ── AI-3B.2 ─────────────────────────────────────────────────────────────────
+  test('AI-3B.2: the language can be changed in the middle of a conversation; earlier messages stay as written and nothing unapproved passes as Kiswahili', async ({ browser }) => {
+    const drafts = await importRealDrafts();
+    try {
+    const info = await ok('GET', `${BASE}/preview/customer`, U.viewer);
+    const copy = info.customer.ui as Record<string, { en: string; sw: string }>;
+    const flexi = (page: Page) => page.locator('[data-testid="ak-cp-msg"][data-who="flexi"]');
+    const lang = (page: Page, l: 'en' | 'sw') => page.getByTestId(`ak-cp-lang-${l}`).click();
+    const mode = (page: Page, m: string) => page.getByTestId('ak-cp-mode').getByRole('button', { name: en[`ak.cp.mode.${m}`], exact: true }).click();
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(page, U.author);
+    await preview(page);
+
+    // The avatar is the FitFlex mark that ships with the portal, and it loads.
+    expect(info.avatar.asset).toBe('/brand/fitflex-icon.png');
+    expect(await page.getByTestId('ak-cp-avatar').first().locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+
+    // A new conversation in Kiswahili: greeting, starters, controls. No change note: nothing came before it.
+    await mode(page, 'proposed_language');
+    await lang(page, 'sw');
+    await expect(page.getByTestId('ak-cp-greeting')).toHaveText(info.greetings.guest.sw);
+    await expect(page.getByTestId('ak-cp-language-changed')).toHaveCount(0);
+    await expect(page.getByTestId('ak-cp-empty')).toHaveText(copy.tryAsking.sw);
+    const first = await say(page, 'FitFlex ni nini?');
+    await expect(first).toHaveAttribute('data-kind', 'answer');
+    await expect(first.getByTestId('ak-cp-proposed')).toBeVisible();              // staff are told the wording is a proposal
+    const before = await first.getByTestId('ak-cp-text').textContent();
+    expect(before).not.toContain('SW PENDING');
+
+    // Kiswahili to English: kept, marked, not re-translated. The next answer is in English.
+    await lang(page, 'en');
+    await expect(page.getByTestId('ak-cp-msg')).toHaveCount(2);
+    await expect(page.getByTestId('ak-cp-language-changed')).toHaveCount(1);
+    await expect(page.getByTestId('ak-cp-language-changed')).toContainText(copy.languageChangedTo_en.en);
+    await expect(first.getByTestId('ak-cp-text')).toHaveText(before!);
+    const second = await say(page, 'What is a FitFlex pass?');
+    await expect(second.getByTestId('ak-cp-text')).toHaveAttribute('data-language', 'en');
+
+    // English to Kiswahili after a sensitive enquiry: the reply still confirms no payment.
+    const pay = await say(page, 'My payment failed, did you take my money?');
+    await expect(pay.getByTestId('ak-cp-text')).not.toContainText(/we (have )?received your payment|payment (is|was) (confirmed|successful)|refunded/i);
+    await lang(page, 'sw');
+    await expect(page.getByTestId('ak-cp-language-changed')).toHaveCount(2);
+    await expect(page.getByTestId('ak-cp-language-changed').nth(1)).toContainText(copy.languageChangedTo_sw.sw);
+    // Changing back and forth without asking leaves one line, not three.
+    await lang(page, 'en'); await lang(page, 'sw');
+    await expect(page.getByTestId('ak-cp-language-changed')).toHaveCount(2);
+    const third = await say(page, 'Malipo yangu yamefanikiwa?');
+    await expect(third.getByTestId('ak-cp-text')).not.toContainText(/yamefanikiwa\b.*(ndiyo)|tumepokea malipo yako/i);
+    // A question in both languages at once.
+    const mixed = await say(page, 'Nataka kujua how do I find a gym?');
+    await expect(mixed).toHaveAttribute('data-kind', /answer|clarify/);
+    await page.getByTestId('ak-cp-full-toggle').click();
+    await page.getByTestId('ak-cp-language-changed').nth(1).scrollIntoViewIfNeeded();
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '90-preview-kiswahili-switched.png') });
+    await page.keyboard.press('Escape');
+
+    // Without an approved translation, and outside the labelled simulation, the English is shown and says that it is English.
+    await mode(page, 'draft');
+    await expect(page.getByTestId('ak-cp-msg')).toHaveCount(0);
+    const only = await say(page, 'What is FitFlex?');
+    await expect(only).toHaveAttribute('data-kind', 'answer');
+    await expect(only.getByTestId('ak-cp-text')).toHaveAttribute('data-language', 'en');
+    await expect(only.getByTestId('ak-cp-english-only')).toHaveText(copy.englishOnlyAnswer.sw);
+    await shot(page, '91-preview-kiswahili-english-only');
+
+    // A gym member who asks for a nearby gym is offered member topics, never gym-owner registration.
+    await lang(page, 'en');
+    await page.getByTestId('ak-cp-persona').selectOption('member');
+    await expect(page.getByTestId('ak-cp-greeting')).toHaveText(info.greetings.member.en);
+    await shot(page, '92-preview-member-english');
+    const near = await say(page, 'How do I find a gym near me?');
+    await expect(near).toHaveAttribute('data-kind', 'answer');
+    const offers = await near.locator('[data-testid="ak-cp-followup"], [data-testid="ak-cp-option"], [data-testid="ak-cp-journey"]').allTextContents();
+    expect(offers.join(' | ')).not.toMatch(/gym owner|list (my|your) gym|gym join|own a gym|become a (vendor|trainer)|sell on/i);
+    await shot(page, '93-preview-member-follow-ups');
+    // Each persona has its own greeting, in both languages.
+    expect(new Set(Object.values(info.greetings as Record<string, { en: string }>).map(g => g.en)).size).toBe(6);
+    await page.context().close();
+    } finally { await removeImportedDrafts(); }
+  });
+
+  test('AI-3B.2: Usage and Cost: one kind of activity at a time, a question counted once, costs "Not measured" until a provider reports one', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const day = 24 * 3600_000; const iso = (n: number) => new Date(Date.now() + 3 * 3600_000 - n * day).toISOString().slice(0, 10);
+    const clean = async () => { await sql('delete from "AssistantUsageEvent" where "trafficClass" in ($1,$2,$3)', ['staff_simulation', 'synthetic_fixture', 'uat_tester']); await sql('delete from "AssistantModelUsage" where purpose = $1', ['fixture']); await sql('delete from "AssistantUsageRate" where source like $1', ['Synthetic%']); };
+    await clean();
+    const drafts = await importRealDrafts();
+    try {
+      expect(drafts.length).toBeGreaterThan(30);
+      const count = async (cls = 'staff_simulation') => (await ok('GET', `${BASE}/usage/report?period=day&trafficClass=${cls}`, U.viewer)).adoption;
+      const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(page, U.author);
+      await preview(page);
+      await expect.poll(async () => (await count()).sessionsOpened).toBeGreaterThan(0);
+      expect(await count()).toMatchObject({ questions: 0, conversations: 0 });       // an opening is not a conversation
+      await page.getByTestId('ak-cp-mode').getByRole('button', { name: en['ak.cp.mode.draft'], exact: true }).click();
+      await say(page, 'What is FitFlex?');
+      expect(await count()).toMatchObject({ questions: 1, responses: 1, conversations: 1 });
+
+      // The connection breaks after the server has answered. Sending the same question again is not a second question.
+      let broken = 0;
+      await page.route('**/preview/messages', async (route) => { if (route.request().method() !== 'POST' || broken) return route.fallback(); broken += 1; await route.fetch(); return route.abort('connectionreset'); });
+      await page.getByTestId('ak-cp-input').fill('What is a pass?'); await page.getByTestId('ak-cp-send').click();
+      await expect(page.getByTestId('ak-cp-error')).toBeVisible();
+      await say(page, 'What is a pass?');
+      expect(broken).toBe(1);
+      expect(await count()).toMatchObject({ questions: 2, responses: 2, conversations: 1 });
+      await page.locator('[data-testid="ak-cp-helpful"]').last().click();
+      await expect(page.getByTestId('ak-cp-rated')).toHaveCount(1);
+      await page.getByTestId('ak-cp-reset').click();
+      await expect.poll(async () => (await count()).resets).toBe(1);
+      expect((await count()).conversations).toBe(1);                                 // a reset alone starts nothing
+      await say(page, 'How do I find a gym?');
+      expect(await count()).toMatchObject({ questions: 3, conversations: 2 });
+      expect((await count('customer')).questions).toBe(0);
+      // No question is stored anywhere in the usage table.
+      expect(JSON.stringify((await sql('select * from "AssistantUsageEvent"', [])).rows)).not.toMatch(/What is|find a gym|e2e_ak_/i);
+      await page.context().close();
+
+      const viewer = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(viewer, U.viewer);
+      await viewer.goto(`${HOME}?view=usage`);
+      await expect(viewer.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.staff_simulation']);
+      await expect(viewer.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'no');
+      await expect(viewer.getByTestId('ak-us-v-cost')).toHaveText(en['ak.us.notMeasured']);
+      await expect(viewer.getByTestId('ak-us-v-cpr')).toHaveText(en['ak.us.notMeasured']);
+      await expect(viewer.getByTestId('ak-us-v-satisfaction')).toHaveText('100% (1/1)');
+      await expect(viewer.getByTestId('ak-us-budget')).toHaveAttribute('data-set', 'no');
+      await expect(viewer.getByTestId('ak-us-no-conversion')).toHaveText(en['ak.us.noConversion']);
+      await expect(viewer.getByTestId('ak-us-rate-form')).toHaveCount(0);            // a rate is set by a publisher
+      await shot(viewer, '94-usage-staff-simulation');
+      await viewer.getByTestId('ak-us-class').selectOption('customer');
+      await expect(viewer.getByTestId('ak-us-empty')).toBeVisible();
+      await expect(viewer.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.customer']);
+
+      // Made-up figures, labelled as such by class and on the screen, to show the dashboard filled in.
+      const h = (x: string) => `encode(sha256((${x})::bytea), 'hex')`;
+      await sql(`insert into "AssistantUsageEvent" (id, "eventKey", at, "trafficClass", environment, type, "sessionRef", "conversationNo", "turnRef", "visitorKind", "userRef", locale, persona, "replyKind", "articleKey")
+        select 'fx_' || k || '_' || t, ${h("'fx' || k || t")}, now() - make_interval(days => d, mins => 90 - q), 'synthetic_fixture', 'test', t, ${h("'s' || d || '_' || s")}, 1, ${h("'t' || k")},
+          case when s % 3 = 0 then 'identified' else 'anonymous' end, case when s % 3 = 0 then ${h("'u' || (s % 9)")} end, case when s % 2 = 0 then 'sw' else 'en' end, (array['guest','member','gym_owner'])[1 + s % 3],
+          case when t = 'response' then (array['answer','answer','answer','clarify','no_answer'])[1 + (s + q) % 5] end, case when t = 'response' and (s + q) % 5 < 3 then 'find-gym' end
+        from (select d, s, q, d || '_' || s || '_' || q as k from generate_series(0, 20) d, generate_series(1, 14) s, generate_series(1, 3) q where s <= 5 + (d * 7) % 10) x, unnest(array['question','response']) t`, []);
+      await sql(`insert into "AssistantModelUsage" (id, at, state, purpose, environment, provider, model, contract, "questionSha256", "questionChars", locale, "candidateCount", "reservedUsd", "actualUsd", "inputTokens", "cachedInputTokens", "outputTokens", attempts, outcome)
+        select 'fx_m_' || n, now() - make_interval(days => n % 6), 'settled', 'fixture', 'test', p.provider, p.model, 'synthetic', ${h("'q' || n")}, 30, 'en', 20, 0.0005, 0.0003, 2400, 0, 30, 1 + (n % 10 = 0)::int, 'select_article'
+        from generate_series(1, 40) n join (values (0, 'openai', 'gpt-6-luna'), (1, 'anthropic', 'claude-haiku-5-5')) p(i, provider, model) on p.i = n % 2`, []);
+      const publisher = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); await signIn(publisher, U.publisher);
+      await publisher.goto(`${HOME}?view=usage`);
+      await publisher.getByTestId('ak-us-class').selectOption('synthetic_fixture');
+      await publisher.getByTestId('ak-us-period').getByRole('button', { name: en['ak.us.p.month'], exact: true }).click();
+      await expect(publisher.getByTestId('ak-us-class-note')).toHaveText(en['ak.us.cn.synthetic_fixture']);
+      await expect(publisher.getByTestId('ak-us-measured')).toHaveAttribute('data-measured', 'made-up');   // never called measured
+      await expect(publisher.getByTestId('ak-us-measured')).toContainText(en['ak.us.madeUp.note']);
+      await expect(publisher.getByTestId('ak-us-v-cost')).not.toContainText('TZS');     // no rate, no shillings
+      await publisher.getByTestId('ak-us-rate-save').click();
+      await expect(publisher.getByTestId('ak-us-rate-form').getByRole('alert')).toHaveText(en['ak.us.rate.need']);
+      await publisher.getByTestId('ak-us-rate-value').fill('2500'); await publisher.getByTestId('ak-us-rate-from').fill(iso(25)); await publisher.getByTestId('ak-us-rate-source').fill('Synthetic example rate');
+      await publisher.getByTestId('ak-us-rate-save').click();
+      await expect(publisher.getByTestId('ak-us-rate')).toHaveAttribute('data-set', 'yes');
+      const r = await ok('GET', `${BASE}/usage/report?period=month&trafficClass=synthetic_fixture`, U.viewer);
+      expect(r.financial.cost.tzs).toBeCloseTo(r.financial.cost.usd * 2500, 2);
+      await expect(publisher.getByTestId('ak-us-v-cost')).toContainText('TZS');
+      await expect(publisher.getByTestId('ak-us-v-cpq')).not.toContainText(/USD 0\.0000(?!\d)/);   // a small cost is not shown as nothing
+      await expect(publisher.getByTestId('ak-us-v-requests')).toHaveText(String(r.financial.providerRequests));
+      expect(r.financial.providerRequests).toBe(r.financial.consultations + r.financial.retries);   // a retry is a request
+      await shot(publisher, '95-usage-made-up-figures');
+      await publisher.getByTestId('ak-us-daily').locator('summary').click();
+      const shown = await publisher.getByTestId('ak-us-daily-table').locator('tbody tr td:nth-of-type(1)').allTextContents();
+      expect(shown.reduce((a, b) => a + Number(b), 0)).toBe(r.adoption.questions);     // the table and the total agree
+      // Chosen dates, one day of them.
+      await publisher.getByTestId('ak-us-period').getByRole('button', { name: en['ak.us.p.custom'], exact: true }).click();
+      await expect(publisher.getByTestId('ak-us-pick')).toBeVisible();
+      await publisher.getByTestId('ak-us-from').fill(iso(3)); await publisher.getByTestId('ak-us-to').fill(iso(1));
+      await expect(publisher.getByTestId('ak-us-range')).toContainText(`${iso(3)} – ${iso(1)}`);
+      await publisher.setViewportSize({ width: 390, height: 844 });
+      await noSidewaysScroll(publisher);
+      await shot(publisher, '96-usage-phone');
+      await publisher.context().close(); await viewer.context().close();
+    } finally { await removeImportedDrafts(); await clean(); await sql('delete from "AssistantPlaygroundFeedback" where "actorId" like $1', ['e2e_ak_%']); }
+  });
+
+  test('AI-3B.2: the emergency stop: anyone with a knowledge permission stops, only a publisher lifts, and lifting opens nothing', async ({ browser }) => {
+    const panel = async (c: Claims) => { const page = await (await browser.newContext()).newPage(); await signIn(page, c); await page.goto(`${HOME}?view=playground`); await page.getByTestId('ak-pg-mode').getByRole('button', { name: en['ak.pg.mode.model'], exact: true }).click(); await expect(page.getByTestId('ak-es')).toBeVisible(); return page; };
+    try {
+      const viewer = await panel(U.viewer);
+      await expect(viewer.getByTestId('ak-es')).toHaveAttribute('data-stopped', 'no');
+      await viewer.getByTestId('ak-es-act').click();
+      await expect(viewer.getByTestId('ak-es')).toContainText(en['ak.es.need']);
+      await viewer.getByTestId('ak-es-why').fill('Synthetic drill'); await viewer.getByTestId('ak-es-act').click();
+      await expect(viewer.getByTestId('ak-es')).toHaveAttribute('data-stopped', 'yes');
+      await expect(viewer.getByTestId('ak-mc-config')).toContainText(`${en['ak.mc.cfg.kill']}${en['ak.td.yes']}`);   // both places agree
+      await expect(viewer.getByTestId('ak-es-reason')).toContainText('Synthetic drill');
+      await expect(viewer.getByTestId('ak-es-act')).toHaveCount(0);
+      await expect(viewer.getByTestId('ak-es-who')).toBeVisible();
+      expect((await api('POST', `${BASE}/model/emergency-stop`, U.viewer, { stopped: false, reason: 'not allowed' })).status).toBe(403);
+      await shot(viewer, '97-emergency-stop');
+      const publisher = await panel(U.publisher);
+      await publisher.getByTestId('ak-es-why').fill('Drill over'); await publisher.getByTestId('ak-es-act').click();
+      await expect(publisher.getByTestId('ak-es')).toHaveAttribute('data-stopped', 'no');
+      await expect(publisher.getByTestId('ak-mc')).toHaveAttribute('data-open', 'no');
+      await viewer.context().close(); await publisher.context().close();
+    } finally { await sql('update "AssistantModelControl" set stopped = false, reason = null, "changedBy" = null', []); }
+  });
+
+  test('AI-3B.2: a UAT tester opens a one-time link on a phone, tests, records and reports, and reaches nothing else', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const id = `uat_kb_tester_${run}`;
+    const me: Claims = { sub: id, userType: 'admin', portalUser: true, aclPermissions: ['knowledge_test'] };
+    const code = createHash('sha256').update(`${run}${Date.now()}`).digest('base64url');
+    const assigned = ['IU-01', 'IU-02', 'IU-03'];
+    for (const c of [U.author, U.viewer]) await uat.sql(`insert into "User" (id, "userType", "displayName", "accountStatus", "updatedAt", "portalUser", "aclPermissions") values ($1,'admin',$2,'active',now(),true,$3) on conflict (id) do update set "aclPermissions" = excluded."aclPermissions"`, [c.sub, `Synthetic ${c.sub}`, c.aclPermissions]);
+    await uat.sql('delete from "AssistantUsageEvent" where "trafficClass" = $1', ['uat_tester']);
+    const drafts = await importRealDrafts(uat.call, []);
+    try {
+      expect(drafts.length).toBeGreaterThan(30);
+      await uat.sql(`insert into "User" (id, "userType", "displayName", email, "accountStatus", "approvalStatus", "updatedAt", "portalUser", "aclPermissions") values ($1,'admin','UAT Flexi Knowledge Tester (E2E)',$2,'active','approved',now(),true,'{knowledge_test}')`, [id, `uat-kb-tester-${run}@example.test`]);
+      for (const itemId of assigned) await uat.sql(`insert into "AssistantReviewNote" (id, "itemId", kind, assignee, "assigneeActorId", priority, "actorId", at) values ($1,$2,'assignment','UAT tester',$3,'normal','e2e_setup',now())`, [`${id}_${itemId}`, itemId, id]);
+      await uat.sql(`insert into "VerificationCode" (id, purpose, "requestedBy", "identifierType", "identifierValue", channel, "codeHash", outcome, attempts, "expiresAt", "createdAt") values ($1,$2,$3,'email',$4,'email',$5,'sent',0,now() + interval '15 minutes',now())`,
+        [`${id}_code`, UAT_LINK_PURPOSE, id, `uat-kb-tester-${run}@example.test`, createHash('sha256').update(code).digest('hex')]);
+
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      // This portal talks to the ordinary test backend. For the tester its calls go to a second copy that runs as UAT.
+      await context.route(`${API}/**`, route => route.continue({ url: route.request().url().replace(API, uat.api) }));
+      const page = await context.newPage();
+      await page.goto(`/uat-sign-in/#c=${code}`);
+      await expect(page).toHaveURL(/\/assistant-tester\/?$/);
+      await expect(page.getByTestId('ak-ts')).toHaveAttribute('data-account', id);
+      expect(page.url()).not.toContain(code);
+      await expect(page.getByTestId('ak-ts-note')).toHaveText(en['ak.ts.note']);
+      await noSidewaysScroll(page);
+      expect((await page.getByTestId('ak-cp-staff').boundingBox())!.height).toBeLessThan(130);   // the strip is not squeezed beside its buttons
+      await shot(page, '98-tester-phone-home');
+
+      // The whole menu is one entry, and every administrative address sends the tester back.
+      for (const to of ['/admin', '/admin/users', HOME, '/admin/gym-directory', '/dashboard']) { await page.goto(to); await expect(page, to).toHaveURL(/\/assistant-tester\/?$/); }
+      expect(await page.locator('nav a').evaluateAll(els => [...new Set(els.map(e => new URL((e as HTMLAnchorElement).href).pathname.replace(/\/$/, '')))].filter(p => p.startsWith('/admin')))).toEqual([]);
+
+      // Try Flexi as a member; no comparison, no diagnostics.
+      await expect(page.getByTestId('ak-cp-label')).toHaveText(en['ak.cp.label.draft']);
+      await expect(page.getByTestId('ak-cp-diag-toggle')).toHaveCount(0);
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      await expect(page.getByTestId('ak-cp-mode').getByRole('button')).toHaveCount(3);
+      await page.getByTestId('ak-cp-persona').selectOption('member');
+      await page.getByTestId('ak-cp-settings-toggle').click();
+      const reply = await say(page, 'How do I find a gym near me?');
+      await expect(reply).toHaveAttribute('data-kind', 'answer');
+      await reply.getByTestId('ak-cp-unhelpful').click();
+      await expect(reply.getByTestId('ak-cp-rated')).toBeVisible();
+      await shot(page, '99-tester-phone-chat');
+
+      // A problem reported from a reply carries what was asked and answered. The tester writes the rest.
+      await reply.getByTestId('ak-cp-report').click();
+      await expect(page.getByTestId('ak-ts-d-steps')).toHaveValue('How do I find a gym near me?');
+      expect((await page.getByTestId('ak-ts-d-actual').inputValue()).length).toBeGreaterThan(10);
+      await page.getByTestId('ak-ts-d-send').click();
+      await expect(page.getByTestId('ak-ts-d-error')).toHaveText(en['ak.ts.d.needSummary']);
+      await page.getByTestId('ak-ts-d-summary').fill('Synthetic: the answer is too long on a phone'); await page.getByTestId('ak-ts-d-severity').selectOption('minor');
+      await shot(page, '100-tester-phone-report');
+      await page.getByTestId('ak-ts-d-send').click();
+      const reference = (await page.getByTestId('ak-ts-d-done').getAttribute('data-reference'))!;
+      expect(reference).toMatch(/^FLX-UAT-\d{4,}$/);
+
+      // Scenarios: only the three assigned, none tested. A failure needs its problem reference.
+      await page.getByRole('tab', { name: en['ak.ts.tab.scenarios'] }).click();
+      await expect(page.getByTestId('ak-ts-item')).toHaveCount(3);
+      await expect(page.getByTestId('ak-ts-count')).toHaveAttribute('data-not-tested', '3');
+      await shot(page, '101-tester-phone-scenarios');
+      await page.locator('[data-testid="ak-ts-item"][data-id="IU-01"]').click();
+      await expect(page.getByTestId('ak-ts-r-result')).toHaveValue('');                    // never filled in for the tester
+      await page.getByTestId('ak-ts-r-result').selectOption('fail'); await page.getByTestId('ak-ts-r-what').fill('Synthetic automated check, not a human result');
+      await page.getByTestId('ak-ts-r-save').click();
+      await expect(page.getByTestId('ak-ts-r-error')).toHaveText(en['ak.ts.r.needDefect']);
+      await page.getByTestId('ak-ts-r-defect').selectOption(reference);
+      await page.getByTestId('ak-ts-r-save').click();
+      await expect(page.getByTestId('ak-ts-r-saved')).toBeVisible();
+      await expect(page.getByTestId('ak-ts-r-past').locator('li')).toHaveCount(1);
+      await noSidewaysScroll(page);
+      await shot(page, '102-tester-phone-result');
+      await page.getByRole('tab', { name: en['ak.ts.tab.mine'] }).click();
+      await expect(page.getByTestId('ak-ts-m-defect')).toHaveAttribute('data-reference', reference);
+      await expect(page.getByTestId('ak-ts-m-result')).toHaveCount(1);
+
+      // The server refuses everything else, whatever the browser sends.
+      for (const [method, p, body] of [['GET', `${BASE}/me`], ['GET', `${BASE}/articles`], ['GET', `${BASE}/usage/report?period=day`], ['GET', `${BASE}/model/status`], ['POST', `${BASE}/model/compare`, { questionId: 'x' }], ['POST', `${BASE}/model/emergency-stop`, { stopped: false, reason: 'no no' }],
+        ['GET', `${BASE}/review/queue`], ['GET', `${BASE}/review/uat-defects`], ['POST', `${BASE}/review/items/IU-01/decisions`, { decision: 'pass', reason: 'no no' }], ['GET', '/admin/portal-users'], ['GET', '/admin/users']] as Array<[string, string, object?]>) {
+        expect((await uat.call(method, p, me, body)).status, `${method} ${p}`).toBeGreaterThanOrEqual(403);
+      }
+      expect((await uat.call('GET', `${BASE}/tester/scenarios/IX-03`, me)).status).toBe(403);       // a real scenario, not assigned to this tester
+      // Outside UAT the tester's routes do not exist, even for the tester.
+      expect((await api('GET', `${BASE}/tester/me`, me)).status).toBe(404);
+
+      // The tester's questions are counted as a tester's, not as staff or customers.
+      const seen = (await uat.call('GET', `${BASE}/usage/report?period=day&trafficClass=uat_tester`, U.viewer)).body;
+      expect(seen.adoption.questions).toBe(1);
+      expect(seen.byClass.find((c: { trafficClass: string }) => c.trafficClass === 'customer').questions).toBe(0);
+
+      // Kiswahili for the interface is the marked placeholder; the chat follows its own language.
+      await page.getByRole('tab', { name: en['ak.ts.tab.try'] }).click();
+      await page.getByTestId('ak-cp-lang-sw').click();
+      await expect(page.getByTestId('ak-cp-language-changed')).toBeVisible();
+      await expect(page.getByTestId('ak-ts-note')).toHaveText(en['ak.ts.note']);
+      await shot(page, '103-tester-phone-kiswahili');
+      await context.close();
+
+      // Staff read the report where UAT results are kept.
+      const staffContext = await browser.newContext(); await staffContext.route(`${API}/**`, route => route.continue({ url: route.request().url().replace(API, uat.api) }));
+      const viewer = await staffContext.newPage(); await signIn(viewer, U.viewer, 'en', uat.token(U.viewer));
+      await viewer.goto(`${HOME}?view=decisions&group=uat`);
+      await expect(viewer.locator(`[data-testid="ak-ud-row"][data-reference="${reference}"]`)).toContainText('too long on a phone');
+      // The link is spent.
+      expect((await fetch(`${uat.api}/auth/uat/redeem`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })).status).toBe(401);
+      // Someone who is not a tester gets nothing from the page.
+      await viewer.goto('/assistant-tester/');
+      await expect(viewer.getByTestId('ak-ts-denied')).toBeVisible();
+      await viewer.context().close();
+    } finally {
+      await uat.sql('delete from "AssistantUatDefect" where "reportedBy" = $1', [id]); await uat.sql('delete from "AssistantReviewDecision" where "actorId" = $1', [id]); await uat.sql('delete from "AssistantReviewNote" where "assigneeActorId" = $1', [id]);
+      await uat.sql('delete from "AssistantPlaygroundFeedback" where "actorId" = $1', [id]); await uat.sql('delete from "AssistantUsageEvent" where "trafficClass" = $1', ['uat_tester']); await uat.sql('delete from "VerificationCode" where "requestedBy" = $1', [id]); await uat.sql('delete from "User" where id = $1', [id]);
+    }
   });
 });

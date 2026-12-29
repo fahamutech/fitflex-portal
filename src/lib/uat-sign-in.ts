@@ -32,15 +32,18 @@ export function staffFromRedeem(body: unknown): UatStaffUser | null {
   };
 }
 
-/** Where a test person lands: the directory when they work on it, the admin home otherwise. */
-export const landingFor = (u: UatStaffUser) => (u.aclPermissions.some(p => p === 'directory' || p === 'directory_manage') ? '/admin/gym-directory/' : '/admin/');
+/** A knowledge tester (Flexi AI-3B.2): exactly one permission, and exactly one page. */
+export const isKnowledgeTester = (u: { userType?: string; portalUser?: boolean; aclPermissions?: string[] } | null | undefined) => u?.userType === 'admin' && u.portalUser === true && u.aclPermissions?.length === 1 && u.aclPermissions[0] === 'knowledge_test';
 
-/** A UAT test account (backend: uat_gd_<role>[_<tester>]). Only these are signed out on the server. */
-export const isUatTestAccount = (id: string | undefined | null) => !!id && /^uat_gd_(rep|supervisor|gyms)(_[a-z0-9]{1,12})?$/.test(id);
+/** Where a test person lands: a knowledge tester in the test workspace, the directory when they work on it, the admin home otherwise. */
+export const landingFor = (u: UatStaffUser) => (isKnowledgeTester(u) ? '/assistant-tester/' : u.aclPermissions.some(p => p === 'directory' || p === 'directory_manage') ? '/admin/gym-directory/' : '/admin/');
+
+/** A UAT test account (backend: uat_gd_<role>[_<tester>], uat_kb_tester[_<tester>]). Only these are signed out on the server. */
+export const isUatTestAccount = (id: string | undefined | null) => !!id && /^uat_(gd_(rep|supervisor|gyms)|kb_tester)(_[a-z0-9]{1,12})?$/.test(id);
 
 /**
  * Signing out a UAT test person also ends their sessions on the UAT backend (POST /auth/uat/sign-out), so a copied
- * session stops working too. Only in UAT/test/development builds and only for uat_gd_* accounts; never waits, never
+ * session stops working too. Only in UAT/test/development builds and only for these accounts; never waits, never
  * reports a failure (the browser copy is removed either way, and the operator can revoke from the Mac).
  */
 export function endUatSessionOnServer(token: string | null, userJson: string | null, env: string = FITFLEX_ENV, base: string = API_BASE) {

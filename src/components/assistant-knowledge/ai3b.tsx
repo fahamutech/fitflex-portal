@@ -3,9 +3,9 @@
 //  · TranslationDashboard: six figures that must not be mixed (history, drafts, awaiting review, approved by a person,
 //    what a customer could be shown, synthetic demonstrations), counted by the server at the moment of asking.
 //  · KiswahiliEngineeringReview: mechanical checks on the Kiswahili drafts. Not a native review; approves nothing.
-//  · ModelConnector: what is configured, why it is shut, and the four-way comparison on a FROZEN synthetic question.
+//  · ModelConnector: what is configured, why it is shut, and the six-way comparison on a FROZEN synthetic question.
 //    A typed question is never accepted here, and in AI-3B.1 nothing is sent to any provider.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, CardContent, Field, Input, Select, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { KiswahiliReview, knowledgeApi, ModelComparison, ModelQuestions, ModelStatus, Perm, TranslationDashboard as Dashboard } from '@/lib/assistant-knowledge';
 import { errorText, has, muted, sectionTitle, useAk } from './common';
@@ -87,6 +87,31 @@ export function KiswahiliEngineeringReview() {
   );
 }
 
+/** Anyone with a knowledge permission may stop; only a publisher may lift it. Held in the database, so it works at once. */
+function EmergencyStopControl({ stop, mayLift, onChanged }: { stop: ModelStatus['emergencyStop']; mayLift: boolean; onChanged: () => void }) {
+  const ak = useAk();
+  const { k } = ak;
+  const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const act = async () => {
+    setError(null);
+    if (reason.trim().length < 3) { setError(k('ak.es.need')); return; }
+    setBusy(true);
+    try { await knowledgeApi.emergencyStop(ak.token, { stopped: !stop.stopped, reason: reason.trim() }); setReason(''); onChanged(); } catch (e) { setError(errorText(ak, e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card data-testid="ak-es" data-stopped={stop.stopped ? 'yes' : 'no'}><CardContent className="space-y-3">
+      <div><h3 className={sectionTitle}>{k('ak.es.title')} <Badge tone={stop.stopped ? 'danger' : 'gray'}>{stop.stopped ? k('ak.es.on') : k('ak.es.off')}</Badge></h3><p className={muted}>{k('ak.es.sub')}</p></div>
+      {stop.stopped && stop.reason && <p className="text-sm text-[var(--color-fg-secondary)]" data-testid="ak-es-reason">{k('ak.es.reason')}: {stop.reason}{stop.at ? ` · ${ak.when(stop.at)}` : ''}</p>}
+      {stop.stopped && !mayLift ? <p className={muted} data-testid="ak-es-who">{k('ak.es.who')}</p> : (
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" noValidate onSubmit={e => { e.preventDefault(); void act(); }}>
+          <div className="flex-1"><Field label={k('ak.es.why')} error={error ?? undefined}><Input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} data-testid="ak-es-why" /></Field></div>
+          <Button type="submit" loading={busy} data-testid="ak-es-act">{stop.stopped ? k('ak.es.lift') : k('ak.es.stop')}</Button>
+        </form>
+      )}
+    </CardContent></Card>
+  );
+}
+
 export function ModelConnector({ permissions }: { permissions: Perm[] }) {
   const ak = useAk();
   const { k, kx } = ak;
@@ -99,9 +124,10 @@ export function ModelConnector({ permissions }: { permissions: Perm[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ModelComparison | null>(null);
-  useEffect(() => { let on = true; knowledgeApi.modelStatus(ak.token).then(v => { if (on) setStatus(v); }).catch(e => { if (on) setError(errorText(ak, e)); }); return () => { on = false; };
+  const loadStatus = useCallback(() => { let on = true; knowledgeApi.modelStatus(ak.token).then(v => { if (on) setStatus(v); }).catch(e => { if (on) setError(errorText(ak, e)); }); return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ak.token]);
+  useEffect(() => loadStatus(), [loadStatus]);
   useEffect(() => { let on = true; knowledgeApi.modelQuestions(ak.token, { ...(language ? { language } : {}), ...(find.trim() ? { q: find.trim() } : {}) }).then(v => { if (on) { setList(v); setId(cur => (v.questions.some(q => q.id === cur) ? cur : v.questions[0]?.id ?? '')); } }).catch(() => undefined); return () => { on = false; }; }, [ak.token, language, find]);
   const run = async () => {
     setError(null);
@@ -117,6 +143,7 @@ export function ModelConnector({ permissions }: { permissions: Perm[] }) {
         {status.open ? k('ak.mc.open') : k('ak.mc.shut')} <span className="font-medium" data-testid="ak-mc-reason">{status.closedBecause ? `${k('ak.mc.because')} ${kx('ak.mc.gate.', status.closedBecause, status.closedBecause)}` : ''}</span>
         <span className="mt-1 block text-xs font-medium">{k('ak.mc.statement')}</span>
       </div>
+      <EmergencyStopControl stop={status.emergencyStop} mayLift={has(permissions, 'knowledge_publish')} onChanged={loadStatus} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card><CardContent className="space-y-2">
           <h3 className={sectionTitle}>{k('ak.mc.gates')}</h3><p className={muted}>{k('ak.mc.gates.sub')}</p>
@@ -127,10 +154,10 @@ export function ModelConnector({ permissions }: { permissions: Perm[] }) {
         <Card><CardContent className="space-y-3">
           <h3 className={sectionTitle}>{k('ak.mc.config')}</h3>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm" data-testid="ak-mc-config">
-            {([[k('ak.mc.cfg.provider'), cfg.provider ?? k('ak.none')], [k('ak.mc.cfg.environment'), cfg.environment ?? k('ak.none')], [k('ak.mc.cfg.timeout'), `${cfg.timeoutMs} ms`], [k('ak.mc.cfg.retries'), cfg.maxRetries], [k('ak.mc.cfg.rate'), cfg.ratePerMinute], [k('ak.mc.cfg.input'), cfg.maxInputTokens], [k('ak.mc.cfg.output'), cfg.maxOutputTokens], [k('ak.mc.cfg.limit'), cfg.trialRequestLimit], [k('ak.mc.cfg.cap'), `USD ${cfg.spendCapUsd}`], [k('ak.mc.cfg.kill'), cfg.killSwitch ? k('ak.td.yes') : k('ak.td.no')], [k('ak.mc.cfg.credential'), cfg.credentialPresent ? k('ak.mc.cfg.present') : k('ak.mc.cfg.absent')]] as Array<[string, string | number]>).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-2 border-b border-[var(--color-border-secondary)] pb-1"><dt className="text-[var(--color-fg-secondary)]">{label}</dt><dd className="break-all text-right font-medium text-[var(--color-fg-primary)]">{value}</dd></div>)}
+            {([[k('ak.mc.cfg.provider'), cfg.provider ?? k('ak.none')], [k('ak.mc.cfg.environment'), cfg.environment ?? k('ak.none')], [k('ak.mc.cfg.timeout'), `${cfg.timeoutMs} ms`], [k('ak.mc.cfg.retries'), cfg.maxRetries], [k('ak.mc.cfg.rate'), cfg.ratePerMinute], [k('ak.mc.cfg.input'), cfg.maxInputTokens], [k('ak.mc.cfg.output'), cfg.maxOutputTokens], [k('ak.mc.cfg.limit'), cfg.trialRequestLimit], [k('ak.mc.cfg.cap'), `USD ${cfg.spendCapUsd}`], [k('ak.mc.cfg.kill'), cfg.killSwitch || status.emergencyStop.stopped ? k('ak.td.yes') : k('ak.td.no')], [k('ak.mc.cfg.credential'), cfg.credentialPresent ? k('ak.mc.cfg.present') : k('ak.mc.cfg.absent')]] as Array<[string, string | number]>).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-2 border-b border-[var(--color-border-secondary)] pb-1"><dt className="text-[var(--color-fg-secondary)]">{label}</dt><dd className="break-all text-right font-medium text-[var(--color-fg-primary)]">{value}</dd></div>)}
           </dl>
           <Table aria-label={k('ak.mc.providers')} data-testid="ak-mc-providers"><THead><Tr><Th>{k('ak.mc.providers')}</Th><Th>{k('ak.mc.model')}</Th><Th>{k('ak.mc.price')}</Th><Th>{k('ak.mc.connected')}</Th></Tr></THead>
-            <TBody>{status.providers.map(p => <Tr key={p.key} data-testid="ak-mc-provider" data-key={p.key}><Th scope="row">{p.name}</Th><Td className="break-all">{cfg.models[p.key] ?? p.defaultModel}</Td><Td>{p.pricePerMillionTokensUsd.input} / {p.pricePerMillionTokensUsd.output}<span className="block text-xs text-[var(--color-fg-tertiary)]">{k('ak.mc.price.read')} {p.priceReadOn}</span></Td><Td data-testid="ak-mc-connected">{p.connected ? k('ak.td.yes') : k('ak.td.no')}</Td></Tr>)}</TBody></Table>
+            <TBody>{status.providers.map(p => <Tr key={p.key} data-testid="ak-mc-provider" data-key={p.key}><Th scope="row">{p.name}</Th><Td className="whitespace-nowrap">{cfg.models[p.key] ?? p.defaultModel}</Td><Td>{p.pricePerMillionTokensUsd.input} / {p.pricePerMillionTokensUsd.output}<span className="block text-xs text-[var(--color-fg-tertiary)]">{k('ak.mc.price.read')} {p.priceReadOn}</span></Td><Td data-testid="ak-mc-connected">{p.connected ? k('ak.td.yes') : k('ak.td.no')}</Td></Tr>)}</TBody></Table>
           <p className={muted} data-testid="ak-mc-usage" data-requests={status.usage.requests ?? ''} data-spent={status.usage.spentUsd ?? ''}>{k('ak.mc.usage')}: {status.usage.unavailable ? k('ak.mc.usage.unavailable') : `${status.usage.requests} · USD ${status.usage.spentUsd}`}</p>
           <p className={`${muted} break-all`} data-testid="ak-mc-payload" data-approved={status.payload.approved ? 'yes' : 'no'}>{k('ak.mc.payload')}: {status.payload.collection} v{status.payload.version} · sha256 {status.payload.sha256.slice(0, 16)}… · {status.payload.approved ? k('ak.mc.payload.approved') : k('ak.mc.payload.notApproved')}</p>
         </CardContent></Card>
@@ -149,7 +176,7 @@ export function ModelConnector({ permissions }: { permissions: Perm[] }) {
           <>
             <p className="text-sm text-[var(--color-fg-secondary)]" data-testid="ak-mc-asked">“{result.question.text}” · {kx('ak.cp.role.', result.question.askedAs, result.question.askedAs)} · {k('ak.mc.expected')}: {result.question.expected}{result.question.acceptedArticles.length ? ` (${result.question.acceptedArticles.join(', ')})` : ''}
               {result.candidateRetrieval.rightArticleAmongThem !== null && <span className="block" data-testid="ak-mc-candidates" data-among={result.candidateRetrieval.rightArticleAmongThem ? 'yes' : 'no'}>{k('ak.mc.candidates')}: {result.candidateRetrieval.rightArticleAmongThem ? k('ak.td.yes') : k('ak.td.no')} ({result.candidateRetrieval.eligibleForThisCaller})</span>}</p>
-            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4" data-testid="ak-mc-results">
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3" data-testid="ak-mc-results">
               {result.results.map(r => (
                 <li key={r.design} className={figure} data-testid="ak-mc-row" data-design={r.design} data-ran={r.ran ? 'yes' : 'no'}>
                   <h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">{r.design} · {kx('ak.mc.design.', r.design, r.name)}</h4>

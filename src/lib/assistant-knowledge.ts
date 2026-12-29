@@ -165,7 +165,7 @@ export const knowledgeApi = {
   feedbackSummary: (token: string) => request<FeedbackSummary>(`${B}/playground/feedback`, {}, token),
   // AI-3A: Customer Preview, comparison lab, Kiswahili draft states, review queue, UAT summary. Staff only.
   previewOptions: (token: string) => request<PreviewOptions>(`${B}/preview/options`, {}, token),
-  previewMessage: (token: string, body: { query?: string; select?: string; journey?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode }) => send<PreviewTurn>('POST', '/preview/messages', token, body),
+  previewMessage: (token: string, body: PreviewMessageInput) => send<PreviewTurn>('POST', '/preview/messages', token, body),
   // AI-3B.1: the customer's side of the preview, the reconciled translation dashboard, the engineering review, the model connector. Staff only.
   previewCustomer: (token: string) => request<PreviewCustomer>(`${B}/preview/customer`, {}, token),
   translationDashboard: (token: string) => request<TranslationDashboard>(`${B}/review/translation-dashboard`, {}, token),
@@ -184,6 +184,13 @@ export const knowledgeApi = {
   commentItem: (token: string, id: string, body: { comment: string; evidenceRef?: string }) => send<{ commented: true }>('POST', `/review/items/${encodeURIComponent(id)}/comments`, token, body),
   itemNotes: (token: string, id: string) => request<ItemNotes>(`${B}/review/items/${encodeURIComponent(id)}/notes`, {}, token),
   uatSummary: (token: string) => request<UatSummary>(`${B}/review/uat-summary`, {}, token),
+  // AI-3B.2: usage and cost, defects reported by UAT testers, the emergency stop. Staff only.
+  usageEvent: (token: string, body: { type: 'session_opened' | 'reset' | 'escalation_requested'; session: string; turn?: number; resetNo?: number; locale?: string; as?: string }) => send<{ recorded: boolean }>('POST', '/usage/events', token, body),
+  usageReport: (token: string, query: { period: string; from?: string; to?: string; trafficClass?: string }) => request<UsageReport>(`${B}/usage/report${qs(query)}`, {}, token),
+  usageRates: (token: string) => request<{ rates: ExchangeRate[]; note: string }>(`${B}/usage/rates`, {}, token),
+  setUsageRate: (token: string, body: { effectiveFrom: string; tzsPerUsd: number; source: string }) => send<unknown>('POST', '/usage/rates', token, body),
+  uatDefects: (token: string) => request<{ defects: UatDefect[] }>(`${B}/review/uat-defects`, {}, token),
+  emergencyStop: (token: string, body: { stopped: boolean; reason: string }) => send<{ changed: true; emergencyStop: EmergencyStop }>('POST', '/model/emergency-stop', token, body),
 };
 
 // ── AI-3A ───────────────────────────────────────────────────────────────────────
@@ -191,10 +198,13 @@ export type PreviewMode = 'approved' | 'draft' | 'proposed_language';
 /** The whole of what a preview conversation remembers. Held in this browser tab only; the server stores none of it. */
 /** Held in the browser tab between messages and sent back as it came. The server reads it; the portal only carries it. */
 export type PreviewContext = { topic: string | null; articleKey: string | null; offered: string[]; locale: string | null; persona: string | null; turns: number; journeySet?: string | null; offeredJourneys?: string[] };
-export type PreviewChoice = { articleKey: string; title: string };
+/** `locale` (AI-3B.2): the language the title is really in, which may differ from the language of the conversation. */
+export type PreviewChoice = { articleKey: string; title: string; locale?: string };
+/** AI-3B.2: the language each part of a reply is really in. `englishOnly`: asked in Kiswahili, shown in English. */
+export type PreviewLanguage = { asked: string; text: string; wording: 'reviewed' | 'proposed' | 'english_pending' | 'english_only'; englishOnly: boolean };
 export type PreviewTurn = {
   mode: PreviewMode; staffOnly: true; label: string; customerCouldReceiveThis: boolean;
-  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; journeys?: { code: string; label: string }[]; about?: string | null; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
+  preview: { kind: string; locale: string; text: string; notice: string | null; title: string | null; options: PreviewChoice[]; journeys?: { code: string; label: string; locale?: string }[]; about?: string | null; language?: PreviewLanguage; followUps: PreviewChoice[]; quickActions: { kind: string; route: string }[]; wordingIsProposed: boolean };
   context: PreviewContext;
   diagnostics: {
     read: { used: string; reason: string; readAs: string | null; selected: string | null; journey?: string | null; topicChange: boolean; topicBefore: string | null; topicAfter: string | null };
@@ -260,7 +270,7 @@ export type PlaygroundTurn = {
   expected: { articleKey: string; actual: string | null; matches: boolean } | null;
 };
 export type FeedbackInput = { classification: string; mode: string; locale: string; as: string; query: string; replyKind: string; matchedArticleKey?: string | null; expectedArticleKey?: string | null;
-  diagnostics?: { actions: string[]; subject: string | null; withheldBecause: string[] }; note?: string; scenarioId?: string | null; keepQuestion?: boolean };
+  diagnostics?: { actions: string[]; subject: string | null; withheldBecause: string[] }; note?: string; scenarioId?: string | null; keepQuestion?: boolean; usage?: UsageRef };
 export type FeedbackSummary = { total: number; byClassification: Record<string, number>; note: string };
 
 
@@ -325,6 +335,8 @@ export type PreviewCustomer = Omit<PreviewOptions, 'starters'> & {
   customer: { ui: Record<string, Bilingual>; kiswahiliStatus: string; kiswahiliNote: string };
   roles: { key: string; as: string; name: string }[]; journeys: Record<string, string[]>;
   support: { route: string; available: boolean; note: string };
+  /** AI-3B.2: the first message by persona, and the FitFlex mark used as Flexi's avatar. */
+  greetings?: Record<string, Bilingual>; avatar?: { asset: string; source: string };
 };
 type DraftStates = { missing: number; aiGeneratedDraft: number; humanEditedDraft: number; existingDraftNeverReviewed: number; submittedForNativeReview: number; changesRequested: number; nativeApproved: number; published: number };
 export type TranslationDashboard = {
@@ -347,9 +359,51 @@ export type ModelStatus = {
   configuration: { environment: string | null; trialEnvironment: string | null; provider: string | null; models: Record<string, string>; timeoutMs: number; maxRetries: number; ratePerMinute: number; maxInputTokens: number; maxOutputTokens: number; trialRequestLimit: number; spendCapUsd: number; killSwitch: boolean; credentialPresent: boolean };
   providers: { key: string; name: string; defaultModel: string; endpointHost: string; credentialSetting: string; pricePerMillionTokensUsd: Record<string, number>; priceReadOn: string; connected: boolean }[];
   contract: { version: string; modelMayReturn: string[]; modelWritesTheAnswer: boolean };
+  emergencyStop: EmergencyStop;
   payload: { collection: string; version: number; sha256: string; approvedSha256: string | null; approved: boolean };
   usage: { requests: number | null; spentUsd: number | null; reservedUsd: number | null; unavailable: boolean };
 };
 export type ModelQuestions = { staffOnly: true; total: number; questions: { id: string; language: string; text: string; askedAs: string; expected: string }[]; note: string };
 export type ModelResult = { design: string; name: string; ran: boolean; notRun?: string; provider?: string; model?: string; kind?: string; text?: string; article?: string | null; options?: string[]; journeys?: string[]; outcome?: string; correct?: boolean; simulation?: boolean; modelConsulted?: boolean; modelReason?: string | null; candidatesSent?: number; costUsd?: number; latencyMs?: number | null };
 export type ModelComparison = { staffOnly: true; question: { id: string; text: string; language: string; askedAs: string; expected: string; acceptedArticles: string[] }; collection: { name: string; sha256: string }; candidateRetrieval: { eligibleForThisCaller: number; rightArticleAmongThem: boolean | null }; results: ModelResult[] };
+
+// ── AI-3B.2 ──
+/** One counted question: the random session name and its number in that session. Never the question itself. */
+export type UsageRef = { session: string; turn: number };
+export type PreviewMessageInput = { query?: string; select?: string; journey?: string; context?: PreviewContext | null; reset?: boolean; locale: string; as: string; mode: PreviewMode; usage?: UsageRef };
+export type EmergencyStop = { stopped: boolean; reason: string | null; changedBy: string | null; at: string | null };
+export type Money = { usd: number | null; tzs: number | null };
+export type ExchangeRate = { tzsPerUsd: number; effectiveFrom: string; source: string; at?: string };
+export type UsageReport = {
+  period: string; range: { from: string; to: string; timezone: string }; trafficClass: string; definitions: Record<string, string>; conversationGapMinutes: number;
+  customerTraffic: { live: boolean; note: string }; classNote: string; byClass: { trafficClass: string; questions: number; conversations: number }[];
+  adoption: { identifiedUsers: number; anonymousSessions: number; sessionsOpened: number; sessionsWithAQuestion: number; emptyOpenings: number; conversations: number; questions: number; responses: number; questionsWithoutAReply: number; resets: number;
+    questionsPerConversation: number | null; byLanguage: Record<string, number>; byPersona: Record<string, number>; daily: { day: string; conversations: number; questions: number; identifiedUsers: number; anonymousSessions: number }[] };
+  intelligence: { answeredByRules: number; modelAssisted: number; modelConsultationRate: number | null; answers: number; clarifications: number; clarificationRate: number | null; noMatch: number; noMatchRate: number | null; unsupported: number; handovers: number;
+    partnershipEnquiries: number; byReplyKind: Record<string, number>; knowledgeCoverage: { questionsMatchedToKnowledge: number; rate: number | null; articlesUsed: number; note: string };
+    feedback: { helpful: number; unhelpful: number; incorrect: number; total: number; satisfactionRate: number | null }; escalationRequests: number };
+  financial: { measured: boolean; note: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; cost: Money; heldForRequestsInFlight: Money;
+    byProviderModel: { provider: string; model: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; outputTokens: number; cost: Money }[]; daily: { day: string; providerRequests: number; cost: Money }[];
+    costPerConversation: Money; costPerQuestion: Money; costPerIdentifiedUser: Money; costPerConfirmedResolved: Money; confirmedResolved: number; monthToDate: Money; projectedMonthEnd: Money; projectionNote: string;
+    budget: { capUsd: number; set: boolean; used: Money; remaining: Money; percentConsumed: number | null; requestLimit: number; requestsUsed: number; note: string }; exchangeRate: ExchangeRate | null; exchangeRateNote: string | null };
+  commercial: { signals: { signal: string; shown: number }[]; conversionTracked: false; note: string; instrumentationNeeded: string[] };
+};
+export type UatDefect = { reference: string; at: string; reportedBy: string; reporterKind: string; scenarioId: string | null; severity: string; summary: string; steps: string | null; expected: string | null; actual: string | null; evidence: string | null; locale: string | null; persona: string | null; mode: string | null; status: string };
+
+/** The UAT tester's own API. It answers only on a UAT backend and only to a tester account; the server refuses everything else. */
+export type TesterMe = { role: string; account: string; name: string; environment: string; data: string; may: string[]; mayNot: string[]; personas: string[]; modes: string[]; locales: string[]; assignedScenarios: number; note: string };
+export type TesterScenario = { id: string; type: string; title: string; area: string | null; persona: string | null; language: string | null; mode: string; ask: string | null; turns: string[] | null; steps: string | null; expected: string | null; evidenceRequired: string | null };
+export type TesterScenarios = { items: (TesterScenario & { state: string; lastResultAt: string | null })[]; total: number; notTested: number; passed: number; failed: number; blocked: number; retestRequired: number; note: string };
+export type TesterResultInput = { result: string; whatHappened: string; evidence?: string; device?: string; defectReference?: string };
+export type TesterDefectInput = { summary: string; severity: string; scenarioId?: string; steps?: string; expected?: string; actual?: string; evidence?: string; locale?: string; persona?: string; mode?: string; replyKind?: string; matchedArticleKey?: string; device?: string };
+export const testerApi = {
+  me: (token: string) => send<TesterMe>('GET', '/tester/me', token),
+  preview: (token: string) => send<PreviewCustomer>('GET', '/tester/preview', token),
+  message: (token: string, body: PreviewMessageInput) => send<PreviewTurn>('POST', '/tester/messages', token, body),
+  feedback: (token: string, body: FeedbackInput) => send<unknown>('POST', '/tester/feedback', token, body),
+  scenarios: (token: string) => send<TesterScenarios>('GET', '/tester/scenarios', token),
+  scenario: (token: string, id: string) => send<{ scenario: TesterScenario; myResults: { id: string; decision: string; reason: string; at: string }[] }>('GET', `/tester/scenarios/${encodeURIComponent(id)}`, token),
+  record: (token: string, id: string, body: TesterResultInput) => send<{ recorded: true }>('POST', `/tester/scenarios/${encodeURIComponent(id)}/results`, token, body),
+  reportDefect: (token: string, body: TesterDefectInput) => send<{ reported: true; reference: string }>('POST', '/tester/defects', token, body),
+  mine: (token: string) => send<{ results: { scenarioId: string; result: string; at: string }[]; defects: { reference: string; scenarioId: string | null; severity: string; summary: string; status: string; at: string }[] }>('GET', '/tester/mine', token),
+};
