@@ -1,0 +1,48 @@
+name: Pictures of the draft
+on:
+  push:
+    branches: ['pics/organizer-entry-1229']
+permissions:
+  contents: write
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ['MEMBER_PORTAL_FLAG=true member-portal', 'MEMBER_PORTAL_FLAG=false member-portal', 'EVENTS_FLAG=true events', 'EVENTS_FLAG=false events', 'tsc', 'TRAINER_FLAG=true trainer-portal']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: cp .env.example .env.local
+      - name: run
+        run: |
+          set -- ${{ matrix.suite }}
+          if [ "$1" = tsc ]; then npx tsc --noEmit; exit; fi
+          npx playwright install --with-deps chromium
+          env "$1" npx playwright test --config "playwright.$2.config.ts" --reporter=line
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: cp .env.example .env.local
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_BASE: https://fitflex-faas.bfast.smartstock.co.tz
+          NEXT_PUBLIC_MEMBER_PORTAL: 'true'
+          NEXT_PUBLIC_PHOTO_HERO_UI: 'true'
+          NEXT_PUBLIC_EVENTS_MODULE: 'true'
+          NEXT_PUBLIC_TRAINER_PORTAL: 'true'
+          NEXT_PUBLIC_TRAINER_REGISTRATION: 'true'
+      - run: (npx --yes serve@14 -l 4174 out >/dev/null 2>&1 &) ; sleep 4; node pics/shoot.mjs
+      - run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f pics/out; git commit -m "Pictures"; git push
