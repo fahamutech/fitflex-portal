@@ -185,7 +185,7 @@ export const knowledgeApi = {
   itemNotes: (token: string, id: string) => request<ItemNotes>(`${B}/review/items/${encodeURIComponent(id)}/notes`, {}, token),
   uatSummary: (token: string) => request<UatSummary>(`${B}/review/uat-summary`, {}, token),
   // AI-3B.2: usage and cost, defects reported by UAT testers, the emergency stop. Staff only.
-  usageEvent: (token: string, body: { type: 'session_opened' | 'reset' | 'escalation_requested'; session: string; turn?: number; resetNo?: number; locale?: string; as?: string }) => send<{ recorded: boolean }>('POST', '/usage/events', token, body),
+  usageEvent: (token: string, body: ScreenEvent) => send<{ recorded: boolean }>('POST', '/usage/events', token, body),
   usageReport: (token: string, query: { period: string; from?: string; to?: string; trafficClass?: string }) => request<UsageReport>(`${B}/usage/report${qs(query)}`, {}, token),
   usageRates: (token: string) => request<{ rates: ExchangeRate[]; note: string }>(`${B}/usage/rates`, {}, token),
   setUsageRate: (token: string, body: { effectiveFrom: string; tzsPerUsd: number; source: string }) => send<unknown>('POST', '/usage/rates', token, body),
@@ -374,17 +374,26 @@ export type PreviewMessageInput = { query?: string; select?: string; journey?: s
 export type EmergencyStop = { stopped: boolean; reason: string | null; changedBy: string | null; at: string | null };
 export type Money = { usd: number | null; tzs: number | null };
 export type ExchangeRate = { tzsPerUsd: number; effectiveFrom: string; source: string; at?: string };
+/** What the chat screen itself reports for the usage figures. `resolution` is the person's own answer to "Did this solve your question?". */
+export type ScreenEvent = { type: 'session_opened' | 'reset' | 'escalation_requested' | 'resolution'; session: string; turn?: number; resetNo?: number; resolution?: 'solved' | 'not_solved'; locale?: string; as?: string };
 export type UsageReport = {
   period: string; range: { from: string; to: string; timezone: string }; trafficClass: string; definitions: Record<string, string>; conversationGapMinutes: number;
-  customerTraffic: { live: boolean; note: string }; classNote: string; byClass: { trafficClass: string; questions: number; conversations: number }[];
+  customerTraffic: { live: boolean; note: string }; classNote: string; byClass: { trafficClass: string; questions: number; conversations: number; providerRequests: number; costUsd: number | null }[];
+  /** AI-3B.3: how the model figures fit together, each counted from its own table. `balanced` is worked out by the server. */
+  reconciliation: { customerQuestions: number; repliesThatConsultedAModel: number; consultations: number; consultationsOutsideAConversation: number; repliesWithoutALedgerRecord: number; providerRequests: number; retries: number; stoppedBeforeSending: number; inFlight: number;
+    successful: number; failed: number; timedOut: number; outcomeNotRecorded: number; billable: number; billingUnresolved: number; balanced: boolean; explanation: string };
+  founder: { identifiedUsers: number; anonymousSessions: number; conversations: number; questions: number; confirmedResolutions: number | null; modelConsultationRate: number | null; expenditure: Money;
+    topTopics: { topic: string; questions: number }[]; topUnresolvedTopics: { topic: string; questions: number }[]; questionsWithoutATopic: number };
   adoption: { identifiedUsers: number; anonymousSessions: number; sessionsOpened: number; sessionsWithAQuestion: number; emptyOpenings: number; conversations: number; questions: number; responses: number; questionsWithoutAReply: number; resets: number;
-    questionsPerConversation: number | null; byLanguage: Record<string, number>; byPersona: Record<string, number>; daily: { day: string; conversations: number; questions: number; identifiedUsers: number; anonymousSessions: number }[] };
+    questionsPerConversation: number | null; byLanguage: Record<string, number>; byQuestionLanguage: Record<string, number>; byPersona: Record<string, number>; daily: { day: string; conversations: number; questions: number; identifiedUsers: number; anonymousSessions: number }[] };
   intelligence: { answeredByRules: number; modelAssisted: number; modelConsultationRate: number | null; answers: number; clarifications: number; clarificationRate: number | null; noMatch: number; noMatchRate: number | null; unsupported: number; handovers: number;
     partnershipEnquiries: number; byReplyKind: Record<string, number>; knowledgeCoverage: { questionsMatchedToKnowledge: number; rate: number | null; articlesUsed: number; note: string };
-    feedback: { helpful: number; unhelpful: number; incorrect: number; total: number; satisfactionRate: number | null }; escalationRequests: number };
+    feedback: { helpful: number; unhelpful: number; incorrect: number; total: number; satisfactionRate: number | null; repliesRated: number; repliesNotRated: number; participationRate: number | null }; escalationRequests: number;
+    resolution: { measured: boolean; conversationsAnswering: number; solved: number | null; notSolved: number | null }; support: { requested: number; handoverCompleted: number | null; handoverNote: string };
+    repeatedUnresolved: { conversations: number; byTopic: { topic: string; conversations: number }[]; note: string } };
   financial: { measured: boolean; note: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; cachedInputTokens: number; outputTokens: number; cost: Money; heldForRequestsInFlight: Money;
     byProviderModel: { provider: string; model: string; consultations: number; providerRequests: number; retries: number; inputTokens: number; outputTokens: number; cost: Money }[]; daily: { day: string; providerRequests: number; cost: Money }[];
-    costPerConversation: Money; costPerQuestion: Money; costPerIdentifiedUser: Money; costPerConfirmedResolved: Money; confirmedResolved: number; monthToDate: Money; projectedMonthEnd: Money; projectionNote: string;
+    costPerConversation: Money; costPerQuestion: Money; costPerIdentifiedUser: Money; costPerConfirmedResolved: Money; confirmedResolved: number | null; monthToDate: Money; projectedMonthEnd: Money; projectionNote: string;
     budget: { capUsd: number; set: boolean; used: Money; remaining: Money; percentConsumed: number | null; requestLimit: number; requestsUsed: number; note: string }; exchangeRate: ExchangeRate | null; exchangeRateNote: string | null };
   commercial: { signals: { signal: string; shown: number }[]; conversionTracked: false; note: string; instrumentationNeeded: string[] };
 };
@@ -401,6 +410,7 @@ export const testerApi = {
   preview: (token: string) => send<PreviewCustomer>('GET', '/tester/preview', token),
   message: (token: string, body: PreviewMessageInput) => send<PreviewTurn>('POST', '/tester/messages', token, body),
   feedback: (token: string, body: FeedbackInput) => send<unknown>('POST', '/tester/feedback', token, body),
+  event: (token: string, body: ScreenEvent) => send<unknown>('POST', '/tester/events', token, body),
   scenarios: (token: string) => send<TesterScenarios>('GET', '/tester/scenarios', token),
   scenario: (token: string, id: string) => send<{ scenario: TesterScenario; myResults: { id: string; decision: string; reason: string; at: string }[] }>('GET', `/tester/scenarios/${encodeURIComponent(id)}`, token),
   record: (token: string, id: string, body: TesterResultInput) => send<{ recorded: true }>('POST', `/tester/scenarios/${encodeURIComponent(id)}/results`, token, body),

@@ -242,7 +242,9 @@ export function homeFor(user: { userType?: string; organizationUser?: boolean; o
 }
 
 /** The signed-in person's role, in the chosen language. */
-function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; portalUser?: boolean; organizationUser?: boolean } | null) {
+function roleLabel(t: (key: MessageKey) => string, user: { userType?: string; portalUser?: boolean; organizationUser?: boolean; aclPermissions?: string[] } | null) {
+  // A UAT tester's account is stored as staff with one permission. On the screen it is what it is: a tester, not an admin.
+  if (isKnowledgeTester(user)) return t('shell.role.uatTester');
   const type = user?.userType ?? '';
   const base = type === 'vendor' ? t('vendor.role.owner')
     : type === 'vendor_staff' ? t('vendor.role.staff')

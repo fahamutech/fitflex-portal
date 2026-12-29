@@ -4,12 +4,13 @@
 // made-up figures and (future) customers are never added together, and the class shown is named above the figures.
 // Everything is counted by the server from codes; no question, reply, name or number is stored. A cost appears only when
 // a provider reported one: where nothing was measured the screen says "Not measured", never 0.
+// AI-3B.3: a short summary first; then how questions, model consultations and provider requests fit together.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, CardContent, Field, Input, MetricCard, Segmented, Select, SkeletonCard, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ExchangeRate, knowledgeApi, Money, Perm, UsageReport } from '@/lib/assistant-knowledge';
 import { errorText, has, muted, sectionTitle, useAk } from './common';
 
-const CLASSES = ['customer', 'staff_simulation', 'uat_tester', 'automated_test', 'independent_evaluation', 'synthetic_fixture'] as const;
+const CLASSES = ['customer', 'staff_simulation', 'uat_tester', 'automated_test', 'provider_evaluation', 'independent_evaluation', 'synthetic_fixture'] as const;
 const PERIODS = ['day', 'week', 'month', 'custom'] as const;
 const DEFINED = ['conversation', 'reset', 'identifiedUser', 'anonymousSession', 'deduplication', 'llmRequest', 'confirmedResolved', 'cost', 'conversion'] as const;
 const DAY = 86_400_000;
@@ -104,11 +105,16 @@ export function UsageAndCost({ permissions }: { permissions: Perm[] }) {
   const pct = (v: number | null) => (v === null ? k('ak.us.none') : `${Math.round(v * 1000) / 10}%`);
   const num = (v: number) => new Intl.NumberFormat(ak.locale === 'sw' ? 'sw-TZ' : 'en-GB').format(v);
   const money = (m: Money) => (m.usd === null ? k('ak.us.notMeasured') : `USD ${m.usd.toFixed(m.usd === 0 || m.usd >= 1 ? 2 : m.usd >= 0.01 ? 4 : 6)}${m.tzs === null ? '' : ` · TZS ${num(Math.round(m.tzs * 100) / 100)}`}`);
-  const r = report; const a = r?.adoption; const n = r?.intelligence; const f = r?.financial;
+  const r = report; const a = r?.adoption; const n = r?.intelligence; const f = r?.financial; const s = r?.founder; const x = r?.reconciliation;
+  const orNot = (v: number | null) => (v === null ? k('ak.us.notMeasured') : num(v));
   const list = (rows: Array<[string, string | number, string]>, id: string) => (
     <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2" data-testid={`ak-us-${id}`}>
       {rows.map(([label, value, key]) => <div key={key} className="flex items-baseline justify-between gap-3 border-b border-[var(--color-border-secondary)] py-2 text-sm"><dt className="text-[var(--color-fg-secondary)]">{label}</dt><dd className="text-right font-semibold tabular-nums text-[var(--color-fg-primary)]" data-testid={`ak-us-v-${key}`}>{value}</dd></div>)}
     </dl>
+  );
+  const topics = (rows: { topic: string; questions: number }[], label: string, id: string) => (
+    <div data-testid={`ak-us-${id}`}><h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">{label}</h4>
+      {rows.length === 0 ? <p className={muted}>{k('ak.us.none')}</p> : <ol className="mt-1 text-sm text-[var(--color-fg-secondary)]">{rows.map(t => <li key={t.topic} className="flex justify-between gap-3 py-1"><span>{kx('ak.us.t.', t.topic, t.topic)}</span><span className="tabular-nums">{num(t.questions)}</span></li>)}</ol>}</div>
   );
   const split = (rows: Record<string, number>, prefix: string, label: string) => (
     <div><h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">{label}</h4>
@@ -127,27 +133,38 @@ export function UsageAndCost({ permissions }: { permissions: Perm[] }) {
       {error && <p className="text-sm text-[var(--color-error-700)]" role="alert" data-testid="ak-us-error">{error}</p>}
       {!ready && <p className={muted} data-testid="ak-us-pick">{k('ak.us.pick')}</p>}
       {ready && !r && !error && <SkeletonCard lines={4} />}
-      {r && a && n && f && ready && (
+      {r && a && n && f && s && x && ready && (
         <>
           <p className={muted} data-testid="ak-us-range">{r.range.from} – {r.range.to} · {k('ak.times')}</p>
+          <section aria-label={k('ak.us.founder')} className="space-y-3" data-testid="ak-us-founder">
+            <h3 className={sectionTitle}>{k('ak.us.founder')}</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="ak-us-tiles">
+              <MetricCard label={k('ak.us.users')} value={num(s.identifiedUsers)} sub={`${num(s.anonymousSessions)} ${k('ak.us.users.sub')}`} />
+              <MetricCard label={k('ak.us.conversations')} value={num(s.conversations)} /><MetricCard label={k('ak.us.questions')} value={num(s.questions)} />
+              <MetricCard label={k('ak.us.resolutions')} value={orNot(s.confirmedResolutions)} sub={k('ak.us.resolutions.sub')} />
+              <MetricCard label={k('ak.us.aiRate')} value={pct(s.modelConsultationRate)} /><MetricCard label={k('ak.us.spend')} value={money({ usd: s.expenditure.usd, tzs: null })} sub={s.expenditure.tzs === null ? undefined : `TZS ${num(s.expenditure.tzs)}`} />
+            </div>
+            <Card><CardContent className="space-y-2"><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{topics(s.topTopics, k('ak.us.topTopics'), 'top')}{topics(s.topUnresolvedTopics, k('ak.us.unresolvedTopics'), 'unresolved')}</div>
+              {s.questionsWithoutATopic > 0 && <p className={muted}>{num(s.questionsWithoutATopic)} {k('ak.us.noTopic')}</p>}</CardContent></Card>
+          </section>
           <section aria-label={k('ak.us.adoption')} className="space-y-3">
             <h3 className={sectionTitle}>{k('ak.us.adoption')}</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ak-us-tiles">
-              <MetricCard label={k('ak.us.questions')} value={num(a.questions)} /><MetricCard label={k('ak.us.conversations')} value={num(a.conversations)} />
-              <MetricCard label={k('ak.us.identified')} value={num(a.identifiedUsers)} /><MetricCard label={k('ak.us.anonymous')} value={num(a.anonymousSessions)} sub={k('ak.us.anonymous.sub')} />
-            </div>
             <Card><CardContent className="space-y-4">
               {a.questions === 0 ? <p className={muted} data-testid="ak-us-empty">{k('ak.us.empty')}</p> : <DailyChart report={r} />}
               {list([[k('ak.us.opened'), num(a.sessionsOpened), 'opened'], [k('ak.us.emptyOpenings'), num(a.emptyOpenings), 'empty'], [k('ak.us.responses'), num(a.responses), 'responses'], [k('ak.us.noReply'), num(a.questionsWithoutAReply), 'no-reply'], [k('ak.us.resets'), num(a.resets), 'resets'], [k('ak.us.perConversation'), a.questionsPerConversation === null ? k('ak.us.none') : num(Math.round(a.questionsPerConversation * 10) / 10), 'per-conversation']], 'adoption')}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{split(a.byLanguage, 'ak.lang.', k('ak.us.byLanguage'))}{split(a.byPersona, 'ak.cp.role.', k('ak.us.byPersona'))}</div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{split(a.questions ? a.byQuestionLanguage : {}, 'ak.us.ql.', k('ak.us.byQuestionLanguage'))}{split(a.byLanguage, 'ak.lang.', k('ak.us.byScreenLanguage'))}{split(a.byPersona, 'ak.cp.role.', k('ak.us.byPersona'))}</div>
             </CardContent></Card>
           </section>
           <section aria-label={k('ak.us.intelligence')} className="space-y-3">
             <h3 className={sectionTitle}>{k('ak.us.intelligence')}</h3>
             <Card><CardContent className="space-y-3">
-              {list([[k('ak.us.byRules'), num(n.answeredByRules), 'by-rules'], [k('ak.us.byModel'), `${num(n.modelAssisted)} (${pct(n.modelConsultationRate)})`, 'by-model'], [k('ak.us.clarify'), `${num(n.clarifications)} (${pct(n.clarificationRate)})`, 'clarify'], [k('ak.us.noMatch'), `${num(n.noMatch)} (${pct(n.noMatchRate)})`, 'no-match'],
+              {list([[k('ak.us.byRules'), num(n.answeredByRules), 'by-rules'], [k('ak.us.clarify'), `${num(n.clarifications)} (${pct(n.clarificationRate)})`, 'clarify'], [k('ak.us.noMatch'), `${num(n.noMatch)} (${pct(n.noMatchRate)})`, 'no-match'],
                 [k('ak.us.unsupported'), num(n.unsupported), 'unsupported'], [k('ak.us.handovers'), num(n.handovers), 'handovers'], [k('ak.us.enquiries'), num(n.partnershipEnquiries), 'enquiries'], [k('ak.us.coverage'), pct(n.knowledgeCoverage.rate), 'coverage'], [k('ak.us.articles'), num(n.knowledgeCoverage.articlesUsed), 'articles'],
-                [k('ak.us.satisfaction'), n.feedback.total ? `${pct(n.feedback.satisfactionRate)} (${n.feedback.helpful}/${n.feedback.total})` : k('ak.us.noFeedback'), 'satisfaction'], [k('ak.us.escalations'), num(n.escalationRequests), 'escalations']], 'intelligence')}
+                [k('ak.us.helpful'), n.feedback.total ? `${num(n.feedback.helpful)} / ${num(n.feedback.total)} (${pct(n.feedback.satisfactionRate)})` : k('ak.us.notMeasured'), 'satisfaction'], [k('ak.us.participation'), n.feedback.participationRate === null ? k('ak.us.notMeasured') : `${num(n.feedback.repliesRated)} / ${num(n.feedback.repliesRated + n.feedback.repliesNotRated)} (${pct(n.feedback.participationRate)})`, 'participation'],
+                [k('ak.us.unhelpful'), n.feedback.total ? num(n.feedback.unhelpful + n.feedback.incorrect) : k('ak.us.notMeasured'), 'unhelpful'], [k('ak.us.notRated'), num(n.feedback.repliesNotRated), 'not-rated'],
+                [k('ak.us.solved'), orNot(n.resolution.solved), 'solved'], [k('ak.us.notSolved'), orNot(n.resolution.notSolved), 'not-solved'],
+                [k('ak.us.escalations'), num(n.support.requested), 'escalations'], [k('ak.us.handoverDone'), orNot(n.support.handoverCompleted), 'handover-done'],
+                [k('ak.us.repeated'), `${num(n.repeatedUnresolved.conversations)} ${k('ak.us.conversationsUnit')}`, 'repeated']], 'intelligence')}
               <p className={muted}>{k('ak.us.shownNotResolved')}</p>
             </CardContent></Card>
           </section>
@@ -155,9 +172,18 @@ export function UsageAndCost({ permissions }: { permissions: Perm[] }) {
             <h3 className={sectionTitle}>{k('ak.us.financial')}</h3>
             <Card><CardContent className="space-y-4">
               <p data-testid="ak-us-measured" data-measured={!f.measured ? 'no' : cls === 'synthetic_fixture' ? 'made-up' : 'yes'}><Badge tone={!f.measured ? 'gray' : cls === 'synthetic_fixture' ? 'warning' : 'success'}>{!f.measured ? k('ak.us.notMeasured') : cls === 'synthetic_fixture' ? k('ak.us.c.synthetic_fixture') : k('ak.us.measured')}</Badge> <span className={muted}>{f.measured ? k(cls === 'synthetic_fixture' ? 'ak.us.madeUp.note' : 'ak.us.measured.note') : k('ak.us.notMeasured.note')}</span></p>
-              {list([[k('ak.us.cost'), money(f.cost), 'cost'], [k('ak.us.requests'), num(f.providerRequests), 'requests'], [k('ak.us.retries'), num(f.retries), 'retries'], [k('ak.us.tokens'), `${num(f.inputTokens)} / ${num(f.cachedInputTokens)} / ${num(f.outputTokens)}`, 'tokens'],
+              {list([[k('ak.us.cost'), money(f.cost), 'cost'], [k('ak.us.tokens'), `${num(f.inputTokens)} / ${num(f.cachedInputTokens)} / ${num(f.outputTokens)}`, 'tokens'],
                 [k('ak.us.cpc'), money(f.costPerConversation), 'cpc'], [k('ak.us.cpq'), money(f.costPerQuestion), 'cpq'], [k('ak.us.cpu'), money(f.costPerIdentifiedUser), 'cpu'], [k('ak.us.cpr'), money(f.costPerConfirmedResolved), 'cpr'], [k('ak.us.mtd'), money(f.monthToDate), 'mtd'], [k('ak.us.projected'), money(f.projectedMonthEnd), 'projected']], 'financial')}
               <p className={muted}>{k('ak.us.projected.note')}</p>
+              <div className="space-y-2" data-testid="ak-us-recon" data-balanced={x.balanced ? 'yes' : 'no'}>
+                <h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.us.recon')}</h4>
+                {x.consultations > 0 && list([[k('ak.us.r.questions'), num(x.customerQuestions), 'r-questions'], [k('ak.us.r.replies'), num(x.repliesThatConsultedAModel), 'r-replies'], [k('ak.us.r.consultations'), num(x.consultations), 'r-consultations'], ...(x.consultationsOutsideAConversation ? [[k('ak.us.r.outside'), num(x.consultationsOutsideAConversation), 'r-outside'] as [string, string, string]] : []),
+                  [k('ak.us.r.requests'), num(x.providerRequests), 'requests'], [k('ak.us.r.retries'), num(x.retries), 'retries'], [k('ak.us.r.stopped'), num(x.stoppedBeforeSending), 'r-stopped'], ...(x.inFlight ? [[k('ak.us.r.inFlight'), num(x.inFlight), 'r-inflight'] as [string, string, string]] : []),
+                  [k('ak.us.r.successful'), num(x.successful), 'r-successful'], [k('ak.us.r.failed'), num(x.failed), 'r-failed'], [k('ak.us.r.timedOut'), num(x.timedOut), 'r-timedout'], ...(x.outcomeNotRecorded ? [[k('ak.us.r.noDetail'), num(x.outcomeNotRecorded), 'r-nodetail'] as [string, string, string]] : []),
+                  [k('ak.us.r.billable'), num(x.billable), 'r-billable'], [k('ak.us.r.unresolved'), num(x.billingUnresolved), 'r-unresolved']], 'recon-list')}
+                <p className={muted} data-testid="ak-us-recon-why">{kx('ak.us.x.', x.explanation, x.explanation)}{x.billingUnresolved > 0 ? ` ${k('ak.us.x.unresolvedCost')}` : ''}</p>
+                {!x.balanced && <p className="text-sm font-semibold text-[var(--color-error-700)]" role="alert">{k('ak.us.x.unbalanced')}</p>}
+              </div>
               {f.byProviderModel.length > 0 && <Table aria-label={k('ak.us.byProvider')} data-testid="ak-us-providers"><THead><Tr><Th>{k('ak.mc.providers')}</Th><Th>{k('ak.mc.model')}</Th><Th>{k('ak.us.requests')}</Th><Th>{k('ak.us.retries')}</Th><Th>{k('ak.us.cost')}</Th></Tr></THead><TBody>{f.byProviderModel.map(x => <Tr key={`${x.provider}-${x.model}`}><Th scope="row">{x.provider}</Th><Td className="whitespace-nowrap">{x.model}</Td><Td>{x.providerRequests}</Td><Td>{x.retries}</Td><Td>{money(x.cost)}</Td></Tr>)}</TBody></Table>}
               <div data-testid="ak-us-budget" data-set={f.budget.set ? 'yes' : 'no'}>
                 <h4 className="text-sm font-semibold text-[var(--color-fg-primary)]">{k('ak.us.budget')}</h4>
@@ -183,7 +209,7 @@ export function UsageAndCost({ permissions }: { permissions: Perm[] }) {
           </section>
           <details data-testid="ak-us-definitions"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--color-brand-700)]">{k('ak.us.definitions')}</summary>
             <dl className="space-y-2 text-sm">{DEFINED.map(d => <div key={d}><dt className="font-semibold text-[var(--color-fg-primary)]">{k(`ak.us.dt.${d}`)}</dt><dd className="text-[var(--color-fg-secondary)]">{k(`ak.us.dd.${d}`)}</dd></div>)}</dl>
-            <Table aria-label={k('ak.us.allClasses')} className="mt-3" data-testid="ak-us-classes"><THead><Tr><Th>{k('ak.us.class')}</Th><Th>{k('ak.us.questions')}</Th><Th>{k('ak.us.conversations')}</Th></Tr></THead><TBody>{r.byClass.map(x => <Tr key={x.trafficClass}><Th scope="row">{kx('ak.us.c.', x.trafficClass, x.trafficClass)}</Th><Td>{x.questions}</Td><Td>{x.conversations}</Td></Tr>)}</TBody></Table>
+            <Table aria-label={k('ak.us.allClasses')} className="mt-3" data-testid="ak-us-classes"><THead><Tr><Th>{k('ak.us.class')}</Th><Th>{k('ak.us.questions')}</Th><Th>{k('ak.us.conversations')}</Th><Th>{k('ak.us.requests')}</Th><Th>{k('ak.us.cost')}</Th></Tr></THead><TBody>{r.byClass.map(c => <Tr key={c.trafficClass}><Th scope="row">{kx('ak.us.c.', c.trafficClass, c.trafficClass)}</Th><Td>{c.questions}</Td><Td>{c.conversations}</Td><Td>{c.providerRequests}</Td><Td>{money({ usd: c.costUsd, tzs: null })}</Td></Tr>)}</TBody></Table>
           </details>
         </>
       )}
