@@ -23,7 +23,7 @@ type ClaimBase = {
   /** What FitFlex wrote to the claimant. */ note: string | null;
   createdAt: string; updatedAt: string; decidedAt: string | null; evidence: Evidence[];
 };
-export type OwnClaim = ClaimBase & { gym: ClaimPlace; can: { addEvidence: boolean; withdraw: boolean; reply: boolean } };
+export type OwnClaim = ClaimBase & { gym: ClaimPlace; /** Once approved, how far the gym is (Phase 5). */ stage?: 'linked' | 'setup' | 'live' | 'paused' | null; can: { addEvidence: boolean; withdraw: boolean; reply: boolean } };
 export type StaffClaim = ClaimBase & {
   gym: ClaimPlace & { publicPhone: string | null; publicEmail: string | null; ownershipStatus: string; listingVisibility: string };
   claimant: { id: string; name: string | null; phone: string | null; email: string | null; accountStatus: string | null; since: string | null } | null;

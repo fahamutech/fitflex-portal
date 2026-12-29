@@ -84,6 +84,8 @@ jobs:
       NEXT_PUBLIC_GYM_DIRECTORY: ${{ vars.NEXT_PUBLIC_GYM_DIRECTORY || 'false' }}
       # Owner claims on directory gyms (src/lib/flags.ts GYM_CLAIMS). Off unless exactly 'true'. Needs the server's GYM_CLAIMS.
       NEXT_PUBLIC_GYM_CLAIMS: ${{ vars.NEXT_PUBLIC_GYM_CLAIMS || 'false' }}
+      # Claimed gyms becoming partners (src/lib/flags.ts GYM_ACTIVATION). Off unless exactly 'true'. Needs the server's GYM_ACTIVATION.
+      NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
 
     steps:
       - name: Checkout repository

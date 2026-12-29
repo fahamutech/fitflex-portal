@@ -89,7 +89,7 @@ function ClaimCard({ claim, onChanged }: { claim: OwnClaim; onChanged: (c: OwnCl
       </div>
       <div className="space-y-1 text-sm">
         {(status === 'info_requested' || status === 'rejected') && <p>{tx(`gc.why.${claim.reasonCode ?? 'other'}`)}</p>}
-        {['submitted', 'approved', 'withdrawn'].includes(status) && <p>{tx(`gc.about.${status}`)}</p>}
+        {['submitted', 'approved', 'withdrawn'].includes(status) && <p>{tx(status === 'approved' && claim.stage && claim.stage !== 'linked' ? `ga.stage.${claim.stage}` : `gc.about.${status}`)}</p>}
         {claim.note && <p className="[overflow-wrap:anywhere]"><span className="font-medium">{tx('gc.note')}:</span> {claim.note}</p>}
       </div>
       {(open || !!claim.evidence.length) && (
