@@ -125,7 +125,7 @@ export type OverviewRow = {
 };
 export type Overview = { gymId: string; asOf: string; totals: { campaigns: number; live: number; needsAttention: number; activeMembers: number; committed: number; available: number }; campaigns: OverviewRow[] };
 export type Settings = {
-  gymId: string; enablement: { enabled: boolean; stampsEnabled: boolean; allowedCategories: string[] }; availableCategories: string[];
+  gymId: string; enablement: { enabled: boolean; /** Not sent by older backends. */ state?: 'open' | 'turned_off' | 'opens_on_approval' | 'not_opened'; stampsEnabled: boolean; allowedCategories: string[] }; availableCategories: string[];
   features: { platformMembers: boolean; sponsoredMembers: boolean; welcomeCredits: boolean };
   limits: { stampsRequired: [number, number]; rewardValidityDays: [number, number]; estimatedCostTzs: [number, number]; inventoryTotal: [number, number]; maxCampaignDays: number; nameMax: number; descriptionMax: number; termsMax: number };
   passDefaults: { visits: number; windowDays: number }; passWindows: number[]; welcomeMax: number; objectives: string[]; rewardTypes: string[]; pauseReasonCategories?: string[];
