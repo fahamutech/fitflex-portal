@@ -147,7 +147,7 @@ test.describe('sign-in', () => {
     await page.getByTestId('pin-identifier-input').fill('0712345678');
     await page.getByTestId('pin-input').fill('9999');
     await page.getByTestId('pin-submit').click();
-    await expect(page.getByText('That number or PIN is not right. Try again.')).toBeVisible();
+    await expect(page.getByText('That number, email or PIN is not right. Try again.')).toBeVisible();
     await expect(page.getByTestId('pin-input')).toHaveValue('');
     await expect(page.getByTestId('pin-input')).toBeFocused();
     await expect(page.getByTestId('pin-identifier-input')).toHaveValue('0712345678');
