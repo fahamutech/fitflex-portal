@@ -14,6 +14,7 @@ import { money } from '@/lib/admin-utils';
 import { eatToday } from '@/lib/vendor';
 import { period, shortDay } from '@/lib/settlements';
 import { fill } from '@/components/communication-shared';
+import { FirstCampaignCard } from '@/components/loyalty-campaigns/first-campaign';
 import {
   MetricCard,
   Card,
@@ -85,6 +86,8 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      <FirstCampaignCard gymId={gymId || data.gym.id} />
 
       {/* Gym identity strip */}
       <Card>
