@@ -615,7 +615,7 @@ test.describe('member portal, flag on', () => {
   });
 
   // Google and email sign-in end in the same call (api.portalSession); email is the one that can be driven without Google.
-  const firebaseLogin = async (page: Page) => {
+  const firebaseLogin = async (page: Page, at = '/login/') => {
     const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const now = Math.floor(Date.now() / 1000);
     const idToken = [b64({ alg: 'RS256', typ: 'JWT' }), b64({ iss: 'https://securetoken.google.com/fitflex-test', aud: 'fitflex-test', auth_time: now, user_id: 'fb_m1', sub: 'fb_m1', iat: now, exp: now + 3600, email: 'neema@example.com' }), 'sig'].join('.');
@@ -630,7 +630,7 @@ test.describe('member portal, flag on', () => {
       if (path.endsWith('accounts:lookup')) return route.fulfill({ json: { users: [{ localId: 'fb_m1', email: 'neema@example.com', emailVerified: false }] } });
       return route.fulfill({ status: 404, json: { error: { message: `unmocked ${path}` } } });
     });
-    await page.goto('/login/');
+    await page.goto(at);
     await page.getByTestId('email-method-btn').click({ timeout: 30_000 });
     await page.getByTestId('email-input').fill('neema@example.com');
     await page.getByTestId('password-input').fill('4821');
@@ -674,6 +674,110 @@ test.describe('member portal, flag on', () => {
     // /org opens the organisation's first page for the role (Insights here).
     await expect(page).toHaveURL(/\/org\//, { timeout: 30_000 });
     expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
+  });
+
+  const NO_ORGANIZER = { 'GET /organizer/me': ok({ error: 'forbidden' }, 403) };
+  const ORGANIZER = { id: 'per_org_1', userType: 'event_organizer', displayName: 'Dar Runners' };
+  const pinIn = async (page: Page) => {
+    await page.getByTestId('pin-method-btn').click({ timeout: 30_000 });
+    await page.getByTestId('pin-identifier-input').fill('0754123678');
+    await page.getByTestId('pin-input').fill('4821');
+    await page.getByTestId('pin-submit').click();
+  };
+
+  test('organizer entry: opened signed out, the request form explains itself, and signing in as a plain member lands on it', async ({ page }) => {
+    const h = await setup(page, {
+      ...NO_ORGANIZER,
+      'POST /me/organizer': ok({ organizer: { id: 'org_1', name: 'Dar Runners', status: 'draft' }, kycCaseId: 'kyc_1', personaId: 'per_org_1' }, 201),
+      'POST /auth/switch-persona': ok({ token: 'ORGANIZER-TOKEN', user: ORGANIZER }),
+    }, false);
+    // Before: this address sent them to the plain sign-in page, and signing in to the member area, never to the form.
+    await page.goto('/organizer/onboarding/');
+    await expect(page).toHaveURL(/\/login\/\?for=organizer$/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { level: 1, name: en['login.organizer.heading'] })).toBeVisible();
+    await expect(page.getByTestId('login-organizer-new')).toHaveText(en['login.organizer.newHere']);
+    // Someone with no account registers in another tab, so this page is still here to come back to.
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('target', '_blank');
+    await expect(page.getByTestId('hr-method-btn')).toHaveCount(0);
+    await pinIn(page);
+    await expect(page.getByTestId('organizer-intro')).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/organizer\/onboarding\/$/);
+    // Nothing of a gym owner's menu shows to a member.
+    await expect(page.locator('a[href^="/dashboard"], a[href^="/scan"]')).toHaveCount(0);
+    await page.getByTestId('intro-name').fill('Dar Runners');
+    await page.getByTestId('intro-phone').fill('0712 345 678');
+    await page.getByTestId('intro-submit').click();
+    await expect.poll(() => h.reqs.find(r => r.path === '/auth/switch-persona')?.body).toEqual({ personaId: 'per_org_1' });
+    const sent = h.reqs.find(r => r.path === '/me/organizer')!;
+    expect(sent.body).toEqual({ name: 'Dar Runners', timezone: 'Africa/Dar_es_Salaam', contactPhone: '0712 345 678' });
+    expect(sent.auth).toBe(`Bearer ${TOKEN}`);
+  });
+
+  test('organizer entry: a member who registered with Google or email lands on the request form too', async ({ page }) => {
+    await setup(page, {
+      ...NO_ORGANIZER,
+      'POST /auth/firebase/session': profiles(ok({ token: TOKEN, user: USER })),
+      'GET /b2b/me/organizations': ok({ organizations: [] }),
+    }, false);
+    await firebaseLogin(page, '/login/?for=organizer');
+    await expect(page.getByTestId('organizer-intro')).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
+  });
+
+  test('organizer entry: someone who looks after an organisation gets the form, not their organisation page', async ({ page }) => {
+    await setup(page, {
+      ...NO_ORGANIZER,
+      'POST /auth/firebase/session': profiles(ok({ token: 'ORG-TOKEN', user: USER })),
+      'GET /b2b/me/organizations': ok({ organizations: [{ id: 'org1', role: 'finance' }] }),
+    }, false);
+    await firebaseLogin(page, '/login/?for=organizer');
+    await expect(page.getByTestId('organizer-intro')).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/organizer\/onboarding\/$/);
+  });
+
+  test('organizer entry: a member who leaves the form goes to their member area, with the member session only', async ({ page }) => {
+    await setup(page, NO_ORGANIZER, false);
+    const portalKeys = () => page.evaluate(() => ({ member: sessionStorage.getItem('ff_member_session'), token: localStorage.getItem('token'), user: localStorage.getItem('user') }));
+    await page.goto('/login/?for=organizer');
+    await pinIn(page);
+    await page.getByTestId('onboarding-member-area').click({ timeout: 30_000 });
+    await expect(page.getByTestId('member-today-page')).toBeVisible({ timeout: 30_000 });
+    expect(await portalKeys()).toEqual({ member: expect.stringContaining(TOKEN), token: null, user: null });
+    // Typing another portal address does the same.
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+    await page.goto('/login/?for=organizer');
+    await pinIn(page);
+    await expect(page.getByTestId('organizer-intro')).toBeVisible({ timeout: 30_000 });
+    await page.goto('/dashboard/');
+    await expect(page.getByTestId('member-today-page')).toBeVisible({ timeout: 30_000 });
+    expect(await portalKeys()).toEqual({ member: expect.stringContaining(TOKEN), token: null, user: null });
+  });
+
+  test('portal sign-in (/login): an organizer signs back in with number and PIN, from their member role', async ({ page }) => {
+    const h = await setup(page, {
+      'POST /auth/pin/login': ok({ token: TOKEN, user: USER, personas: [{ id: 'usr_m1', userType: 'member' }, { id: 'per_org_1', userType: 'event_organizer', accountStatus: 'active', approvalStatus: 'approved' }] }),
+      'POST /auth/switch-persona': ok({ token: 'ORGANIZER-TOKEN', user: ORGANIZER }),
+    }, false);
+    await page.goto('/login/');
+    await pinIn(page);
+    await expect(page).toHaveURL(/\/organizer\/$/, { timeout: 30_000 });
+    expect(h.reqs.find(r => r.path === '/auth/switch-persona')!.body).toEqual({ personaId: 'per_org_1' });
+    expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
+  });
+
+  test('portal sign-in (/login): partners and companies find where to start, in both languages', async ({ page }) => {
+    await setup(page, {}, false);
+    await page.goto('/login/');
+    const partners = page.getByTestId('login-partners');
+    await expect(partners.getByRole('heading', { name: en['login.partners.title'] })).toBeVisible({ timeout: 30_000 });
+    // A company asks on the website; there is no HR sign-up to press.
+    await expect(partners.getByTestId('login-company-link')).toHaveAttribute('href', 'https://www.fitflex.africa/business/#talk');
+    await page.getByRole('button', { name: /Swahili/i }).click();
+    await expect(partners.getByTestId('login-company-link')).toHaveAttribute('href', 'https://www.fitflex.africa/sw/business/#talk');
+    await partners.getByTestId('login-organizer-link').click();
+    await expect(page.getByRole('heading', { level: 1, name: sw['login.organizer.heading'] })).toBeVisible();
+    await page.getByTestId('login-organizer-back').click();
+    await expect(page.getByRole('heading', { level: 1, name: sw['member.login.heading'] })).toBeVisible();
   });
 
   test('portal sign-in (/login): a trainer who is also a member opens the member role; a business role still opens the portal', async ({ page }) => {
