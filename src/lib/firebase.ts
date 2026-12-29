@@ -125,6 +125,12 @@ export async function signInWithGoogleIdToken() {
 const passwordForPin = (pin: string) => `fitflex-pin:${pin}`;
 const WRONG_PASSWORD = new Set(['auth/invalid-credential', 'auth/wrong-password', 'auth/invalid-login-credentials']);
 
+/** Firebase does not know this email with this password or PIN. */
+export function isWrongPassword(err: unknown) {
+  const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code) : '';
+  return WRONG_PASSWORD.has(code);
+}
+
 export async function signInWithEmailPasswordIdToken(email: string, password: string) {
   const auth = getFirebaseAuth();
   try {
@@ -133,8 +139,7 @@ export async function signInWithEmailPasswordIdToken(email: string, password: st
   } catch (err) {
     // Gym owners and staff sign in with the PIN they use in the app, which
     // the app stores in its own form. Portal-only accounts use a password.
-    const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code) : '';
-    if (!WRONG_PASSWORD.has(code) || !/^[0-9]{4,8}$/.test(password)) throw err;
+    if (!isWrongPassword(err) || !/^[0-9]{4,8}$/.test(password)) throw err;
     const credential = await signInWithEmailAndPassword(auth, email, passwordForPin(password));
     return credential.user.getIdToken();
   }

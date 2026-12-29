@@ -104,6 +104,36 @@ test('gym staff sign in with their existing profile', async ({ page }) => {
   expect((await storedUser(page)).userType).toBe('gym_staff');
 });
 
+test('an account made with an email code signs in with its PIN, which only FitFlex knows', async ({ page }) => {
+  const tried: string[] = [];
+  const pins: any[] = [];
+  let wrong = false;
+  await mockFirebase(page, 'no Firebase password exists', tried);
+  await page.route(`${API}/**`, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/auth/options') return route.fulfill({ json: { pinLogin: true, emailCodes: true } });
+    if (path === '/auth/pin/login') {
+      pins.push(route.request().postDataJSON());
+      return wrong
+        ? route.fulfill({ status: 401, json: { error: 'invalid_credentials' } })
+        : route.fulfill({ json: { token: 'fitflex-jwt', user: { id: 'usr_o', userType: 'gym_operator', email: EMAIL }, personas: [] } });
+    }
+    return route.fulfill({ status: 404, json: { error: 'not_found' } });
+  });
+
+  wrong = true;
+  await signIn(page, '9999');
+  await expect(page.getByText('That number, email or PIN is not right. Try again.')).toBeVisible();
+  expect(await storedUser(page)).toBeNull();
+
+  wrong = false;
+  await signIn(page, '4821');
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 25_000 });
+  expect(pins).toEqual([{ email: EMAIL, pin: '9999' }, { email: EMAIL, pin: '4821' }]);
+  expect(tried).toEqual(['9999', 'fitflex-pin:9999', '4821', 'fitflex-pin:4821']);
+  expect((await storedUser(page)).userType).toBe('gym_operator');
+});
+
 test('an admin signs in on the first request, with a password, as before', async ({ page }) => {
   const tried: string[] = [];
   const asked: any[] = [];
