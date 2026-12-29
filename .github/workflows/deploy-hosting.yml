@@ -94,6 +94,9 @@ jobs:
       NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
       # Many gyms from one file (src/lib/flags.ts GYM_IMPORT). Off unless exactly 'true'. Needs the server's GYM_IMPORT.
       NEXT_PUBLIC_GYM_IMPORT: ${{ vars.NEXT_PUBLIC_GYM_IMPORT || 'false' }}
+      # FitFlex's own work with possible and current partners (src/lib/flags.ts PARTNER_RELATIONSHIPS). Off unless exactly 'true'.
+      # Needs the server's PARTNER_RELATIONSHIPS. Founder approval 2026-12-30: this line only; the variable is not set.
+      NEXT_PUBLIC_PARTNER_RELATIONSHIPS: ${{ vars.NEXT_PUBLIC_PARTNER_RELATIONSHIPS || 'false' }}
 
     steps:
       - name: Checkout repository

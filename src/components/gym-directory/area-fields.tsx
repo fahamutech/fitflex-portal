@@ -14,8 +14,8 @@ const byName = (a: Area, b: Area) => a.name.localeCompare(b.name, 'en', { sensit
  * clears the lower ones. Wards are fetched for the chosen district; where none are loaded yet, the picker is not shown and
  * the local area (typed) is enough.
  */
-export function AreaFields({ areas, value, onChange, disabled, errors = {}, regionRequired, wards = true, testId = 'gd' }: {
-  areas: Area[]; value: Place; onChange: (p: Place) => void; disabled?: boolean; errors?: Record<string, string>; regionRequired?: boolean; wards?: boolean; testId?: string;
+export function AreaFields({ areas, value, onChange, disabled, errors = {}, regionRequired, wards = true, empty, testId = 'gd' }: {
+  areas: Area[]; value: Place; onChange: (p: Place) => void; disabled?: boolean; errors?: Record<string, string>; regionRequired?: boolean; wards?: boolean; /** The empty choice of a filter ("Any"); a form says "Not set". */ empty?: string; testId?: string;
 }) {
   const { token } = useApp(); const tx = useText();
   const [loaded, setLoaded] = useState<Record<string, Area[]>>({});
@@ -35,13 +35,13 @@ export function AreaFields({ areas, value, onChange, disabled, errors = {}, regi
   return (<>
     <Field label={tx('gd.f.region')} required={regionRequired} error={errors.adminRegionId}>
       <Select value={value.adminRegionId} disabled={disabled} onChange={e => onChange({ adminRegionId: e.target.value, adminDistrictId: '', adminWardId: '' })} data-testid={`${testId}-region`}>
-        <option value="">{regionRequired ? tx('gd.choose') : tx('gd.f.notSet')}</option>
+        <option value="">{regionRequired ? tx('gd.choose') : empty ?? tx('gd.f.notSet')}</option>
         <optgroup label={tx('gd.zone.mainland')}>{zone('mainland')}</optgroup><optgroup label={tx('gd.zone.zanzibar')}>{zone('zanzibar')}</optgroup>
       </Select>
     </Field>
     <Field label={tx('gd.f.district')} error={errors.adminDistrictId}>
       <Select value={value.adminDistrictId} disabled={disabled || !value.adminRegionId} onChange={e => onChange({ ...value, adminDistrictId: e.target.value, adminWardId: '' })} data-testid={`${testId}-district`}>
-        <option value="">{value.adminRegionId ? tx('gd.f.notSet') : tx('gd.f.regionFirst')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.retired ? tx('gd.area.retired', { name: a.name }) : a.name}</option>)}
+        <option value="">{value.adminRegionId ? empty ?? tx('gd.f.notSet') : tx('gd.f.regionFirst')}</option>{districts.map(a => <option key={a.id} value={a.id}>{a.retired ? tx('gd.area.retired', { name: a.name }) : a.name}</option>)}
       </Select>
     </Field>
     {areas.find(a => a.id === district)?.retired && <p className="text-sm text-[var(--color-warning-700)]" data-testid={`${testId}-district-retired`}>{tx('gd.area.retired.hint')}</p>}

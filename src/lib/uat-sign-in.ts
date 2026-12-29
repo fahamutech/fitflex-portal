@@ -38,8 +38,8 @@ export const isKnowledgeTester = (u: { userType?: string; portalUser?: boolean; 
 /** Where a test person lands: a knowledge tester in the test workspace, the directory when they work on it, the admin home otherwise. */
 export const landingFor = (u: UatStaffUser) => (isKnowledgeTester(u) ? '/assistant-tester/' : u.aclPermissions.some(p => p === 'directory' || p === 'directory_manage') ? '/admin/gym-directory/' : '/admin/');
 
-/** A UAT test account (backend: uat_gd_<role>[_<tester>], uat_kb_tester[_<tester>], uat_kb_lead). Only these are signed out on the server. */
-export const isUatTestAccount = (id: string | undefined | null) => !!id && /^uat_(gd_(rep|supervisor|gyms)|kb_tester|kb_lead)(_[a-z0-9]{1,12})?$/.test(id);
+/** A UAT test account (backend: uat_gd_<role>[_<tester>], uat_kb_tester[_<tester>], uat_kb_lead, uat_pr_<role>). Only these are signed out on the server. */
+export const isUatTestAccount = (id: string | undefined | null) => !!id && /^uat_(gd_(rep|supervisor|gyms)|kb_tester|kb_lead|pr_(officer_a|officer_b|manager|kyc))(_[a-z0-9]{1,12})?$/.test(id);
 
 /**
  * Signing out a UAT test person also ends their sessions on the UAT backend (POST /auth/uat/sign-out), so a copied

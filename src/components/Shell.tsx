@@ -61,7 +61,7 @@ import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
 import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
-import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
+import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, PARTNER_RELATIONSHIPS, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 import { isKnowledgeTester } from '@/lib/uat-sign-in';
 import { eventsAreaOpen, staffAreaOpen } from '@/lib/events';
@@ -272,6 +272,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   ...(GYM_CLAIMS ? [{ href: '/admin/gym-claims', labelKey: 'admin.nav.gymClaims' as const, icon: BadgeCheck, groupKey: 'nav.group.platform', aclScope: 'directory_manage' }] : []),
   // Gym directory Phase 5 · claimed gyms becoming partners: only in builds with NEXT_PUBLIC_GYM_ACTIVATION=true.
   ...(GYM_ACTIVATION ? [{ href: '/admin/gym-activation', labelKey: 'admin.nav.gymActivation' as const, icon: Building2, groupKey: 'nav.group.platform', aclScope: 'gyms' }] : []),
+  // Partner growth P1 · partner relationships: only in builds with NEXT_PUBLIC_PARTNER_RELATIONSHIPS=true. No gym, KYC or money scope opens it.
+  ...(PARTNER_RELATIONSHIPS ? [{ href: '/admin/partner-relationships', labelKey: 'admin.nav.partnerRelationships' as const, icon: Handshake, groupKey: 'nav.group.platform', aclScope: 'partner_relations', aclAny: ['partner_relations_manage'] }] : []),
   // FitFlex Rewards · M6b reward cases: only in builds with NEXT_PUBLIC_LOYALTY_REDEMPTION_CASES=true. Deciding also needs `loyalty_redemption_admin`.
   // FitFlex Rewards · M7-4 campaign governance: only in builds with NEXT_PUBLIC_LOYALTY_CAMPAIGNS=true; the existing `loyalty` permission (not widened).
   ...(LOYALTY_CAMPAIGNS ? [{ href: '/admin/loyalty-campaigns', labelKey: 'ac.nav' as const, icon: Stamp, groupKey: 'nav.group.trust', aclScope: 'loyalty' }] : []),
