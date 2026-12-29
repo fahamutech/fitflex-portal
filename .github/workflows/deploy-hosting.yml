@@ -86,6 +86,8 @@ jobs:
       NEXT_PUBLIC_GYM_CLAIMS: ${{ vars.NEXT_PUBLIC_GYM_CLAIMS || 'false' }}
       # Claimed gyms becoming partners (src/lib/flags.ts GYM_ACTIVATION). Off unless exactly 'true'. Needs the server's GYM_ACTIVATION.
       NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
+      # What members say about listed gyms (src/lib/flags.ts GYM_DEMAND). Off unless exactly 'true'. Needs the server's GYM_DEMAND.
+      NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
 
     steps:
       - name: Checkout repository
