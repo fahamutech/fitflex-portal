@@ -765,6 +765,55 @@ test.describe('member portal, flag on', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('ff_member_session'))).toBeNull();
   });
 
+  const GYM_OWNER = { id: 'per_own_1', userType: 'gym_operator', displayName: 'Asha' };
+  test('gym claim entry: a member with no gym role signs in, opens a gym owner role on their say-so, and can look for their gym', async ({ page }) => {
+    const h = await setup(page, {
+      ...NO_ORGANIZER,
+      'POST /me/gym-owner': n => (n === 1 ? ok({ error: 'persona_identifier_in_use' }, 409) : ok({ personaId: 'per_own_1', created: true })),
+      'POST /auth/switch-persona': ok({ token: 'OWNER-TOKEN', user: GYM_OWNER }),
+      'GET /owner/gym-claims': ok({ claims: [] }),
+    }, false);
+    // Opened signed out: the sign-in page says what it is for, and comes back here.
+    await page.goto('/owner/claim-gym/');
+    await expect(page).toHaveURL(/\/login\/\?for=gym$/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { level: 1, name: en['login.gym.heading'] })).toBeVisible();
+    await expect(page.getByTestId('login-gym-new')).toHaveText(en['login.gym.newHere']);
+    await expect(page.getByTestId('login-create-account-link')).toHaveAttribute('target', '_blank');
+    await expect(page.getByTestId('hr-method-btn')).toHaveCount(0);
+    await pinIn(page);
+    await expect(page.getByTestId('gc-start')).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/owner\/claim-gym\/$/);
+    // Nothing is opened until they press the button, and nothing of a gym owner's menu shows to a member.
+    expect(h.count('POST /me/gym-owner')).toBe(0);
+    await expect(page.locator('a[href^="/dashboard"], a[href^="/scan"]')).toHaveCount(0);
+    await page.getByTestId('gc-start-go').click();
+    await expect(page.getByText(en['gc.err.persona_identifier_in_use'])).toBeVisible();
+    await page.getByTestId('gc-start-go').click();
+    await expect(page.getByTestId('gc-search')).toBeVisible({ timeout: 30_000 });
+    expect(h.reqs.find(r => r.path === '/me/gym-owner')!.auth).toBe(`Bearer ${TOKEN}`);
+    expect(h.reqs.find(r => r.path === '/auth/switch-persona')!.body).toEqual({ personaId: 'per_own_1' });
+    await expect.poll(() => h.reqs.find(r => r.path === '/owner/gym-claims')?.auth).toBe('Bearer OWNER-TOKEN');
+  });
+
+  test('gym claim entry: found on the sign-in page in both languages; Google or email lands there too, and a member can go back to their own pages', async ({ page }) => {
+    await setup(page, {
+      ...NO_ORGANIZER,
+      'POST /auth/firebase/session': profiles(ok({ token: TOKEN, user: USER })),
+      'GET /b2b/me/organizations': ok({ organizations: [] }),
+    }, false);
+    await page.goto('/login/');
+    await page.getByTestId('login-gym-link').click({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { level: 1, name: en['login.gym.heading'] })).toBeVisible();
+    await page.getByRole('button', { name: /Swahili/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: sw['login.gym.heading'] })).toBeVisible();
+    await page.getByTestId('login-gym-back').click();
+    await expect(page.getByTestId('login-gym-link')).toContainText(sw['login.gymLink']);
+    await firebaseLogin(page, '/login/?for=gym');
+    await page.getByTestId('gc-start-member').click({ timeout: 30_000 });
+    await expect(page.getByTestId('member-today-page')).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+  });
+
   test('portal sign-in (/login): partners and companies find where to start, in both languages', async ({ page }) => {
     await setup(page, {}, false);
     await page.goto('/login/');
