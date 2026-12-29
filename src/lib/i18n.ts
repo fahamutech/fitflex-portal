@@ -6326,6 +6326,7 @@ export const messages = {
     ...gymDirectoryMessages.en,
     ...gymClaimMessages.en,
     ...gymActivationMessages.en,
+    ...partnerRelationshipMessages.en,
     ...gymDemandMessages.en,
     ...gymImportMessages.en,
     ...assistantKnowledgeMessages.en,
@@ -12819,6 +12820,7 @@ export const messages = {
     ...gymDirectoryMessages.sw,
     ...gymClaimMessages.sw,
     ...gymActivationMessages.sw,
+    ...partnerRelationshipMessages.sw,
     ...gymDemandMessages.sw,
     ...gymImportMessages.sw,
     ...assistantKnowledgeMessages.sw,
@@ -12985,6 +12987,7 @@ import { gymPassMessages } from './i18n-gym-passes';
 import { gymDirectoryMessages } from './i18n-gym-directory';
 import { gymClaimMessages } from './i18n-gym-claims';
 import { gymActivationMessages } from './i18n-gym-activation';
+import { partnerRelationshipMessages } from './i18n-partner-relationships';
 import { gymDemandMessages } from './i18n-gym-demand';
 import { gymImportMessages } from './i18n-gym-import';
 import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';

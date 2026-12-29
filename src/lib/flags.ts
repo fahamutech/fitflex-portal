@@ -210,6 +210,13 @@ export const GYM_CLAIMS = process.env.NEXT_PUBLIC_GYM_CLAIMS === 'true';
 export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
 
 /**
+ * The businesses FitFlex wants to work with (partner growth P1): /admin/partner-relationships for staff with `partner_relations` or
+ * `partner_relations_manage`. Off, it is the not-found page and has no menu item. The server's PARTNER_RELATIONSHIPS decides whether it
+ * works. Default off.
+ */
+export const PARTNER_RELATIONSHIPS = process.env.NEXT_PUBLIC_PARTNER_RELATIONSHIPS === 'true';
+
+/**
  * What members say about listed gyms (gym directory Phase 6): the "From members" part of /admin/gym-directory. Off, the part is
  * absent and nothing is asked of the server. The server's GYM_DEMAND decides whether it works. Default off.
  */
