@@ -10,6 +10,7 @@ import {
   signInWithGoogleIdToken,
   signInWithEmailPasswordIdToken,
   currentFirebaseEmail,
+  isWrongPassword,
   sendVerificationEmail,
   verifiedIdTokenOrNull,
   signOutFirebase,
@@ -92,8 +93,12 @@ function LoginScreen() {
   async function onPinSignIn(e: React.FormEvent) {
     e.preventDefault();
     setError(null); setNotice(null); setPinError(null);
-    const id = identifier.trim();
     if (!isPin(pin)) { setPinError(t('login.pinFormat')); pinRef.current?.focus(); return; }
+    await signInWithPin(identifier.trim(), pin);
+  }
+
+  /** Sign in with a number or email and the PIN that FitFlex keeps. */
+  async function signInWithPin(id: string, pin: string) {
     setBusy(true);
     try {
       const res: PinLoginResult = await api.pinLogin({ ...(id.includes('@') ? { email: id } : { phone: id }), pin });
@@ -220,6 +225,8 @@ function LoginScreen() {
       await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
+      // An email account made with a FitFlex code has no Firebase password: FitFlex keeps its PIN.
+      if (pinLogin && isPin(password) && isWrongPassword(err)) return signInWithPin(email.trim(), password);
       await endStaleFirebaseSession(err);
       setError(mapError(err));
     } finally {
