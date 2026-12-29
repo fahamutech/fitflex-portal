@@ -15,12 +15,12 @@ import {
 } from '@/lib/firebase';
 import { Button, Card, CardContent, Alert, Spinner, Field } from '@/components/shared';
 import { PhotoPanel, LOGIN_HERO_PHOTO } from '@/components/photo-panel';
-import { EVENTS_MODULE, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI } from '@/lib/flags';
+import { EVENTS_MODULE, HERO_IMAGES_REMOTE, MEMBER_PORTAL, PHOTO_HERO_UI, createAccountUrl } from '@/lib/flags';
 import { adoptPinSignIn } from '@/lib/member-api';
 import { TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
 
 export default function LoginPage() {
-  const { t, signIn } = useApp();
+  const { t, signIn, locale } = useApp();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,6 +50,17 @@ export default function LoginPage() {
     const roles = user.organizationRoles ?? [];
     const orgHome = roles.some(r => ORG_PEOPLE_ROLES.has(r)) ? '/org/people' : roles.some(r => ORG_BILLING_ROLES.has(r)) ? '/org' : '/org/programmes';
     router.replace(VENDOR_USER_TYPES.has(user.userType) ? '/vendor/' : TRAINER_PORTAL && user.userType === 'trainer' ? '/trainer/' : user.userType === 'admin' ? '/admin' : user.organizationUser ? orgHome : user.userType === 'corporate_hr' ? '/hr' : '/dashboard');
+  }
+
+  // Google or email: a business, gym, organisation or FitFlex role opens the portal; a plain member opens their member
+  // area, with the member session only (as after PIN sign-in). The Firebase sign-in is dropped: /m does not use it, and
+  // on a shared computer it must not outlive the member session.
+  async function openPortalSession(session: Awaited<ReturnType<typeof api.portalSession>>) {
+    if (!session.memberOnly) { handleSuccess(session.token, session.user); return; }
+    const member = await adoptPinSignIn({ token: session.token, user: session.user });
+    await signOutFirebase().catch(() => undefined);
+    if (member.ok) router.replace('/m/');
+    else setError(t('member.login.noAccount'));
   }
 
   // Portal personas a member or trainer session can move to, the business first.
@@ -130,7 +141,7 @@ export default function LoginPage() {
     if (err instanceof ApiError) {
       const body = err.body as any;
       if (body?.error === 'admin_self_registration_not_allowed' || body?.error === 'profile_not_found')
-        return t('login.adminRequired');
+        return t(MEMBER_PORTAL ? 'member.login.noAccount' : 'login.adminRequired');
       if (body?.error === 'vendor_staff_inactive')
         return t('login.vendorStaffDisabled');
       if (body?.error === 'session_ended')
@@ -167,8 +178,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const idToken = await signInWithGoogleIdToken();
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
       await endStaleFirebaseSession(err);
@@ -184,8 +194,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const idToken = await signInWithEmailPasswordIdToken(email, password);
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) return startVerification();
       await endStaleFirebaseSession(err);
@@ -238,8 +247,7 @@ export default function LoginPage() {
         setNotice(t('login.verifyNotYet'));
         return;
       }
-      const { token, user } = await api.portalSession(idToken);
-      handleSuccess(token, user);
+      await openPortalSession(await api.portalSession(idToken));
     } catch (err) {
       if (needsEmailVerification(err)) setNotice(t('login.verifyNotYet'));
       else { await endStaleFirebaseSession(err); setError(mapError(err)); }
@@ -507,8 +515,21 @@ export default function LoginPage() {
           </CardContent>
         </Card>
 
-        <p className="mt-6 text-center text-xs text-[var(--color-fg-quaternary)]">
-          {t(MEMBER_PORTAL ? 'member.login.newHere' : 'login.noSelfRegistration')}
+        {/* New customers register in the web app; the portal creates no accounts. */}
+        {MEMBER_PORTAL && (
+          <div className="mt-6 text-center" data-testid="login-create-account">
+            <p className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('member.login.newHere')}</p>
+            <a
+              href={createAccountUrl(locale)}
+              className="mt-2.5 inline-flex h-11 w-full items-center justify-center rounded-full border border-[var(--color-border-input)] bg-[var(--color-bg-primary)] px-5 text-base font-semibold text-[var(--color-fg-primary)] transition-colors duration-100 hover:bg-[var(--color-bg-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-forest)] focus-visible:ring-offset-2"
+              data-testid="login-create-account-link"
+            >
+              {t('member.login.create')}
+            </a>
+          </div>
+        )}
+        <p className={`${MEMBER_PORTAL ? 'mt-4' : 'mt-6'} text-center text-xs text-[var(--color-fg-quaternary)]`}>
+          {t(MEMBER_PORTAL ? 'member.login.partnerAccounts' : 'login.noSelfRegistration')}
         </p>
         {TRAINER_REGISTRATION && (
           <p className="mt-3 text-center text-sm">
