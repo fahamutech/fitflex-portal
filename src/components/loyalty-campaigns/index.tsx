@@ -26,6 +26,8 @@ const urlOf = (v: View, g: string) => {
   const q = v.kind === 'new' ? 'new=1' : v.kind === 'edit' ? `c=${encodeURIComponent(v.id)}&edit=1${v.field ? `&f=${encodeURIComponent(v.field)}` : ''}` : v.kind === 'detail' ? `c=${encodeURIComponent(v.id)}` : '';
   return g ? `?g=${encodeURIComponent(g)}${q ? `&${q}` : ''}` : q ? `?${q}` : '';
 };
+/** Why campaigns are not open here, as far as the server says. */
+const closedKey = (s: Settings) => s.enablement.state === 'opens_on_approval' ? 'pc.notEnabled.approval' : s.enablement.state === 'turned_off' ? 'pc.notEnabled.off' : 'pc.notEnabled';
 const gymInUrl = () => new URLSearchParams(window.location.search).get('g') || '';
 
 /**
@@ -80,7 +82,7 @@ export function PartnerCampaigns() {
       {failure && gyms ? <Alert tone="error"><span data-testid="pc-error">{failure.message}</span> <Button size="sm" variant="secondary" className="ms-3" onClick={() => setReload(n => n + 1)}>{tx('pc.retry')}</Button></Alert> : null}
       {!settings && !failure ? <div className="p-8"><Spinner /></div> : null}
       {settings && !settings.enablement.enabled
-        ? <EmptyState title={tx('pc.notEnabled.title')} body={tx('pc.notEnabled.body')} />
+        ? <EmptyState title={tx(`${closedKey(settings)}.title`)} body={tx(`${closedKey(settings)}.body`)} />
         : settings && <>
           {view.kind === 'dashboard' && <Dashboard key={gym.id} gymId={gym.id} settings={settings} onNew={() => go({ kind: 'new' }, gym.id)} onOpen={id => go({ kind: 'detail', id }, gym.id)} />}
           {view.kind === 'new' && <Builder key={`new-${gym.id}`} gymId={gym.id} campaignId={null} settings={settings}
