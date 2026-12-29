@@ -82,6 +82,10 @@ jobs:
       # Gym directory for FitFlex staff /admin/gym-directory (src/lib/flags.ts GYM_DIRECTORY). Off unless the repository
       # variable is exactly 'true'. Needs the server's GYM_DIRECTORY; members see nothing either way.
       NEXT_PUBLIC_GYM_DIRECTORY: ${{ vars.NEXT_PUBLIC_GYM_DIRECTORY || 'false' }}
+      # Growth & acquisition for FitFlex staff /admin/growth (src/lib/flags.ts ACQUISITION_GATEWAY): the join-page funnel
+      # and the app distribution links. Off unless the repository variable is exactly 'true'. Needs the server's
+      # ACQUISITION_GATEWAY; members see nothing either way.
+      NEXT_PUBLIC_ACQUISITION_GATEWAY: ${{ vars.NEXT_PUBLIC_ACQUISITION_GATEWAY || 'false' }}
       # Owner claims on directory gyms (src/lib/flags.ts GYM_CLAIMS). Off unless exactly 'true'. Needs the server's GYM_CLAIMS.
       NEXT_PUBLIC_GYM_CLAIMS: ${{ vars.NEXT_PUBLIC_GYM_CLAIMS || 'false' }}
       # Claimed gyms becoming partners (src/lib/flags.ts GYM_ACTIVATION). Off unless exactly 'true'. Needs the server's GYM_ACTIVATION.
