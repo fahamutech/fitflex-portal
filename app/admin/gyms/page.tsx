@@ -31,7 +31,7 @@ const STATUS_OPTIONS: { value: string; label: string; tone: 'success' | 'danger'
 const BLANK_GYM: Partial<Gym> = {
   name: '', location: '', tier: 'standard',
   ratePerDay: 5000, ratePerWeek: 25000, ratePerMonth: 80000,
-  perVisitRate: 5000, commissionRate: 12, status: 'active',
+  perVisitRate: 5000, commissionRate: 17, status: 'active',
   venueType: 'physical', accessMode: 'paid_visit',
   coordinates: { lat: -6.7924, lng: 39.2083 }, images: [], thumbnails: [],
   homepageVisible: true, homepagePriority: 0,
