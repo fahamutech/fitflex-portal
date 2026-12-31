@@ -53,7 +53,7 @@ export function tierErrors(t: SubscriptionTierConfig, all: SubscriptionTierConfi
   if (!priceValid(t.monthlyPrice)) out.monthlyPrice = 'tiers.err.price';
   if (!visitsValid(t.visits)) out.visits = 'tiers.err.visits';
   if (!gymAccessValid(t.gymAccess)) out.gymAccess = 'tiers.err.gymAccess';
-  if (!allGymsValid(t)) out.allGyms = 'pv.set.err';
+  if (!allGymsValid(t)) out.allGyms = 'plv.set.err';
   return out;
 }
 
@@ -93,7 +93,7 @@ const SAVE_FIELD_KEYS: Record<string, MessageKey> = {
   monthlyPrice: 'tiers.err.price',
   visits: 'tiers.err.visits',
   gymAccess: 'tiers.err.gymAccess',
-  allGyms: 'pv.set.err',
+  allGyms: 'plv.set.err',
   subscriptionTiers: 'tiers.err.list',
 };
 

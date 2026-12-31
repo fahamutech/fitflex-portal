@@ -149,7 +149,7 @@ function GymDetail({ gym, fav, onFav, covered, levels }: { gym: Gym; fav: boolea
         </button>
       </div>
       {covered !== null && <p className={covered ? 'text-[#3dd98e]' : 'text-[#fec84b]'}>{t(covered ? 'member.gyms.covered' : 'member.gyms.notCovered')}</p>}
-      {levels && here && <p data-testid="member-gym-visits">{here.left > 0 ? fmt(t('pv.here'), { times: timesText(here.left, t) }) : usedUpText(levels, level === gym.tier ? level : null, t)}</p>}
+      {levels && here && <p data-testid="member-gym-visits">{here.left > 0 ? fmt(t('plv.here'), { times: timesText(here.left, t) }) : usedUpText(levels, level === gym.tier ? level : null, t)}</p>}
       {drop && <p className="text-[#fec84b]" data-testid="member-gym-drop">{dropText(drop, t)}</p>}
       {gym.operatingHours && (
         <div>

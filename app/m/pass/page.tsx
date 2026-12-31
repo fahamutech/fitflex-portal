@@ -142,7 +142,7 @@ function PassPage({ session }: { session: MemberSession | null }) {
                         onChange={() => { setChoice(c.key); setChooseError(false); }} data-testid={`member-pass-option-${c.key}`} />
                       <span className="flex flex-col">
                         <strong>{c.label}</strong>
-                        <span className={`text-sm ${muted}`}>{c.levels.length ? fmt(t('pv.any'), { list: levelList(c.levels, t) }) : unlimited(c.visits) ? t('member.pass.planUnlimited') : fmt(t('member.pass.planVisits'), { n: c.visits as number })}</span>
+                        <span className={`text-sm ${muted}`}>{c.levels.length ? fmt(t('plv.any'), { list: levelList(c.levels, t) }) : unlimited(c.visits) ? t('member.pass.planUnlimited') : fmt(t('member.pass.planVisits'), { n: c.visits as number })}</span>
                       </span>
                     </span>
                     <strong className="tabular-nums">

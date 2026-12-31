@@ -127,7 +127,7 @@ function Confirm() {
       {p.eligible ? (
         <div className="space-y-1 text-sm text-[var(--color-fg-secondary)]" data-testid="web-checkin-eligible">
           <p>{t('web.checkin.confirm.eligible')}</p>
-          {p.visitsLeft !== null && <p className="font-medium text-[var(--color-fg-primary)]" data-testid="web-checkin-visits-left">{p.passVisits ? fmt(t('pv.here'), { times: timesText(p.visitsLeft, t) }) : fmt(t('web.checkin.confirm.visitsLeft'), { n: p.visitsLeft })}</p>}
+          {p.visitsLeft !== null && <p className="font-medium text-[var(--color-fg-primary)]" data-testid="web-checkin-visits-left">{p.passVisits ? fmt(t('plv.here'), { times: timesText(p.visitsLeft, t) }) : fmt(t('web.checkin.confirm.visitsLeft'), { n: p.visitsLeft })}</p>}
           {p.drop && <Alert tone="warning"><span data-testid="web-checkin-drop">{dropText(p.drop, t)}</span></Alert>}
         </div>
       ) : (

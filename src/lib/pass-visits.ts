@@ -13,7 +13,7 @@ export interface LevelDrop { level: string; from: number; to: number }
 type T = (key: MessageKey) => string;
 
 export const LEVEL_KEYS: Record<PassLevel, MessageKey> = {
-  luxury_executive: 'pv.level.luxury_executive', premium: 'pv.level.premium', midtier: 'pv.level.midtier', standard: 'pv.level.standard',
+  luxury_executive: 'plv.level.luxury_executive', premium: 'plv.level.premium', midtier: 'plv.level.midtier', standard: 'plv.level.standard',
 };
 const isLevel = (l: string): l is PassLevel => (PASS_LEVELS as readonly string[]).includes(l);
 const rank = (l: string) => PASS_LEVELS.indexOf(l as PassLevel);   // 0 = highest
@@ -39,23 +39,23 @@ export function visitsByLevelFrom(raw: unknown): LevelVisits[] {
 const listed = (v: PassVisits) => v.levels.filter(l => l.listed !== false && isLevel(l.level)).sort((a, b) => rank(a.level) - rank(b.level));
 
 /** "2 times", or "every day" from 30 up. */
-export const timesText = (n: number, t: T) => (n >= 30 ? t('pv.daily') : fill(t(n === 1 ? 'pv.timesOne' : 'pv.times'), { n }));
+export const timesText = (n: number, t: T) => (n >= 30 ? t('plv.daily') : fill(t(n === 1 ? 'plv.timesOne' : 'plv.times'), { n }));
 
 /** "Luxury 1 time, or Premium 2 times": the levels with visits left. */
 export const levelList = (levels: LevelVisits[], t: T) =>
-  levels.filter(l => l.left > 0 && isLevel(l.level)).map(l => `${t(LEVEL_KEYS[l.level as PassLevel])} ${timesText(l.left, t)}`).join(t('pv.join'));
+  levels.filter(l => l.left > 0 && isLevel(l.level)).map(l => `${t(LEVEL_KEYS[l.level as PassLevel])} ${timesText(l.left, t)}`).join(t('plv.join'));
 
 /** What is left, as one sentence. `who`: "you" for a member, "they" for gym staff. */
 export function leftText(v: PassVisits, t: T, who: 'you' | 'they' = 'you'): string {
   const list = levelList(listed(v), t);
-  return list ? fill(t(who === 'you' ? 'pv.left' : 'pv.staff.left'), { list }) : t(who === 'you' ? 'pv.none' : 'pv.staff.none');
+  return list ? fill(t(who === 'you' ? 'plv.left' : 'plv.staff.left'), { list }) : t(who === 'you' ? 'plv.none' : 'plv.staff.none');
 }
 
 /** Refused because this gym's level is used up: that, and what is left elsewhere. */
 export function usedUpText(v: PassVisits, level: string | null | undefined, t: T, who: 'you' | 'they' = 'you'): string {
   const list = levelList(listed(v), t);
-  if (!list) return t(who === 'you' ? 'pv.none' : 'pv.staff.none');
-  const p = who === 'you' ? 'pv' : 'pv.staff';
+  if (!list) return t(who === 'you' ? 'plv.none' : 'plv.staff.none');
+  const p = who === 'you' ? 'plv' : 'plv.staff';
   const used = level && isLevel(level) ? fill(t(`${p}.usedUp` as MessageKey), { level: t(LEVEL_KEYS[level]) }) : t(`${p}.usedUpHere` as MessageKey);
   return `${used} ${fill(t(`${p}.still` as MessageKey), { list })}`;
 }
@@ -78,7 +78,7 @@ export function dropAt(v: PassVisits, level: string | null | undefined): LevelDr
 }
 
 export const dropText = (d: LevelDrop, t: T) =>
-  fill(t(d.to === 0 ? 'pv.dropNone' : 'pv.drop'), { level: t(LEVEL_KEYS[d.level as PassLevel]), from: d.from, to: d.to });
+  fill(t(d.to === 0 ? 'plv.dropNone' : 'plv.drop'), { level: t(LEVEL_KEYS[d.level as PassLevel]), from: d.from, to: d.to });
 
 // ── Settings (FitFlex staff only) ──────────────────────────────────────────────────────────────────────────────────
 

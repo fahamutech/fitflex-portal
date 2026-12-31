@@ -49,11 +49,11 @@ test.describe('what a member and a gym read', () => {
     expect(passVisitsFrom(undefined)).toBeNull();
     expect(passVisitsFrom({ levels: [] })).toBeNull();
     expect(visitsByLevelFrom(undefined)).toEqual([]);
-    const keys = Object.keys(messages.en).filter(k => k.startsWith('pv.')) as (keyof typeof messages.en)[];
+    const keys = Object.keys(messages.en).filter(k => k.startsWith('plv.')) as (keyof typeof messages.en)[];
     expect(keys.length).toBeGreaterThan(25);
     for (const k of keys) expect(messages.sw[k], k).toBeTruthy();
     // Members and gyms are never told about a total or points.
-    for (const k of keys.filter(x => !x.startsWith('pv.set.'))) expect(`${messages.en[k]} ${messages.sw[k]}`, k).not.toMatch(/point|total|jumla/i);
+    for (const k of keys.filter(x => !x.startsWith('plv.set.'))) expect(`${messages.en[k]} ${messages.sw[k]}`, k).not.toMatch(/point|total|jumla/i);
   });
 });
 
