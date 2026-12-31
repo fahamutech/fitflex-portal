@@ -36,7 +36,9 @@
     ".next-dev/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-dev-gym-passes-on/types/**/*.ts"
+    ".next-dev-gym-passes-on/types/**/*.ts",
+    ".next-dev-gym-directory-on/types/**/*.ts",
+    ".next-dev-gym-directory-off/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

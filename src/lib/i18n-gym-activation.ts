@@ -40,6 +40,7 @@ const staffEn = {
   'ga.terms': 'Terms',
   'ga.terms.start': 'Set the terms and start',
   'ga.terms.about': 'Nothing is sold yet. The owner is told, and can then complete the profile. The gym leaves the public directory until it opens.',
+  'ga.terms.ownerPrices': 'The day, week and month prices are what the owner asked for. Change them if you agreed on others.',
   'ga.terms.tier': 'Tier',
   'ga.terms.choose': 'Choose',
   'ga.tier.standard': 'Standard',

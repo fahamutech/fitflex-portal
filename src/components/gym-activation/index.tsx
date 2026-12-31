@@ -11,11 +11,13 @@ import { ActivationGym, ActivationList, ActivationRow, Check, RATES, STAGES, Sta
 const TONE: Record<Stage, 'info' | 'warning' | 'success' | 'gray'> = { claimed: 'info', setup: 'warning', live: 'success', paused: 'gray' };
 const FIELDS = ['commissionRate', ...RATES] as const;
 const OPTIONAL = new Set<string>(['ratePerWeek', 'ratePerMonth']);
+/** The prices the owner asked for before set-up, as text for the form: staff can change them. */
+const asked = (g: ActivationGym): Record<string, string> => Object.fromEntries(Object.entries(g.ownerPrices ?? {}).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
 const placeOf = (g: { address: string | null; area?: { region: string | null; district: string | null } }) => [g.address, g.area?.district, g.area?.region].filter(Boolean).join(', ');
 
 function TermsForm({ gym, onSaved }: { gym: ActivationGym; onSaved: (g: ActivationGym) => void }) {
   const { token } = useApp(); const tx = useText(); const toast = useToast();
-  const [form, setForm] = useState<Record<string, string>>({}); const [tried, setTried] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [wrong, setWrong] = useState<string | null>(null);
+  const [form, setForm] = useState<Record<string, string>>(() => asked(gym)); const [tried, setTried] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [wrong, setWrong] = useState<string | null>(null);
   const set = (k: string) => (e: { target: { value: string } }) => { setForm(f => ({ ...f, [k]: e.target.value })); setWrong(null); };
   const needed = ['tier', ...FIELDS].filter(k => !OPTIONAL.has(k));
   const problem = (k: string) => (wrong === k ? tx('gc.err.field') : tried && !OPTIONAL.has(k) && !form[k]?.trim() ? tx('gc.required') : undefined);
@@ -28,6 +30,7 @@ function TermsForm({ gym, onSaved }: { gym: ActivationGym; onSaved: (g: Activati
   return (
     <Card className="p-5" data-testid="ga-terms">
       <form onSubmit={save} noValidate className="max-w-2xl space-y-4"><h2 className="font-semibold">{tx('ga.terms.start')}</h2><p className="text-sm text-[var(--color-fg-tertiary)]">{tx('ga.terms.about')}</p>
+        {gym.ownerPrices && <p className="text-sm" data-testid="ga-owner-prices">{tx('ga.terms.ownerPrices')}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tx('ga.terms.tier')} required error={problem('tier')}><Select value={form.tier ?? ''} onChange={set('tier')} data-testid="ga-tier"><option value="">{tx('ga.terms.choose')}</option>{gym.tiers.map(t => <option key={t} value={t}>{tx(`ga.tier.${t}`)}</option>)}</Select></Field>
           {FIELDS.map(k => <Field key={k} label={tx(`ga.terms.${k}`)} required={!OPTIONAL.has(k)} error={problem(k)}><Input type="number" inputMode="decimal" min={0} max={k === 'commissionRate' ? 100 : undefined} step={k === 'commissionRate' ? 'any' : 1} value={form[k] ?? ''} onChange={set(k)} data-testid={`ga-${k}`} /></Field>)}
