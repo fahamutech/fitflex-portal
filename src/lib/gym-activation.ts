@@ -13,6 +13,8 @@ export type ActivationList = { gyms: ActivationRow[]; total: number; page: numbe
 export type Terms = { tier: string; commissionRate: number } & Record<Rate, number>;
 export type ActivationGym = {
   id: string; name: string; address: string | null; stage: Stage; operatingStatus: string; listingVisibility: string; reason: string | null; since: string | null; terms: Terms | null;
+  /** What the owner asks, saved after their claim was approved and before set-up. Absent on an older backend. */
+  ownerPrices?: Record<'ratePerDay' | 'ratePerWeek' | 'ratePerMonth', number | null> | null;
   owners: { id: string; name: string | null; phone: string | null; email: string | null; verified: boolean }[]; kycCaseId: string | null; checks: Check[]; tiers: string[]; can: { start: boolean; activate: boolean };
 };
 

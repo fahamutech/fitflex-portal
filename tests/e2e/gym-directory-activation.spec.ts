@@ -82,6 +82,20 @@ test.describe('flag on', () => {
     await expect(page.getByText('Your gym is a FitFlex partner gym')).toBeVisible();
   });
 
+  test('photos and prices the owner adds after the claim is approved are kept, and staff start from those prices', async ({ page }) => {
+    const gym = await claimed('Ukonga');
+    const saved = await api('PUT', `/owner/gyms/${gym.id}`, { ratePerDay: 9000, ratePerMonth: 120000, equipment: ['Racks'], name: 'Another name' }, gym.owner);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200); expect(saved.body.notSaved).toEqual(['name']);
+    await signIn(page, PARTNERS); await openGym(page, gym.id);
+    await expect(page.getByTestId('ga-owner-prices')).toBeVisible();
+    await expect(page.getByTestId('ga-ratePerDay')).toHaveValue('9000'); await expect(page.getByTestId('ga-ratePerWeek')).toHaveValue(''); await expect(page.getByTestId('ga-ratePerMonth')).toHaveValue('120000');
+    await page.getByTestId('ga-tier').selectOption('midtier'); await page.getByTestId('ga-commissionRate').fill('12'); await page.getByTestId('ga-ratePerDay').fill('10000'); await page.getByTestId('ga-perVisitRate').fill('8000');
+    await page.getByTestId('ga-start').click();
+    await expect(page.getByTestId('ga-stage')).toHaveText('Being set up');
+    const { rows: [row] } = await sql('SELECT "ratePerDay", "ratePerMonth", equipment FROM "Gym" WHERE id = $1', [gym.id]);
+    expect([Number(row.ratePerDay), Number(row.ratePerMonth), row.equipment]).toEqual([10000, 120000, ['Racks']]);
+  });
+
   test('a paused gym opens again only with a reason; directory staff do not reach the page; it fits a small phone', async ({ page }) => {
     const gym = await claimed('Mbezi');
     expect((await api('POST', `/admin/gym-activation/${gym.id}/start`, { tier: 'midtier', commissionRate: 12, ratePerDay: 10000, perVisitRate: 8000 }, PARTNERS)).status).toBe(200);
