@@ -30,6 +30,7 @@ export function PassAllGymsEditor({ tiers, update }: {
             <Th>{t('plv.set.pass')}</Th>
             <Th>{t('plv.set.budget')}</Th>
             <Th>{t('plv.set.maxVisits')}</Th>
+            <Th>{t('plv.set.maxLuxury')}</Th>
             {PASS_LEVELS.map(l => <Th key={l} className="!text-right">{t(LEVEL_KEYS[l])}</Th>)}
             <Th className="w-10"><span className="sr-only">{t('plv.set.clear')}</span></Th>
           </Tr>
@@ -39,14 +40,16 @@ export function PassAllGymsEditor({ tiers, update }: {
             const plan = row.allGyms ?? null;
             const preview = planPreview(row);
             const set = (patch: Partial<NonNullable<SubscriptionTierConfig['allGyms']>>) => {
-              const next = { budget: plan?.budget ?? null, maxVisits: plan?.maxVisits ?? null, ...patch };
-              update(i, { allGyms: next.budget === null && next.maxVisits === null ? null : next });
+              const { maxLuxury, ...rest } = { budget: plan?.budget ?? null, maxVisits: plan?.maxVisits ?? null, maxLuxury: plan?.maxLuxury ?? null, ...patch };
+              // An empty Luxury limit is no limit, so it is left out.
+              const next = maxLuxury === null ? rest : { ...rest, maxLuxury };
+              update(i, { allGyms: Object.values(next).every(v => v === null) ? null : next });
             };
-            const number = (field: 'budget' | 'maxVisits', range: { min: number; max: number }) => (
+            const number = (field: 'budget' | 'maxVisits' | 'maxLuxury', range: { min: number; max: number }) => (
               // Fixed-width wrapper: .ui-input is width 100%, so a width class on the input itself doesn't hold.
               <div className="w-24">
                 <Input size="sm" className="text-right font-mono tabular-nums" type="number" min={range.min} max={range.max} step={1}
-                  aria-label={`${row.label || row.key}: ${t(field === 'budget' ? 'plv.set.budget' : 'plv.set.maxVisits')}`} aria-invalid={!allGymsValid(row)}
+                  aria-label={`${row.label || row.key}: ${t(`plv.set.${field}`)}`} aria-invalid={!allGymsValid(row)}
                   value={plan?.[field] ?? ''} onChange={e => set({ [field]: whole(e.target.value) })} data-testid={`all-gyms-${i}-${field}`} />
               </div>
             );
@@ -58,6 +61,7 @@ export function PassAllGymsEditor({ tiers, update }: {
                 </Td>
                 <Td>{number('budget', PASS_BUDGET)}</Td>
                 <Td>{number('maxVisits', PASS_MAX_VISITS)}</Td>
+                <Td>{number('maxLuxury', PASS_MAX_VISITS)}</Td>
                 {PASS_LEVELS.map(l => <Td key={l} className="text-right tabular-nums" data-testid={`all-gyms-${i}-${l}`}>{preview ? preview[l] : '—'}</Td>)}
                 <Td>{plan && <Button variant="ghost" size="sm" onClick={() => update(i, { allGyms: null })} data-testid={`all-gyms-${i}-clear`}>{t('plv.set.clear')}</Button>}</Td>
               </Tr>

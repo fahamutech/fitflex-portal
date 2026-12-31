@@ -2145,8 +2145,8 @@ export interface SubscriptionTierConfig {
   /** -1 = unlimited; a whole number above zero = visits a month. Null (not set): the tier isn't sold and holders can't check in. */
   visits: number | null;
   gymAccess: string;
-  /** PASS_ALL_GYMS: the pass opens every gym level, out of this total and at most so many visits a month. FitFlex staff only. */
-  allGyms?: { budget: number | null; maxVisits: number | null } | null;
+  /** PASS_ALL_GYMS: the pass opens every gym level, out of this total, at most so many visits a month and so many at Luxury. FitFlex staff only. */
+  allGyms?: { budget: number | null; maxVisits: number | null; maxLuxury?: number | null } | null;
 }
 
 export interface PayoutBandConfig {

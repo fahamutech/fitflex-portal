@@ -354,16 +354,16 @@ test.describe('flag on', () => {
 
   test('a pass that opens every gym level: warned before the visit, and told what is left after it', async ({ page }) => {
     const level = (l: string, left: number) => ({ level: l, listed: true, left, max: left, after: null });
-    const before = { visitsMade: 0, levels: [level('standard', 16), level('midtier', 8), level('premium', 4), level('luxury_executive', 2)] };
+    const before = { visitsMade: 0, levels: [level('standard', 16), level('midtier', 8), level('premium', 4), level('luxury_executive', 1)] };
     const after = { visitsMade: 1, levels: [level('standard', 15), level('midtier', 7), level('premium', 3), level('luxury_executive', 1)] };
     await setup(page, {
       preview: ok({ eligible: true, visitsLeft: 16, alreadyCheckedIn: false, gym: { name: 'Iron Temple' }, passVisits: before, passLevel: 'standard',
-        drops: [{ level: 'midtier', from: 8, to: 7 }, { level: 'premium', from: 4, to: 3 }, { level: 'luxury_executive', from: 2, to: 1 }] }),
+        drops: [{ level: 'midtier', from: 8, to: 7 }, { level: 'premium', from: 4, to: 3 }] }),
       confirm: ok({ ok: true, idempotent: false, checkin: { id: 'c1', timestamp: '2026-10-29T11:05:00.000Z', gym: { name: 'Iron Temple' } }, visitNumberInCycle: 1, passVisits: after }),
     });
     await toConfirm(page);
     await expect(page.getByTestId('web-checkin-visits-left')).toHaveText('With your pass you can come 16 times this month.');
-    await expect(page.getByTestId('web-checkin-drop')).toHaveText('If you check in here, your Luxury visits drop from 2 to 1.');
+    await expect(page.getByTestId('web-checkin-drop')).toHaveText('If you check in here, your Premium visits drop from 4 to 3.');
     await page.getByTestId('web-checkin-confirm-button').click();
     await expect(page.getByTestId('web-checkin-done-left')).toHaveText('You have left: Luxury 1 time, or Premium 3 times, or Mid-tier 7 times, or Standard 15 times.');
   });

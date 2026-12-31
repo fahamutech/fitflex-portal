@@ -12,20 +12,20 @@ const lv = (level: string, left: number, max: number, after: [number, number, nu
 /** Basic after one visit at a Luxury gym. */
 const AFTER_LUXURY = { visitsMade: 1, levels: [
   lv('standard', 8, 16, [7, 3, 1, 0]), lv('midtier', 4, 8, [6, 3, 1, 0]), lv('premium', 2, 4, [4, 2, 1, 0]),
-  lv('luxury_executive', 1, 2, [0, 0, 0, 0]), lv('above_luxury', 0, 1, null, false),
+  lv('luxury_executive', 0, 1, null), lv('above_luxury', 0, 1, null, false),
 ] };
 /** …and one more at a Standard gym: Luxury is used up. */
 const AFTER_BOTH = { visitsMade: 2, levels: [
   lv('standard', 7, 16, [6, 3, 1, 0]), lv('midtier', 3, 8, [5, 2, 1, 0]), lv('premium', 1, 4, [3, 1, 0, 0]),
-  lv('luxury_executive', 0, 2, null), lv('above_luxury', 0, 1, null, false),
+  lv('luxury_executive', 0, 1, null), lv('above_luxury', 0, 1, null, false),
 ] };
 const en = (k: keyof typeof messages.en) => messages.en[k];
 const sw = (k: keyof typeof messages.en) => messages.sw[k];
 
 test.describe('what a member and a gym read', () => {
   test('visits at each level, highest first, joined with "or"', () => {
-    expect(leftText(passVisitsFrom(AFTER_LUXURY)!, en)).toBe('You have left: Luxury 1 time, or Premium 2 times, or Mid-tier 4 times, or Standard 8 times.');
-    expect(leftText(passVisitsFrom(AFTER_LUXURY)!, sw)).toBe('Umebaki na Luxury mara 1, au Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
+    expect(leftText(passVisitsFrom(AFTER_LUXURY)!, en)).toBe('You have left: Premium 2 times, or Mid-tier 4 times, or Standard 8 times.');
+    expect(leftText(passVisitsFrom(AFTER_LUXURY)!, sw)).toBe('Umebaki na Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
     const executive = visitsByLevelFrom([{ level: 'standard', visits: 30 }, { level: 'midtier', visits: 30 }, { level: 'premium', visits: 30 }, { level: 'luxury_executive', visits: 28 }]);
     expect(levelList(executive, sw)).toBe('Luxury mara 28, au Premium kila siku, au Mid-tier kila siku, au Standard kila siku');
   });
@@ -38,8 +38,10 @@ test.describe('what a member and a gym read', () => {
 
   test('the warning names the highest level that loses a visit, and there is none otherwise', () => {
     const v = passVisitsFrom(AFTER_LUXURY)!;
-    expect(dropAt(v, 'standard')).toEqual({ level: 'luxury_executive', from: 1, to: 0 });
+    expect(dropAt(v, 'standard')).toEqual({ level: 'premium', from: 2, to: 1 });
     expect(dropAt(v, 'luxury_executive')).toBeNull();
+    // Half of a fresh Basic pass used at Standard gyms: one more visit there takes the Luxury one.
+    expect(dropAt({ levels: [lv('standard', 8, 16, [7, 3, 1, 0]), lv('luxury_executive', 1, 1, [0, 0, 0, 0])] }, 'standard')).toEqual({ level: 'luxury_executive', from: 1, to: 0 });
     expect(dropText({ level: 'premium', from: 4, to: 3 }, sw)).toBe('Ukiingia hapa, utabaki na Premium mara 3 badala ya 4.');
     expect(highestDrop([{ level: 'midtier', from: 8, to: 7 }, { level: 'luxury_executive', from: 2, to: 1 }])).toEqual({ level: 'luxury_executive', from: 2, to: 1 });
     expect(highestDrop(undefined)).toBeNull();
@@ -77,7 +79,7 @@ test.describe('gym scanner', () => {
   test('after a visit the gym sees what the member has left', async ({ page }) => {
     await scan(page, 200, { ...CHECKED_IN, passVisits: AFTER_LUXURY }, 'sw');
     await expect(page.getByTestId('scan-mark-success')).toBeVisible();
-    await expect(page.getByTestId('scan-pass-left')).toHaveText('Amebaki na Luxury mara 1, au Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
+    await expect(page.getByTestId('scan-pass-left')).toHaveText('Amebaki na Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
   });
 
   test('Luxury used up: the refusal says so and what is still open', async ({ page }) => {
@@ -134,7 +136,7 @@ test.describe('Settings: what each pass gives', () => {
     const puts = await settings(page, [{ ...TIERS[0], allGyms: { budget: 16, maxVisits: 30 } }, ...TIERS.slice(1)]);
     await page.getByTestId('pass-all-gyms-fill').click();
     const LEVELS = ['luxury_executive', 'premium', 'midtier', 'standard'];
-    const expected = [[2, 4, 8, 16], [5, 10, 20, 30], [12, 24, 30, 30], [28, 30, 30, 30]];
+    const expected = [[1, 4, 8, 16], [5, 10, 20, 30], [12, 24, 30, 30], [28, 30, 30, 30]];
     for (const [i, row] of expected.entries()) {
       for (const [j, n] of row.entries()) await expect(page.getByTestId(`all-gyms-${i}-${LEVELS[j]}`)).toHaveText(String(n));
     }
@@ -146,6 +148,9 @@ test.describe('Settings: what each pass gives', () => {
     expect(puts).toHaveLength(0);
 
     await page.getByTestId('all-gyms-0-budget').fill('24');
+    await page.getByTestId('all-gyms-0-maxLuxury').fill('2');
+    await expect(page.getByTestId('all-gyms-0-luxury_executive')).toHaveText('2');
+    await page.getByTestId('all-gyms-0-maxLuxury').fill('');
     await expect(page.getByTestId('all-gyms-0-luxury_executive')).toHaveText('3');
     await page.getByTestId('all-gyms-3-clear').click();
     await page.getByRole('button', { name: /Save all/ }).click();

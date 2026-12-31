@@ -88,18 +88,20 @@ export const PASS_BUDGET = { min: 8, max: 1000 };
 export const PASS_MAX_VISITS = { min: 1, max: 31 };
 
 /** The numbers agreed on 31 Dec 2026. */
-export const AGREED_PLANS: Record<string, { budget: number; maxVisits: number }> = {
-  basic: { budget: 16, maxVisits: 30 }, pro: { budget: 40, maxVisits: 30 }, premium: { budget: 96, maxVisits: 30 }, executive: { budget: 224, maxVisits: 30 },
+export const AGREED_PLANS: Record<string, { budget: number; maxVisits: number; maxLuxury?: number }> = {
+  basic: { budget: 16, maxVisits: 30, maxLuxury: 1 }, pro: { budget: 40, maxVisits: 30 }, premium: { budget: 96, maxVisits: 30 }, executive: { budget: 224, maxVisits: 30 },
 };
 
 const wholeIn = (v: unknown, r: { min: number; max: number }) => Number.isInteger(v) && (v as number) >= r.min && (v as number) <= r.max;
 /** True when the tier has no plan, or a usable one: the backend's own rule for saving. */
 export const allGymsValid = (t: SubscriptionTierConfig) =>
-  t.allGyms == null || (wholeIn(t.allGyms.budget, PASS_BUDGET) && wholeIn(t.allGyms.maxVisits, PASS_MAX_VISITS));
+  t.allGyms == null || (wholeIn(t.allGyms.budget, PASS_BUDGET) && wholeIn(t.allGyms.maxVisits, PASS_MAX_VISITS)
+    && (t.allGyms.maxLuxury == null || wholeIn(t.allGyms.maxLuxury, PASS_MAX_VISITS)));
 
 /** What a member of this tier would get at each level, or null while the plan is missing or unusable. */
 export function planPreview(t: SubscriptionTierConfig): Record<PassLevel, number> | null {
   const p = t.allGyms;
   if (!p || !allGymsValid(t)) return null;
-  return Object.fromEntries(PASS_LEVELS.map(l => [l, Math.min(Math.floor((p.budget as number) / LEVEL_WEIGHT[l]), p.maxVisits as number)])) as Record<PassLevel, number>;
+  return Object.fromEntries(PASS_LEVELS.map(l => [l, Math.min(
+    Math.floor((p.budget as number) / LEVEL_WEIGHT[l]), p.maxVisits as number, l === 'luxury_executive' ? p.maxLuxury ?? Infinity : Infinity)])) as Record<PassLevel, number>;
 }
