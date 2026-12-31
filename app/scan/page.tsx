@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, CheckCircle2, XCircle, Hash, User, Tag, Info } from 'lucide-react';
+import { Camera, CameraOff, Check, X, Hash, User, Tag, Info } from 'lucide-react';
 import { useApp } from '../providers';
 import { api, ApiError, CheckInResult, Gym } from '@/lib/api';
-import { Button, Card, CardHeader, CardContent, Badge, PageHeader, Alert, Input, Field, Select } from '@/components/shared';
+import { Button, Card, CardHeader, CardContent, PageHeader, Alert, Input, Field, Select } from '@/components/shared';
 import { MessageKey } from '@/lib/i18n';
 import { sellableFrom } from '@/lib/pass-tiers';
 import { leftText, passVisitsFrom, usedUpText } from '@/lib/pass-visits';
@@ -177,6 +177,9 @@ export default function ScanPage() {
     }
   }
 
+  const tone         = !last?.ok ? 'error' : last.idempotent ? 'info' : 'success';
+  // Already in today is still allowed in: the same tick, in blue.
+  const Mark         = tone === 'error' ? X : Check;
   const failureCode  = last && !last.ok ? (last.failure ?? 'unknown') : null;
   const knownFailure = failureCode ? FAILURE_KEYS[failureCode] : undefined;
   // A pass that opens every gym level: what is left at each one, after a visit or when this gym's level is used up.
@@ -218,8 +221,8 @@ export default function ScanPage() {
           ref={resultRef}
           role="status"
           data-testid="scan-result"
-          data-tone={!last.ok ? 'error' : last.idempotent ? 'info' : 'success'}
-          className={`rounded-[var(--radius-xl)] border-2 p-5 ${
+          data-tone={tone}
+          className={`relative overflow-hidden rounded-[var(--radius-xl)] border-2 p-5 ${
             !last.ok
               ? 'border-[var(--color-error-300)]   bg-[var(--color-error-50)]'
               : last.idempotent
@@ -227,56 +230,52 @@ export default function ScanPage() {
                 : 'border-[var(--color-success-300)] bg-[var(--color-success-50)]'
           }`}
         >
-          <div className="flex items-start gap-4">
-            {!last.ok
-              ? <XCircle      aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-error-600)]" />
-              : last.idempotent
-                ? <Info         aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-info-700)]" />
-                : <CheckCircle2 aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-success-600)]" />}
-            <div className="flex-1 space-y-2">
-              <div className="flex items-center gap-2">
-                <Badge tone={!last.ok ? 'danger' : last.idempotent ? 'info' : 'success'} dot>
-                  {/* A repeat scan at the same gym the same day returns the visit already recorded (idempotent). */}
-                  {last.ok ? t(last.idempotent ? 'scan.already' : 'scan.success') : t('scan.fail')}
-                </Badge>
-              </div>
-              {last.ok && last.idempotent && (
-                <p data-testid="scan-already" className="text-sm text-[var(--color-info-800)]">{t('scan.alreadyBody')}</p>
-              )}
-              {last.ok && last.checkin && (
-                <div className={`grid gap-1.5 text-sm ${last.idempotent ? 'text-[var(--color-info-800)]' : 'text-[var(--color-success-800)]'}`}>
-                  {!last.idempotent && (
-                    <div className="flex items-center gap-1.5" data-testid="scan-visit-number">
-                      <Hash aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
-                      {t('scan.visitNumber').replace('{n}', String(last.checkin.visitNumberInCycle ?? '—'))}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5" data-testid="scan-tier">
-                    <Tag aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
-                    {last.pass?.name ?? (last.checkin.passTier ? tierLabel(last.checkin.passTier) : t('scan.gymMembership'))}
+          {/* Seen before it is read: a big tick, or a light red X, behind the answer. */}
+          <Mark aria-hidden="true" strokeWidth={3} data-testid={`scan-mark-${tone}`}
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 ${
+              tone === 'error' ? 'text-[var(--color-error-600)] opacity-20' : tone === 'info' ? 'text-[var(--color-info-700)] opacity-20' : 'text-[var(--color-success-600)] opacity-30'}`} />
+          <div className="relative flex min-h-64 flex-col items-center justify-center gap-3 text-center">
+            <span className={`text-4xl font-extrabold tracking-tight ${
+              tone === 'error' ? 'text-[var(--color-error-700)]' : tone === 'info' ? 'text-[var(--color-info-800)]' : 'text-[var(--color-success-800)]'}`}>
+              {/* A repeat scan at the same gym the same day returns the visit already recorded (idempotent). */}
+              {last.ok ? t(last.idempotent ? 'scan.already' : 'scan.success') : t('scan.fail')}
+            </span>
+            {last.ok && last.idempotent && (
+              <p data-testid="scan-already" className="text-sm text-[var(--color-info-800)]">{t('scan.alreadyBody')}</p>
+            )}
+            {last.ok && last.checkin && (
+              <div className={`grid justify-items-center gap-1.5 text-sm ${last.idempotent ? 'text-[var(--color-info-800)]' : 'text-[var(--color-success-800)]'}`}>
+                {!last.idempotent && (
+                  <div className="flex items-center gap-1.5" data-testid="scan-visit-number">
+                    <Hash aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                    {t('scan.visitNumber').replace('{n}', String(last.checkin.visitNumberInCycle ?? '—'))}
                   </div>
-                  {last.pass?.expiresAt && (
-                    <div className="flex items-center gap-1.5" data-testid="scan-pass-until">
-                      <Info aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
-                      {t('gp.mem.expires').replace('{date}', passDate(last.pass.expiresAt))}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <User aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
-                    {last.checkin.memberPublicId ?? last.checkin.memberId}
-                  </div>
-                  {passVisits && <p data-testid="scan-pass-left">{leftText(passVisits, t, 'they')}</p>}
+                )}
+                <div className="flex items-center gap-1.5" data-testid="scan-tier">
+                  <Tag aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                  {last.pass?.name ?? (last.checkin.passTier ? tierLabel(last.checkin.passTier) : t('scan.gymMembership'))}
                 </div>
-              )}
-              {!last.ok && failureMsg && (
-                <p data-testid="scan-failure-message" className="text-sm text-[var(--color-error-700)]">{failureMsg}</p>
-              )}
-              {!last.ok && failureCode && !knownFailure && (
-                <p data-testid="scan-failure-code" className="font-mono text-xs text-[var(--color-error-600)]">
-                  {t('scan.fail.code')}: {failureCode}
-                </p>
-              )}
-            </div>
+                {last.pass?.expiresAt && (
+                  <div className="flex items-center gap-1.5" data-testid="scan-pass-until">
+                    <Info aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                    {t('gp.mem.expires').replace('{date}', passDate(last.pass.expiresAt))}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <User aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                  {last.checkin.memberPublicId ?? last.checkin.memberId}
+                </div>
+                {passVisits && <p data-testid="scan-pass-left">{leftText(passVisits, t, 'they')}</p>}
+              </div>
+            )}
+            {!last.ok && failureMsg && (
+              <p data-testid="scan-failure-message" className="max-w-xl text-base font-medium text-[var(--color-error-700)]">{failureMsg}</p>
+            )}
+            {!last.ok && failureCode && !knownFailure && (
+              <p data-testid="scan-failure-code" className="font-mono text-xs text-[var(--color-error-600)]">
+                {t('scan.fail.code')}: {failureCode}
+              </p>
+            )}
           </div>
         </div>
       )}

@@ -76,11 +76,14 @@ const CHECKED_IN = { ok: true, checkin: { id: 'c1', memberId: 'm1', memberPublic
 test.describe('gym scanner', () => {
   test('after a visit the gym sees what the member has left', async ({ page }) => {
     await scan(page, 200, { ...CHECKED_IN, passVisits: AFTER_LUXURY }, 'sw');
+    await expect(page.getByTestId('scan-mark-success')).toBeVisible();
     await expect(page.getByTestId('scan-pass-left')).toHaveText('Amebaki na Luxury mara 1, au Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
   });
 
   test('Luxury used up: the refusal says so and what is still open', async ({ page }) => {
     await scan(page, 409, { ok: false, failure: 'visits_exhausted', passVisits: AFTER_BOTH, passLevel: 'luxury_executive' });
+    await expect(page.getByTestId('scan-mark-error')).toBeVisible();
+    await expect(page.getByTestId('scan-result')).toContainText('Not allowed in');
     await expect(page.getByTestId('scan-failure-message')).toHaveText('Their Luxury visits for this month are finished. They still have Premium 1 time, or Mid-tier 3 times, or Standard 7 times.');
   });
 
