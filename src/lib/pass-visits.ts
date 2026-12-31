@@ -41,9 +41,9 @@ const listed = (v: PassVisits) => v.levels.filter(l => l.listed !== false && isL
 /** "2 times", or "every day" from 30 up. */
 export const timesText = (n: number, t: T) => (n >= 30 ? t('plv.daily') : fill(t(n === 1 ? 'plv.timesOne' : 'plv.times'), { n }));
 
-/** "Luxury 1 time, or Premium 2 times": the levels with visits left. */
-export const levelList = (levels: LevelVisits[], t: T) =>
-  levels.filter(l => l.left > 0 && isLevel(l.level)).map(l => `${t(LEVEL_KEYS[l.level as PassLevel])} ${timesText(l.left, t)}`).join(t('plv.join'));
+/** "Luxury 1 time, or Premium 2 times": the levels with visits left. On sale (`upTo`), "Luxury up to 1 time". */
+export const levelList = (levels: LevelVisits[], t: T, upTo = false) =>
+  levels.filter(l => l.left > 0 && isLevel(l.level)).map(l => `${t(LEVEL_KEYS[l.level as PassLevel])} ${upTo && l.left < 30 ? fill(t('plv.upTo'), { times: timesText(l.left, t) }) : timesText(l.left, t)}`).join(t('plv.join'));
 
 /** What is left, as one sentence. `who`: "you" for a member, "they" for gym staff. */
 export function leftText(v: PassVisits, t: T, who: 'you' | 'they' = 'you'): string {
@@ -89,7 +89,8 @@ export const PASS_MAX_VISITS = { min: 1, max: 31 };
 
 /** The numbers agreed on 31 Dec 2026. */
 export const AGREED_PLANS: Record<string, { budget: number; maxVisits: number; maxLuxury?: number }> = {
-  basic: { budget: 16, maxVisits: 30, maxLuxury: 1 }, pro: { budget: 40, maxVisits: 30 }, premium: { budget: 96, maxVisits: 30 }, executive: { budget: 224, maxVisits: 30 },
+  basic: { budget: 16, maxVisits: 30, maxLuxury: 1 }, pro: { budget: 40, maxVisits: 30, maxLuxury: 3 },
+  premium: { budget: 96, maxVisits: 30, maxLuxury: 6 }, executive: { budget: 224, maxVisits: 30 },
 };
 
 const wholeIn = (v: unknown, r: { min: number; max: number }) => Number.isInteger(v) && (v as number) >= r.min && (v as number) <= r.max;

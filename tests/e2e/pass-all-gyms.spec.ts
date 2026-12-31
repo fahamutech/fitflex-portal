@@ -28,6 +28,8 @@ test.describe('what a member and a gym read', () => {
     expect(leftText(passVisitsFrom(AFTER_LUXURY)!, sw)).toBe('Umebaki na Premium mara 2, au Mid-tier mara 4, au Standard mara 8.');
     const executive = visitsByLevelFrom([{ level: 'standard', visits: 30 }, { level: 'midtier', visits: 30 }, { level: 'premium', visits: 30 }, { level: 'luxury_executive', visits: 28 }]);
     expect(levelList(executive, sw)).toBe('Luxury mara 28, au Premium kila siku, au Mid-tier kila siku, au Standard kila siku');
+    // On sale: every number is the most, since a visit at one level leaves fewer at the others.
+    expect(levelList(visitsByLevelFrom([{ level: 'standard', visits: 16 }, { level: 'luxury_executive', visits: 1 }]), sw, true)).toBe('Luxury hadi mara 1, au Standard hadi mara 16');
   });
 
   test('a level that is used up is named, with what is left elsewhere', () => {
@@ -136,7 +138,7 @@ test.describe('Settings: what each pass gives', () => {
     const puts = await settings(page, [{ ...TIERS[0], allGyms: { budget: 16, maxVisits: 30 } }, ...TIERS.slice(1)]);
     await page.getByTestId('pass-all-gyms-fill').click();
     const LEVELS = ['luxury_executive', 'premium', 'midtier', 'standard'];
-    const expected = [[1, 4, 8, 16], [5, 10, 20, 30], [12, 24, 30, 30], [28, 30, 30, 30]];
+    const expected = [[1, 4, 8, 16], [3, 10, 20, 30], [6, 24, 30, 30], [28, 30, 30, 30]];
     for (const [i, row] of expected.entries()) {
       for (const [j, n] of row.entries()) await expect(page.getByTestId(`all-gyms-${i}-${LEVELS[j]}`)).toHaveText(String(n));
     }
@@ -156,7 +158,7 @@ test.describe('Settings: what each pass gives', () => {
     await page.getByRole('button', { name: /Save all/ }).click();
     await expect.poll(() => puts.length).toBe(1);
     expect((puts[0].subscriptionTiers as Json[]).map(r => r.allGyms)).toEqual([
-      { budget: 24, maxVisits: 30 }, { budget: 40, maxVisits: 30 }, { budget: 96, maxVisits: 30 }, null,
+      { budget: 24, maxVisits: 30 }, { budget: 40, maxVisits: 30, maxLuxury: 3 }, { budget: 96, maxVisits: 30, maxLuxury: 6 }, null,
     ]);
   });
 
