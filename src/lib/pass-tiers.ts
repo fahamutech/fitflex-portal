@@ -13,6 +13,7 @@
 //   and a held tier removed, renamed or switched off: 409 { error: 'tier_in_use', tier, holders }
 import { ApiError, SubscriptionTierConfig } from './api';
 import type { MessageKey } from './i18n';
+import { allGymsValid } from './pass-visits';
 
 /** PASS_GYM_ACCESS in the backend (PR #189): any other value makes the tier unusable. */
 export const GYM_ACCESS_VALUES = ['online', 'standard', 'midtier', 'premium', 'luxury_executive'] as const;
@@ -41,7 +42,7 @@ export const tierConfigured = (t: SubscriptionTierConfig) => !!t.key?.trim() && 
 /** May be sold today: the backend's "sellable". */
 export const tierSellable = (t: SubscriptionTierConfig) => tierConfigured(t) && priceValid(t.monthlyPrice);
 
-export type TierField = 'key' | 'monthlyPrice' | 'visits' | 'gymAccess';
+export type TierField = 'key' | 'monthlyPrice' | 'visits' | 'gymAccess' | 'allGyms';
 
 /** Problems that stop the Settings form from saving, by field: the same checks, in the same order, as the backend's save. */
 export function tierErrors(t: SubscriptionTierConfig, all: SubscriptionTierConfig[]): Partial<Record<TierField, MessageKey>> {
@@ -52,6 +53,7 @@ export function tierErrors(t: SubscriptionTierConfig, all: SubscriptionTierConfi
   if (!priceValid(t.monthlyPrice)) out.monthlyPrice = 'tiers.err.price';
   if (!visitsValid(t.visits)) out.visits = 'tiers.err.visits';
   if (!gymAccessValid(t.gymAccess)) out.gymAccess = 'tiers.err.gymAccess';
+  if (!allGymsValid(t)) out.allGyms = 'pv.set.err';
   return out;
 }
 
@@ -91,6 +93,7 @@ const SAVE_FIELD_KEYS: Record<string, MessageKey> = {
   monthlyPrice: 'tiers.err.price',
   visits: 'tiers.err.visits',
   gymAccess: 'tiers.err.gymAccess',
+  allGyms: 'pv.set.err',
   subscriptionTiers: 'tiers.err.list',
 };
 

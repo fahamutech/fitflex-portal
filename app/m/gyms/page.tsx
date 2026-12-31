@@ -7,6 +7,7 @@ import { LoadError, Loading, MemberFrame, PageTitle, card, ghostBtn, linkCls, mu
 import { fmt, passOf, revealPanel } from '@/components/member/member-shared';
 import { formatNumber, formatSlot, MEMBER_ROUTES, memberApi, type Gym, type MeResponse, type Pass } from '@/lib/member-api';
 import type { MessageKey } from '@/lib/i18n';
+import { dropAt, dropText, passVisitsFrom, timesText, usedUpText, type PassVisits } from '@/lib/pass-visits';
 
 export default function MemberGymsPage() {
   return <MemberFrame testId="member-gyms-page">{() => <Gyms />}</MemberFrame>;
@@ -33,6 +34,7 @@ function Gyms() {
   const [gyms, setGyms] = useState<Gym[]>([]);
   const [favs, setFavs] = useState<Set<string>>(new Set());
   const [covers, setCovers] = useState<string[] | null>(null);
+  const [levels, setLevels] = useState<PassVisits | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [q, setQ] = useState('');
   const [onlyFavs, setOnlyFavs] = useState(false);
@@ -50,6 +52,7 @@ function Gyms() {
       const tier = pass?.status === 'active' ? pass.tier : null;
       const access = tier ? passes.find(p => p.key === tier)?.gymAccess : null;
       setGyms(g); setFavs(new Set(f)); setCovers(access ? COVERS[access] ?? null : null);
+      setLevels(tier ? passVisitsFrom(me?.passVisits) : null);
       setSelectedId(g[0]?.id ?? null); setState('ready');
     } catch { setState('error'); }
   }, []);
@@ -113,15 +116,19 @@ function Gyms() {
               );
             })}
           </ul>
-          {selected && <GymDetail gym={selected} fav={favs.has(selected.id)} onFav={() => void toggleFav(selected.id)} covered={covers ? covers.includes(selected.tier ?? '') : null} />}
+          {selected && <GymDetail gym={selected} fav={favs.has(selected.id)} onFav={() => void toggleFav(selected.id)} covered={covers ? covers.includes(selected.tier ?? '') : null} levels={levels} />}
         </div>
       )}
     </>
   );
 }
 
-function GymDetail({ gym, fav, onFav, covered }: { gym: Gym; fav: boolean; onFav: () => void; covered: boolean | null }) {
+function GymDetail({ gym, fav, onFav, covered, levels }: { gym: Gym; fav: boolean; onFav: () => void; covered: boolean | null; levels: PassVisits | null }) {
   const { t, locale } = useApp();
+  // A pass that opens every gym level: how often it still opens this gym, and the higher level a visit here takes one from.
+  const level = gym.passLevel ?? gym.tier ?? null;
+  const here = levels?.levels.find(l => l.level === level) ?? null;
+  const drop = levels ? dropAt(levels, level) : null;
   const facilities = [...(gym.amenities ?? []), ...(gym.equipment ?? [])].slice(0, 12);
   const c = gym.coordinates;
   const maps = c && Number.isFinite(c.lat) && Number.isFinite(c.lng) && (c.lat !== 0 || c.lng !== 0) ? `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}` : null;
@@ -142,6 +149,8 @@ function GymDetail({ gym, fav, onFav, covered }: { gym: Gym; fav: boolean; onFav
         </button>
       </div>
       {covered !== null && <p className={covered ? 'text-[#3dd98e]' : 'text-[#fec84b]'}>{t(covered ? 'member.gyms.covered' : 'member.gyms.notCovered')}</p>}
+      {levels && here && <p data-testid="member-gym-visits">{here.left > 0 ? fmt(t('pv.here'), { times: timesText(here.left, t) }) : usedUpText(levels, level === gym.tier ? level : null, t)}</p>}
+      {drop && <p className="text-[#fec84b]" data-testid="member-gym-drop">{dropText(drop, t)}</p>}
       {gym.operatingHours && (
         <div>
           <h3 className="mb-1 text-sm font-semibold text-[#94a3b8]">{t('member.gyms.hours')}</h3>

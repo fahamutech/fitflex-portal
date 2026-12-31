@@ -212,6 +212,27 @@ test.describe('member portal, flag on', () => {
     await expect(page.getByTestId('member-pass-option-basic')).toHaveCount(0);
   });
 
+  test('a pass that opens every gym level: visits at each level on Today, Pass and Gyms', async ({ page }) => {
+    const all = (n: [number, number, number, number]) => ['standard', 'midtier', 'premium', 'luxury_executive'].map((level, i) => ({ level, visits: n[i] }));
+    const lv = (level: string, left: number, after: [number, number, number, number]) => ({ level, listed: true, left, max: left, after: { standard: after[0], midtier: after[1], premium: after[2], luxury_executive: after[3] } });
+    await setup(page, {
+      'GET /me': ok({ user: USER, subscription: { ...ACTIVE, tier: 'basic' }, pendingPayment: null, visitsUsed: 0, visitCap: 16,
+        passVisits: { visitsMade: 0, levels: [lv('standard', 16, [15, 7, 3, 1]), lv('midtier', 8, [14, 7, 3, 1]), lv('premium', 4, [12, 6, 3, 1]), lv('luxury_executive', 2, [8, 4, 2, 1])] } }),
+      'GET /passes': ok([{ ...PASSES[0], gymAccess: 'luxury_executive', visitsByLevel: all([16, 8, 4, 2]) }]),
+      'GET /me/upgrade-options': ok({ options: [{ tier: 'pro', label: 'Pro', monthlyPrice: 150000, visits: 30, differenceTzs: 90000, visitsByLevel: all([30, 20, 10, 5]) }] }),
+    });
+    const LEFT = 'You have left: Luxury 2 times, or Premium 4 times, or Mid-tier 8 times, or Standard 16 times.';
+    await page.goto('/m/');
+    await expect(page.getByTestId('member-today-levels')).toHaveText(LEFT);
+    await page.goto('/m/pass/');
+    await expect(page.getByTestId('member-pass-levels')).toHaveText(LEFT);
+    await expect(page.getByTestId('member-pass-choose')).toContainText('Enter any FitFlex gym. Up to Luxury 5 times, or Premium 10 times, or Mid-tier 20 times, or Standard every day a month, or mix them.');
+    await page.goto('/m/gyms/');
+    await page.getByTestId('member-gym-g2').click();
+    await expect(page.getByTestId('member-gym-visits')).toHaveText('With your pass you can come 4 times this month.');
+    await expect(page.getByTestId('member-gym-drop')).toHaveText('If you check in here, your Luxury visits drop from 2 to 1.');
+  });
+
   test('wallet: guessed from the number, a pick wins over later typing, and the choice is sent as network', async ({ page }) => {
     const h = await setup(page);
     await page.goto('/m/pass/');

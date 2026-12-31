@@ -6,6 +6,7 @@ import { PayPanel, type PayTarget } from '@/components/member/pay-panel';
 import { fmt, isActive, passOf, passVisits, tierLabel, unlimited } from '@/components/member/member-shared';
 import { formatDate, formatTzs, memberApi, type MemberSession, type MeResponse, type Pass, type PaymentOptions, type PaymentRequest, type UpgradeOption } from '@/lib/member-api';
 import type { MessageKey } from '@/lib/i18n';
+import { leftText, levelList, passVisitsFrom, visitsByLevelFrom } from '@/lib/pass-visits';
 
 export default function MemberPassPage() {
   return <MemberFrame testId="member-pass-page">{s => <PassPage session={s} />}</MemberFrame>;
@@ -53,6 +54,7 @@ function PassPage({ session }: { session: MemberSession | null }) {
   const sub = passOf(me);
   const active = isActive(me);
   const v = passVisits(me);
+  const levels = active ? passVisitsFrom(me.passVisits) : null;
   const pending = me.pendingPayment;
 
   if (target) {
@@ -66,8 +68,8 @@ function PassPage({ session }: { session: MemberSession | null }) {
   }
 
   const choices = active
-    ? upgrades.map(u => ({ key: u.tier, label: u.label, visits: u.visits ?? null, amount: u.differenceTzs, kind: 'upgrade' as const }))
-    : passes.map(p => ({ key: p.key, label: p.label, visits: p.visitCap ?? p.visits ?? null, amount: p.price, kind: 'subscribe' as const }));
+    ? upgrades.map(u => ({ key: u.tier, label: u.label, visits: u.visits ?? null, levels: visitsByLevelFrom(u.visitsByLevel), amount: u.differenceTzs, kind: 'upgrade' as const }))
+    : passes.map(p => ({ key: p.key, label: p.label, visits: p.visitCap ?? p.visits ?? null, levels: visitsByLevelFrom(p.visitsByLevel), amount: p.price, kind: 'subscribe' as const }));
 
   const proceed = () => {
     const c = choices.find(x => x.key === choice);
@@ -98,7 +100,7 @@ function PassPage({ session }: { session: MemberSession | null }) {
                   </span>
                 </div>
                 {sub.expiresAt && <p className={muted}>{fmt(t('member.pass.endsOn'), { date: formatDate(sub.expiresAt, locale) })}</p>}
-                {v && (v.cap != null
+                {levels ? <p data-testid="member-pass-levels">{leftText(levels, t)}</p> : v && (v.cap != null
                   ? <p className="tabular-nums">{fmt(t('member.pass.visits'), { used: v.used, cap: v.cap })}</p>
                   : <p className="tabular-nums">{fmt(t('member.today.visitsUnlimited'), { used: v.used })}</p>)}
               </>
@@ -140,7 +142,7 @@ function PassPage({ session }: { session: MemberSession | null }) {
                         onChange={() => { setChoice(c.key); setChooseError(false); }} data-testid={`member-pass-option-${c.key}`} />
                       <span className="flex flex-col">
                         <strong>{c.label}</strong>
-                        <span className={`text-sm ${muted}`}>{unlimited(c.visits) ? t('member.pass.planUnlimited') : fmt(t('member.pass.planVisits'), { n: c.visits as number })}</span>
+                        <span className={`text-sm ${muted}`}>{c.levels.length ? fmt(t('pv.any'), { list: levelList(c.levels, t) }) : unlimited(c.visits) ? t('member.pass.planUnlimited') : fmt(t('member.pass.planVisits'), { n: c.visits as number })}</span>
                       </span>
                     </span>
                     <strong className="tabular-nums">

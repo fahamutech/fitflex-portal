@@ -5,6 +5,7 @@ import { useApp } from '../../providers';
 import { Alert, Button, Spinner } from '@/components/shared';
 import { Notice, SignedOutNotice, WebCheckinFrame } from '@/components/web-checkin-frame';
 import { WEB_QR_CHECKIN } from '@/lib/flags';
+import { dropText, timesText, usedUpText } from '@/lib/pass-visits';
 import { fmt } from '@/lib/vendor';
 import {
   CHECKIN_ROUTES, ERROR_KEYS, clearAll, confirmCheckin, getQ, getSessionToken, newIdempotencyKey, previewCheckin, setOutcome,
@@ -77,7 +78,7 @@ function Confirm() {
       setView({ kind: 'error', code: r.code });
       return;
     }
-    setOutcome({ kind: 'error', code: r.code });
+    setOutcome({ kind: 'error', code: r.code, passVisits: r.passVisits, passLevel: r.passLevel });
     router.replace(CHECKIN_ROUTES.done);
   }
 
@@ -126,11 +127,12 @@ function Confirm() {
       {p.eligible ? (
         <div className="space-y-1 text-sm text-[var(--color-fg-secondary)]" data-testid="web-checkin-eligible">
           <p>{t('web.checkin.confirm.eligible')}</p>
-          {p.visitsLeft !== null && <p className="font-medium text-[var(--color-fg-primary)]" data-testid="web-checkin-visits-left">{fmt(t('web.checkin.confirm.visitsLeft'), { n: p.visitsLeft })}</p>}
+          {p.visitsLeft !== null && <p className="font-medium text-[var(--color-fg-primary)]" data-testid="web-checkin-visits-left">{p.passVisits ? fmt(t('pv.here'), { times: timesText(p.visitsLeft, t) }) : fmt(t('web.checkin.confirm.visitsLeft'), { n: p.visitsLeft })}</p>}
+          {p.drop && <Alert tone="warning"><span data-testid="web-checkin-drop">{dropText(p.drop, t)}</span></Alert>}
         </div>
       ) : (
         <div className="space-y-2" data-testid="web-checkin-ineligible">
-          <Alert tone="warning"><span data-testid="web-checkin-reason" data-code={p.reason ?? 'unknown'}>{t(ERROR_KEYS[p.reason ?? 'unknown'])}</span></Alert>
+          <Alert tone="warning"><span data-testid="web-checkin-reason" data-code={p.reason ?? 'unknown'}>{p.reason === 'visits_exhausted' && p.passVisits ? usedUpText(p.passVisits, p.passLevel, t) : t(ERROR_KEYS[p.reason ?? 'unknown'])}</span></Alert>
           <p className="break-words text-sm text-[var(--color-fg-tertiary)] [overflow-wrap:anywhere]">{p.reason === null || p.reason === 'unknown' ? `${t('web.checkin.confirm.cannot')} ` : ''}{t('web.checkin.confirm.buyHint')}</p>
         </div>
       )}

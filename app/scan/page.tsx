@@ -6,6 +6,7 @@ import { api, ApiError, CheckInResult, Gym } from '@/lib/api';
 import { Button, Card, CardHeader, CardContent, Badge, PageHeader, Alert, Input, Field, Select } from '@/components/shared';
 import { MessageKey } from '@/lib/i18n';
 import { sellableFrom } from '@/lib/pass-tiers';
+import { leftText, passVisitsFrom, usedUpText } from '@/lib/pass-visits';
 import { QrScanner, type QrScannerState } from '@/components/qr-scanner';
 import { isEventTicketPayload } from '@/lib/events-ops';
 import { useGymPassFormat } from '@/components/gym-pass-shared';
@@ -154,7 +155,7 @@ export default function ScanPage() {
         setLast(r);
         stopCamera();
       } else {
-        setLast({ ok: false, failure: refusalCode(r) ?? 'unknown' });
+        setLast({ ok: false, failure: refusalCode(r) ?? 'unknown', passVisits: r?.passVisits, passLevel: r?.passLevel });
       }
       setResultSeq(n => n + 1);
     } catch (e) {
@@ -163,7 +164,8 @@ export default function ScanPage() {
         setProblem(null);
         const code = refusalCode(e.body) ?? `http_${e.status}`;
         if (code === 'gym_required') { setGymRequired(true); setGymId(''); stopCamera(); }
-        setLast({ ok: false, failure: code });
+        const body = e.body as Partial<CheckInResult> | null;
+        setLast({ ok: false, failure: code, passVisits: body?.passVisits, passLevel: body?.passLevel });
         setResultSeq(n => n + 1);
       } else {
         setLast(null);
@@ -177,7 +179,11 @@ export default function ScanPage() {
 
   const failureCode  = last && !last.ok ? (last.failure ?? 'unknown') : null;
   const knownFailure = failureCode ? FAILURE_KEYS[failureCode] : undefined;
-  const failureMsg   = failureCode ? t(knownFailure ?? 'scan.fail.unknown') : '';
+  // A pass that opens every gym level: what is left at each one, after a visit or when this gym's level is used up.
+  const passVisits   = passVisitsFrom(last?.passVisits);
+  const failureMsg   = !failureCode ? ''
+    : failureCode === 'visits_exhausted' && passVisits ? usedUpText(passVisits, last?.passLevel, t, 'they')
+    : t(knownFailure ?? 'scan.fail.unknown');
 
   return (
     <div className="space-y-6">
@@ -259,6 +265,7 @@ export default function ScanPage() {
                     <User aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
                     {last.checkin.memberPublicId ?? last.checkin.memberId}
                   </div>
+                  {passVisits && <p data-testid="scan-pass-left">{leftText(passVisits, t, 'they')}</p>}
                 </div>
               )}
               {!last.ok && failureMsg && (
