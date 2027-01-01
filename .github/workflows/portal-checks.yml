@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   e2e:
@@ -108,3 +108,14 @@ jobs:
   # The backend is the fitflex-functions branch with the SAME NAME as this portal branch when one exists (a change that
   # spans both repos is tested together), otherwise release-candidate. Nothing in this module charges or restricts a partner.
   # The gym directory (Phase 2) runs here too: same backend checkout, its own database, GYM_DIRECTORY on.
+
+      - name: Keep the pictures on a branch of their own
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" && find portal/test-results -name '*.png' -exec cp {} "$RUNNER_TEMP/out/" \;
+          cd "$RUNNER_TEMP/out" && git init -q -b shots-results/lipa-namba
+          git config user.name shots && git config user.email shots@users.noreply.github.com
+          git add -A && git commit -qm "Pictures of the Lipa Namba screens"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:shots-results/lipa-namba

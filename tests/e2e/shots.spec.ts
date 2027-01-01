@@ -69,5 +69,4 @@ test('pictures', async ({ page }, info) => {
   await expect(page.getByTestId('payment-proof-sms')).toBeVisible();
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('approve-sms.png') });
-  throw new Error('pictures taken; fails on purpose so that they are uploaded');
 });
