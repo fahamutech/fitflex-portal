@@ -42,9 +42,10 @@ jobs:
       # Public gym page /g from a gym's printed QR (src/lib/flags.ts WEB_GYM_PROFILE). Off unless the repository
       # variable is exactly 'true'. Needs the server's WEB_GYM_PROFILE + QR_HMAC_SECRET.
       NEXT_PUBLIC_WEB_GYM_PROFILE: ${{ vars.NEXT_PUBLIC_WEB_GYM_PROFILE || 'false' }}
-      # A gym's own payment QR, linked by staff on the admin gyms page (src/lib/flags.ts GYM_PAYMENT_QR). Off unless the
-      # repository variable is exactly 'true'. Needs the server's GYM_PAYMENT_QR.
-      NEXT_PUBLIC_GYM_PAYMENT_QR: ${{ vars.NEXT_PUBLIC_GYM_PAYMENT_QR || 'false' }}
+      # A gym's own payment QR, linked by staff on the admin gyms page (src/lib/flags.ts GYM_PAYMENT_QR). On (owner,
+      # 2027-01-01, for the testers' trial); set the repository variable to false to switch it off. The server's
+      # GYM_PAYMENT_QR decides: while it is off, the dialog says so and nothing is linked.
+      NEXT_PUBLIC_GYM_PAYMENT_QR: ${{ vars.NEXT_PUBLIC_GYM_PAYMENT_QR || 'true' }}
       # Browser check-in from that page (src/lib/flags.ts WEB_QR_CHECKIN): "Visit this gym", PIN sign-in, confirm.
       # Off unless the repository variable is exactly 'true'. Needs NEXT_PUBLIC_WEB_GYM_PROFILE and the server's
       # WEB_QR_CHECKIN + QR_HMAC_SECRET + IDENTITY_V2 + V2_PIN_LOGIN.
