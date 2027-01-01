@@ -43,6 +43,13 @@ export const WEB_GYM_PROFILE = process.env.NEXT_PUBLIC_WEB_GYM_PROFILE === 'true
 export const GYM_PAYMENT_QR = process.env.NEXT_PUBLIC_GYM_PAYMENT_QR === 'true';
 
 /**
+ * Shop orders collected at a gym: "Parcels" for the gym's owner and front desk (/owner/parcels), and a notice's button that
+ * leads there. Off, the nav item is absent and the page is the not-found page (no request). A buyer's code and "the gym
+ * confirms" on a seller's order show only when the server sends them (GYM_PARCELS there). Default off.
+ */
+export const GYM_PARCELS = process.env.NEXT_PUBLIC_GYM_PARCELS === 'true';
+
+/**
  * Browser gym check-in from the gym's QR code (/g/signin, /g/confirm, /g/done; backend functions#284): the "Visit this
  * gym" button on the public gym page starts PIN sign-in, a preview and an explicit confirmation. Off, the button stays
  * disabled, the three routes show the not-available state and no request is made. The server has its own
