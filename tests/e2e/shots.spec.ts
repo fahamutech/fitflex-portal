@@ -1,6 +1,5 @@
 import { expect, test, Page } from '@playwright/test';
 import QRCode from 'qrcode';
-import { messages } from '../../src/lib/i18n';
 
 // The transaction ID a member typed on an older payment request (slice A3, functions#188) is still shown to staff.
 // Until AzamPay is live members pay the Lipa Namba by hand again and send an SMS, a receipt or the ID (owner's decision,
@@ -66,7 +65,7 @@ test('pictures', async ({ page }, info) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await openPayments(page, { proofKind: 'sms', memberReference: 'QGH7XK2L9P' }, { smsText: 'QGH7XK2L9P Imethibitishwa. TSh 50,000.00 imelipwa kwa FITFLEX (MFANO) tarehe 2/1/27. […]', reference: 'QGH7XK2L9P', amountTzs: 50000, amountMatches: false }, 'sw');
   await 
-  await page.getByTitle(messages.sw['payments.approve' as keyof typeof messages.sw]).first().click();
+  await page.getByTestId('payment-approve').first().click();
   await expect(page.getByTestId('payment-proof-sms')).toBeVisible();
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('approve-sms.png') });
