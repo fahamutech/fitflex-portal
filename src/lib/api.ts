@@ -26,7 +26,7 @@ export interface PartnerPersonalDetails {
  * when the server has PORTAL_PUBLIC_URL set.
  */
 /** A payment QR linked to a gym (admin). The merchant number itself is never returned, only its last 4 digits. */
-export interface GymPaymentQrCode { id: string; merchantName: string | null; last4: string | null; linkedAt: string; linkedBy: string | null }
+export interface GymPaymentQrCode { id: string; merchantName: string | null; last4: string | null; /** Whose QR staff say it is ('M-Pesa', 'CRDB Bank'); absent on an older server. */ provider?: string | null; linkedAt: string; linkedBy: string | null }
 export interface GymEntranceQr { gymId: string; gymName: string; payload: string; webUrl?: string }
 
 export class ApiError extends Error {
@@ -1217,6 +1217,9 @@ export const api = {
   /** Link the scanned payment QR to this gym; `qr` is the scanned text, which the server does not keep. */
   adminLinkGymPaymentQr: (token: string, gymId: string, qr: string) =>
     request<{ code: GymPaymentQrCode; already: boolean }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs`, { method: 'POST', body: JSON.stringify({ qr }) }, token),
+  /** Say whose QR it is; null clears it. */
+  adminNameGymPaymentQr: (token: string, gymId: string, id: string, provider: string | null) =>
+    request<{ code: GymPaymentQrCode }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ provider }) }, token),
   adminUnlinkGymPaymentQr: (token: string, gymId: string, id: string) =>
     request<{ ok: true }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   /** Name one of the gym's owners as its payout owner, or clear it with null. Audited; stored even while GYM_PAYOUT_OWNER is off. */

@@ -8,7 +8,7 @@ const API = process.env.FITFLEX_API_URL || 'http://localhost:3000';
 const en = messages.en;
 const GYM = { id: 'gym_001', name: 'Iron Temple', tier: 'standard', location: 'Mikocheni', perVisitRate: 0, commissionRate: 0, status: 'active', verified: true };
 const ADMIN = { id: 'adm_1', userType: 'admin', email: 'one@fitflex.test' };
-const CODE = { id: 'gpq_1', merchantName: 'IRON TEMPLE GYM', last4: '5678', linkedAt: '2027-01-02T09:00:00.000Z', linkedBy: 'Asha' };
+const CODE = { id: 'gpq_1', merchantName: 'IRON TEMPLE GYM', last4: '5678', provider: null as string | null, linkedAt: '2027-01-02T09:00:00.000Z', linkedBy: 'Asha' };
 const SCANNED = '000201-made-up-scan';
 const VISIT = '/admin/kyc?case=case_1';
 type Reply = { status?: number; json: unknown };
@@ -24,7 +24,7 @@ const KYC_CASE = {
 };
 
 async function open(page: Page, { user = ADMIN as Record<string, unknown>, codes = [] as unknown[], onLink = (): Reply => ({ json: { code: CODE, already: false } }), path: at = '/admin/gyms' } = {}) {
-  const calls: string[] = []; const sent: unknown[] = []; let list = codes;
+  const calls: string[] = []; const sent: unknown[] = []; const named: unknown[] = []; let list = codes;
   await page.addInitScript(u => { localStorage.setItem('locale', 'en'); localStorage.setItem('token', 'tok'); localStorage.setItem('user', JSON.stringify(u)); }, user);
   await page.context().route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, route => route.abort());
   const routes: Record<string, unknown> = { 'GET /admin/gyms': [GYM], 'GET /admin/gym-owners': [], 'GET /admin/trainers': [], 'GET /admin/kyc/cases': [], 'GET /admin/kyc/cases/case_1': KYC_CASE };
@@ -34,6 +34,11 @@ async function open(page: Page, { user = ADMIN as Record<string, unknown>, codes
       calls.push(key);
       if (req.method() === 'GET') return route.fulfill({ json: { codes: list, max: 10 } });
       if (req.method() === 'DELETE') { list = []; return route.fulfill({ json: { ok: true } }); }
+      if (req.method() === 'PATCH') {
+        const body = JSON.parse(req.postData() || '{}'); named.push(body);
+        list = list.map(c => ({ ...(c as typeof CODE), provider: body.provider }));
+        return route.fulfill({ json: { code: list[0] } });
+      }
       sent.push(JSON.parse(req.postData() || '{}'));
       const r = onLink();
       if ((r.status ?? 200) === 200) list = [CODE];
@@ -43,7 +48,7 @@ async function open(page: Page, { user = ADMIN as Record<string, unknown>, codes
   });
   await page.goto(at);
   await expect(page.getByText('Iron Temple').first()).toBeVisible();
-  return { calls, sent };
+  return { calls, sent, named };
 }
 const linkWithReader = async (page: Page) => {
   await page.getByTestId('payment-qr-reader').fill(SCANNED);
@@ -64,7 +69,7 @@ test.describe('payment QR: flag on', () => {
     await page.getByTestId('payment-qr-row-gym_001').click();
     await expect(page.getByTestId('payment-qr-none')).toHaveText(en['payQr.none']);
     await linkWithReader(page);
-    await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.done']);
+    await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.doneChoose']);
     await expect(page.getByTestId('payment-qr-list')).toContainText('IRON TEMPLE GYM, ends in 5678');
     await expect(page.getByTestId('payment-qr-list')).toContainText('by Asha');
     await expect(page.getByTestId('payment-qr-reader')).toHaveValue('');
@@ -88,6 +93,35 @@ test.describe('payment QR: flag on', () => {
     await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.failed']);
   });
 
+  test('whose QR it is: chosen once, shown first, and changed later to one that is not on the list', async ({ page }) => {
+    const { named } = await open(page, { codes: [CODE] });
+    await page.getByTestId('payment-qr-row-gym_001').click();
+    await page.getByLabel(en['payQr.whose']).selectOption('M-Pesa');
+    await expect(page.getByTestId('payment-qr-provider-gpq_1')).toHaveText('M-Pesa');
+    await expect(page.getByLabel(en['payQr.whose'])).toHaveCount(0);
+    await page.getByTestId('payment-qr-change-gpq_1').click();
+    await page.getByLabel(en['payQr.whose']).selectOption('other');
+    await page.getByLabel(en['payQr.otherName']).fill('Mkombozi Bank');
+    await page.getByRole('button', { name: en['payQr.save'], exact: true }).click();
+    await expect(page.getByTestId('payment-qr-provider-gpq_1')).toHaveText('Mkombozi Bank');
+    expect(named).toEqual([{ provider: 'M-Pesa' }, { provider: 'Mkombozi Bank' }]);
+  });
+
+  test('a QR the server already named is linked without asking', async ({ page }) => {
+    await open(page, { onLink: () => ({ json: { code: { ...CODE, provider: 'CRDB Bank' }, already: false } }) });
+    await page.getByTestId('payment-qr-row-gym_001').click();
+    await linkWithReader(page);
+    await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.done']);
+  });
+
+  test('on a phone only the camera is offered, not the hand-held scanner', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { path: VISIT });
+    await page.getByTestId('payment-qr-row-gym_001').click();
+    await expect(page.getByTestId('payment-qr-scan')).toBeVisible();
+    await expect(page.getByTestId('payment-qr-reader')).toBeHidden();
+  });
+
   test('removing asks first', async ({ page }) => {
     const { calls } = await open(page, { codes: [CODE] });
     await page.getByTestId('payment-qr-row-gym_001').click();
@@ -104,7 +138,7 @@ test.describe('payment QR: flag on', () => {
     await expect(row.getByTestId('kyc-site-visit')).toBeVisible();
     await row.getByRole('button', { name: 'Payment QR: Iron Temple' }).click();
     await linkWithReader(page);
-    await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.done']);
+    await expect(page.getByTestId('payment-qr-notice')).toHaveText(en['payQr.doneChoose']);
     expect(sent).toEqual([{ qr: SCANNED }]);
   });
 
