@@ -1,5 +1,5 @@
 'use client';
-// "Payment QR" on the admin gyms page (NEXT_PUBLIC_GYM_PAYMENT_QR): FitFlex staff scan the payment QR on a gym's counter
+// "Payment QR" on the admin gyms page, and beside "Record visit" in partner verification (NEXT_PUBLIC_GYM_PAYMENT_QR): FitFlex staff scan the payment QR on a gym's counter
 // during a visit and link it to that gym, so that members can check in with it in the app.
 // Backend: GET/POST /admin/gyms/:gymId/payment-qrs, DELETE …/:id (fitflex-functions docs/gym-payment-qr.md).
 // The scanned text is sent once to the server and never shown, stored or logged here.
@@ -18,18 +18,21 @@ import type { GymQrSubject } from './gym-entrance-qr';
 const ERRORS = ['not_payment_qr', 'payment_qr_damaged', 'payment_qr_one_time', 'payment_qr_linked_elsewhere', 'too_many_payment_qrs', 'feature_disabled'];
 type Notice = { tone: 'success' | 'info' | 'error'; text: string } | null;
 
-/** Admin gyms table: an icon button that opens the dialog. Renders nothing when the admin may not use it. */
-export function GymPaymentQrRowAction({ gym, onOpen }: { gym: GymQrSubject; onOpen: (g: GymQrSubject) => void }) {
+/**
+ * Opens the dialog: an icon in the admin gyms table, or a labelled button (`labelled`) beside "Record visit", where staff
+ * are standing at the gym. Renders nothing when the admin may not use it.
+ */
+export function GymPaymentQrRowAction({ gym, onOpen, labelled = false }: { gym: GymQrSubject; onOpen: (g: GymQrSubject) => void; labelled?: boolean }) {
   const { t, user, hasPermission } = useApp();
   if (!GYM_PAYMENT_QR || user?.userType !== 'admin' || !hasPermission('gyms')) return null;
   return (
     <Button
-      variant="ghost" size="sm" className="min-h-11 min-w-11"
-      title={t('payQr.action')} aria-label={`${t('payQr.action')}: ${gym.name}`}
+      type="button" variant={labelled ? 'secondary' : 'ghost'} size="sm" className={labelled ? undefined : 'min-h-11 min-w-11'}
+      title={labelled ? undefined : t('payQr.action')} aria-label={`${t('payQr.action')}: ${gym.name}`}
       onClick={(e) => { e.stopPropagation(); onOpen(gym); }}
       data-testid={`payment-qr-row-${gym.id}`}
     >
-      <WalletCards aria-hidden="true" className="h-4 w-4" />
+      <WalletCards aria-hidden="true" className="h-4 w-4" />{labelled && t('payQr.action')}
     </Button>
   );
 }
