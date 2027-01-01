@@ -539,6 +539,24 @@ test.describe('member portal, flag on', () => {
     await expect(page.getByTestId('member-event-qr').locator('svg')).toBeVisible();
   });
 
+  test('events: a class shows its sessions with time and places left, and the ticket says when the person is checked in', async ({ page }) => {
+    const spin = { ...EVENT, id: 'ev2', title: 'Sunrise spinning', type: 'indoor_cycling', distancesM: [] };
+    await setup(page, {
+      'GET /events/options': ok({ discovery: true, registration: true, payment: 'provider', consentTextVersion: 'v3', moreTypes: ['meetup', 'indoor_cycling'] }),
+      'GET /events': ok({ items: [spin] }),
+      'GET /events/ev2': ok({ ...spin, categories: [{ id: 's1', name: 'Early session', distanceM: null, startsAt: '2030-11-22T03:30:00.000Z', remaining: 4, availability: 'open', ticketTypes: [{ id: 'tt1', name: 'Entry', priceTzs: 0, availability: 'open' }] }] }),
+      'GET /me/event-tickets': ok({ items: [{ registrationId: 'reg2', displayCode: 'B3T9', state: 'active', event: spin, category: { name: 'Early session' }, doorCheckIn: true, kit: { state: 'collected' } }] }),
+    });
+    await page.goto('/m/events/');
+    await expect(page.getByTestId('member-event-ev2')).toContainText('Indoor cycling');
+    await page.getByTestId('member-event-ev2').click();
+    await expect(page.getByTestId('member-event-detail')).toContainText('Choose a session and ticket');
+    await expect(page.getByTestId('member-event-detail')).toContainText('4 left');
+    await expect(page.getByTestId('member-event-detail')).not.toContainText(' km');
+    await page.getByTestId('member-events-tab-tickets').click();
+    await expect(page.getByTestId('member-event-door-reg2')).toHaveText('You\'re checked in');
+  });
+
   test('events: nothing is registered on the web while the server\'s event payments are off', async ({ page }) => {
     const h = await setup(page, { 'GET /events/options': ok({ discovery: true, registration: true, payment: 'none' }) });
     await page.goto('/m/events/');

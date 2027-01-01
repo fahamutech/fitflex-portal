@@ -24,7 +24,7 @@ export interface OfflineDeviceRow {
 export type RawSnapshotRow = Record<string, unknown>;
 export interface SnapshotHeader {
   snapshotSeq: number; takenAt: string; serverTime: string; validUntil: string;
-  event: { status: string; timezone: string; kitProvided: boolean };
+  event: { status: string; timezone: string; kitProvided: boolean; /** The scan means "this person is here" (an added type without a kit). */ doorCheckIn?: boolean };
   collectionPoints: Array<{ id: string; name: string }>; categories: Array<{ id: string; name: string }>; rowCount: number;
 }
 export interface SnapshotPage { header: SnapshotHeader; rows: RawSnapshotRow[]; removed?: string[]; nextCursor?: string | null }

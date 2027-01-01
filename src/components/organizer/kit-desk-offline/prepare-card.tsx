@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Download, HardDrive } from 'lucide-react';
 import { fmt } from '@/lib/events';
+import { isDoorCheckIn, withWords } from '@/lib/events-types';
 import { s7CodeKey } from '@/lib/events-s7';
 import type { EventDocument } from '@/lib/api';
 import { Alert, Button, Card, CardContent, Field, Input, Select } from '@/components/shared';
@@ -14,7 +15,9 @@ import { useApp } from '../../../../app/providers';
 export function PrepareCard({ doc, desk, canSetBlock, staffName, userId, role, readOnly }: {
   doc: EventDocument | null; desk: KitDeskApi; canSetBlock: boolean; staffName: string | null; userId: string | null; role: string | null; readOnly: boolean;
 }) {
-  const { t } = useApp();
+  const { t: plain } = useApp();
+  const door = isDoorCheckIn(doc);
+  const t = withWords(plain, door ? 'door' : null);
   const points = (doc?.collectionPoints ?? []).filter(p => !!p.id) as Array<{ id: string; name: string }>;
   const [label, setLabel] = useState('');
   const [pointId, setPointId] = useState(points.length === 1 ? points[0].id : '');
@@ -82,7 +85,7 @@ export function PrepareCard({ doc, desk, canSetBlock, staffName, userId, role, r
         </div>
 
         {/* §3.15 the bib block */}
-        <fieldset className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3" data-testid="offline-bib-block">
+        {!door && <fieldset className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-secondary)] p-3" data-testid="offline-bib-block">
           <legend className="px-1 text-sm font-medium text-[var(--color-fg-secondary)]">{t('organizer.kitOffline.prepare.bibBlock')}</legend>
           {!canSetBlock
             ? <p className="text-sm text-[var(--color-fg-quaternary)]" data-testid="offline-bib-none">{t('organizer.kitOffline.prepare.bibNone')}</p>
@@ -116,7 +119,7 @@ export function PrepareCard({ doc, desk, canSetBlock, staffName, userId, role, r
                 )}
               </>
             )}
-        </fieldset>
+        </fieldset>}
 
         {desk.persisted === false && <p className="flex items-start gap-2 text-sm text-[var(--color-warning-800)]" data-testid="offline-persist-warning"><HardDrive aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{t('organizer.kitOffline.prepare.storage')}</p>}
         {desk.progress && <p role="status" className="text-sm text-[var(--color-fg-secondary)]" data-testid="offline-progress">{fmt(t('organizer.kitOffline.prepare.progress'), { done: desk.progress.done, total: desk.progress.total || desk.progress.done })}</p>}

@@ -1581,6 +1581,9 @@ export const api = {
   /** submit · withdraw · cancel {reason, note{en,sw}} · complete · archive → { status }. */
   organizerEventAction: (token: string, id: string, action: EventOrganizerAction, body?: { reason?: string; note?: Bilingual }) =>
     request<{ status: EventStatus }>(`/organizer/events/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body ?? {}) }, token),
+  /** A new draft with the same details; every date moves with the start. No `startsAt`: the next free week, same day and time. */
+  copyOrganizerEvent: (token: string, id: string, body: { startsAt?: string } = {}) =>
+    request<{ id: string; version: number; startsAt: string | null }>(`/organizer/events/${encodeURIComponent(id)}/copy`, { method: 'POST', body: JSON.stringify(body) }, token),
   deleteOrganizerEvent: (token: string, id: string) => request<null>(`/organizer/events/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   organizerEventChanges: (token: string, id: string, cursor?: string | null) =>
     request<EventsPage<EventChange>>(`/organizer/events/${encodeURIComponent(id)}/changes${qs({ cursor })}`, {}, token),
@@ -1641,7 +1644,7 @@ export const api = {
 
   // ─── Events S3 (spec events-s3-registration-and-orders §3.10, §3.13; D18, D19) ───
   /** Public discovery (S2 §14.1): the corporate event picker lists open events. */
-  publicEvents: (query: { availability?: string; q?: string; cursor?: string | null; limit?: number } = {}, token?: string) =>
+  publicEvents: (query: { moreTypes?: 1; availability?: string; q?: string; cursor?: string | null; limit?: number } = {}, token?: string) =>
     request<EventsPage<EventSummary>>(`/events${qs(query)}`, {}, token),
   publicEvent: (idOrSlug: string, token?: string) => request<PublicEventDetail>(`/events/${encodeURIComponent(idOrSlug)}`, {}, token),
   /** Dry run of a corporate roster (§3.10): nothing is written. */
@@ -4658,7 +4661,9 @@ export interface ExerciseOptions {
 export type Bilingual = { en: string; sw: string };
 export type OrganizerStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'suspended';
 export type OrganizerRole = 'owner' | 'admin' | 'ops' | 'finance' | 'timing';
-export type EventType = 'road' | 'trail' | 'fun' | 'charity' | 'virtual';
+export type EventType = 'road' | 'trail' | 'fun' | 'charity' | 'virtual'
+  // Beyond running races (src/lib/events-types.ts): only while the server lists them in `moreTypes`.
+  | 'meetup' | 'indoor_cycling' | 'group_workout' | 'jog_walk' | 'cycling' | 'hiking';
 export type EventStatus = 'draft' | 'submitted' | 'published' | 'registration_closed' | 'in_progress' | 'completed' | 'cancelled' | 'archived';
 export type EventAvailability = 'open' | 'closing_soon' | 'sold_out' | 'closed' | 'not_yet_open' | 'cancelled' | 'in_progress' | 'completed';
 export type RefundPolicyPreset = 'no_refund' | 'refund_until_close' | 'full_until_days' | 'tiered' | 'custom';
@@ -4691,6 +4696,8 @@ export interface EventsOptions {
   waitlist?: { enabled: boolean; offerHours?: number; maxActivePerUser?: number };
   analytics?: { enabled: boolean };
   payments?: { blockedReason: null | 'second_approver_off' | 'no_ticket_secret' | 'flag_off' };
+  /** The event types beyond running races this server offers (its EVENTS_MORE_TYPES); absent while that is off. Also the switch for copying an event. */
+  moreTypes?: string[];
 }
 /** D33: the two payout schedules an event may choose (S5 §3). */
 export type PayoutSchedule = 'biweekly' | 'monthly';
@@ -4717,7 +4724,7 @@ export interface EventTicketType {
   saleOpensAt: string | null; saleClosesAt: string | null; minPerOrder: number; maxPerOrder: number; availability?: EventAvailability;
 }
 export interface EventCategory {
-  id?: string; name: string; distanceM: number; startsAt: string | null; capacity: number | null; availability?: EventAvailability;
+  id?: string; name: string; /** Null for a type without a distance (class, meet-up). */ distanceM: number | null; startsAt: string | null; capacity: number | null; availability?: EventAvailability;
   remaining?: number | null; eligibility: Bilingual | null; minAge: number | null; ticketTypes: EventTicketType[];
 }
 export interface EventCollectionPoint {
@@ -4974,7 +4981,7 @@ export type KitResult = 'valid' | 'already_collected' | 'wrong_event' | 'revoked
 export type KitWarning = 'bib_missing' | 'kit_size_missing' | 'outside_collection_window' | 'bib_changed_after_collection' | 'claim_pending';
 /** The masked card: first name + last initial, never contact data. */
 export interface KitCard {
-  displayName: string; ticketCode: string; categoryName: string; distanceM: number; ticketTypeName: string; teamName: string | null;
+  displayName: string; ticketCode: string; categoryName: string; distanceM: number | null; ticketTypeName: string; teamName: string | null;
   bibNumber: string | null; kitSize: string | null;
   kit: { state: KitState; collectedAt?: string | null; collectionPointName?: string | null };
   payment: 'paid' | 'unpaid' | 'refunded';
