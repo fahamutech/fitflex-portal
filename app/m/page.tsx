@@ -5,6 +5,7 @@ import { QrCode } from 'lucide-react';
 import { useApp } from '../providers';
 import { LoadError, Loading, MemberFrame, PageTitle, card, ghostBtn, linkCls, muted, primaryBtn } from '@/components/member/member-frame';
 import { fmt, isActive, nameOf, passOf, passVisits, tierLabel } from '@/components/member/member-shared';
+import { leftText, passVisitsFrom } from '@/lib/pass-visits';
 import { eatToday, formatDate, formatSlot, formatTzs, MEMBER_ROUTES, memberApi, type Checkin, type MeResponse, type Pass, type ShopOrder, type TrainerBooking } from '@/lib/member-api';
 
 export default function MemberTodayPage() {
@@ -41,6 +42,7 @@ function Today() {
   const active = isActive(me);
   const v = passVisits(me);
   const cap = v?.cap ?? null;
+  const levels = active ? passVisitsFrom(me.passVisits) : null;
   const pending = me.pendingPayment;
   const name = nameOf(me);
 
@@ -53,7 +55,7 @@ function Today() {
           {sub && active ? (
             <>
               <p className="text-3xl font-black">{tierLabel(sub.tier, passes)}</p>
-              {v && cap != null ? (
+              {levels ? <p className="text-lg font-semibold" data-testid="member-today-levels">{leftText(levels, t)}</p> : v && cap != null ? (
                 <>
                   <p className="text-lg font-semibold tabular-nums">{fmt(t('member.today.visitsLeft'), { left: Math.max(0, cap - v.used), cap })}</p>
                   <div className="h-2 rounded-full bg-[#1e293b]" aria-hidden="true">

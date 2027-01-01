@@ -1,6 +1,7 @@
 // Thin client for the bfast-functions backend.
 
 import { MEMBER_PORTAL, TRAINER_PORTAL } from './flags';
+import type { PassVisits } from './pass-visits';
 
 // Set by next.config.mjs, which refuses to build or start without it (config/environment.mjs). Never defaulted to the live
 // backend: if it were ever missing, requests would go nowhere rather than to production.
@@ -2011,6 +2012,9 @@ export interface CheckInResult {
   idempotent?: boolean;
   /** GYM_CUSTOM_PASSES: the custom pass the visit was made with (name, category and dates only), null for any other visit; absent while the server flag is off. */
   pass?: { name: string | null; category: string | null; expiresAt: string | null; daysLeft: number | null; status: string } | null;
+  /** PASS_ALL_GYMS: what the member's pass has left at each gym level (also with visits_exhausted, beside the level of this gym). */
+  passVisits?: PassVisits;
+  passLevel?: string | null;
 }
 
 export interface Gym {
@@ -2141,6 +2145,8 @@ export interface SubscriptionTierConfig {
   /** -1 = unlimited; a whole number above zero = visits a month. Null (not set): the tier isn't sold and holders can't check in. */
   visits: number | null;
   gymAccess: string;
+  /** PASS_ALL_GYMS: the pass opens every gym level, out of this total, at most so many visits a month and so many at Luxury. FitFlex staff only. */
+  allGyms?: { budget: number | null; maxVisits: number | null; maxLuxury?: number | null } | null;
 }
 
 export interface PayoutBandConfig {

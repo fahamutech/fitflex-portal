@@ -5,6 +5,7 @@
 import { API_BASE } from './api';
 import { normaliseError, type CheckinCode } from './web-checkin';
 import { clock } from './events';
+import type { PassVisits } from './pass-visits';
 import type { DurationUnit, PassCategory } from './gym-passes';
 
 export const MEMBER_ROUTES = {
@@ -24,11 +25,13 @@ export interface MeResponse {
   user: MemberUser; subscription: Subscription | null; pendingPayment: PaymentRequest | null; pendingPayments?: PaymentRequest[];
   /** Counts for `subscription` (the newest of any kind: a gym plan too). */
   visitsUsed: number; visitCap: number | null;
+  /** A pass that opens every gym level (server switch PASS_ALL_GYMS): visits left at each one. */
+  passVisits?: PassVisits | null;
   /** The two access products side by side; the FitFlex Pass is `fitflexPass` (a gym plan never stands for it). */
   entitlements?: { fitflexPass: Subscription | null; gymSubscriptions?: Subscription[] } | null;
 }
-export interface Pass { id: string; key: string; label: string; price: number; visitCap: number | null; visits?: number | null; gymAccess?: string | null }
-export interface UpgradeOption { tier: string; label: string; monthlyPrice: number; visits?: number | null; differenceTzs: number }
+export interface Pass { id: string; key: string; label: string; price: number; visitCap: number | null; visits?: number | null; gymAccess?: string | null; visitsByLevel?: { level: string; visits: number }[] }
+export interface UpgradeOption { tier: string; label: string; monthlyPrice: number; visits?: number | null; differenceTzs: number; visitsByLevel?: { level: string; visits: number }[] }
 /**
  * GET /payments/options. AzamPay is the only payment method (owner decision 2026-11-17): `provider` is "azampay".
  * `methods` lists the ways a request can be paid now ("mobile_money", "bank", "page"; [] while paying is off); an older
@@ -48,6 +51,8 @@ export interface Gym {
   coordinates?: { lat: number; lng: number } | null; thumbnail?: string | null; thumbnails?: string[]; images?: string[];
   operatingHours?: OperatingHours | null; amenities?: string[]; equipment?: string[]; verified?: boolean;
   rating?: number | null; reviewCount?: number | null;
+  /** PASS_ALL_GYMS: the level a FitFlex Pass visit here counts as (above `tier` when the gym's day price is). */
+  passLevel?: string | null;
 }
 export interface Trainer {
   id: string; displayName: string; photoUrl?: string | null; specialties?: string[]; bio?: string | null; gender?: string | null;

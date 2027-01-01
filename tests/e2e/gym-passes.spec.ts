@@ -454,8 +454,9 @@ test.describe('flag on', () => {
     });
     const seen = await mockOwnerApi(page);
     await page.goto('/owner/memberships');
-    // The Shell redirects (the dev server may be slow to open the target page): the owner page never renders or loads.
-    await expect(page.getByTestId('shell-redirecting')).toBeVisible();
+    // The Shell redirects to the member area: the owner page never renders or loads. Wait for the address, not for the
+    // placeholder shown on the way, which is gone once the redirect is done (the dev server may be slow to open the page).
+    await expect(page).toHaveURL(/\/m\//, { timeout: 30_000 });
     await page.waitForTimeout(1000);
     await expect(page.getByTestId('gp-page')).toHaveCount(0);
     expect(seen.calls.filter(c => c.path.includes('pass-'))).toEqual([]);
