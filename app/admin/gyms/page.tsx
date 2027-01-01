@@ -218,8 +218,11 @@ export default function GymsPage() {
     if (!draft.name?.trim()) errs.name = 'Name is required';
     if (!draft.location?.trim()) errs.location = 'Location is required';
     if (draft.ratePerDay == null || draft.ratePerDay <= 0) errs.ratePerDay = 'Day rate is required';
-    if (draft.ratePerWeek == null || draft.ratePerWeek <= 0) errs.ratePerWeek = 'Week rate is required';
-    if (draft.ratePerMonth == null || draft.ratePerMonth <= 0) errs.ratePerMonth = 'Month rate is required';
+    // A gym that sells only its own passes has no week or month plan; its day price still values a FitFlex Pass visit.
+    if (!draft.ownPassesOnly) {
+      if (draft.ratePerWeek == null || draft.ratePerWeek <= 0) errs.ratePerWeek = 'Week rate is required';
+      if (draft.ratePerMonth == null || draft.ratePerMonth <= 0) errs.ratePerMonth = 'Month rate is required';
+    }
     if (draft.commissionRate == null || draft.commissionRate < 0) errs.commissionRate = 'Commission rate is required';
     const passError = trainerPassError(draft.trainerPass);
     if (passError) errs.trainerPass = passError;
@@ -646,6 +649,9 @@ export default function GymsPage() {
                   <Input type="number" value={draft.ratePerMonth || ''} placeholder="0" onChange={e => { setDraft({ ...draft, ratePerMonth: e.target.value === '' ? 0 : Number(e.target.value) }); setFormErrors(prev => { const { ratePerMonth, ...rest } = prev; return rest; }); }} />
                 </Field>
               </div>
+              {draft.ownPassesOnly && (
+                <p className="text-sm text-[var(--color-fg-tertiary)]">This gym sells only its own passes, so nobody can buy these prices. The day rate is still needed for FitFlex Pass visits; week and month may be empty.</p>
+              )}
               <Field label="Commission %" error={formErrors.commissionRate}>
                 <Input type="number" value={draft.commissionRate || ''} placeholder="0" onChange={e => { setDraft({ ...draft, commissionRate: e.target.value === '' ? 0 : Number(e.target.value) }); setFormErrors(prev => { const { commissionRate, ...rest } = prev; return rest; }); }} />
               </Field>
