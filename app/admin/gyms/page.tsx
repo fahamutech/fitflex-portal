@@ -44,6 +44,11 @@ function gymPayload<T extends Partial<Gym>>(gym: T): T {
   return rest as T;
 }
 
+/** The open gym record reads 0 for the day, week and month prices of a gym that sells only its own passes; the admin row has the stored ones. */
+function withStoredPrices(full: Gym, row: Gym): Gym {
+  return full.ownPassesOnly ? { ...full, ratePerDay: row.ratePerDay, ratePerWeek: row.ratePerWeek, ratePerMonth: row.ratePerMonth } : full;
+}
+
 export default function GymsPage() {
   const { token, user, t } = useApp();
   const [gyms, setGyms]         = useState<Gym[]>([]);
@@ -153,7 +158,7 @@ export default function GymsPage() {
     setSlideIndex(0);
     setDetailImagesLoading(true);
     api.getGym(gym.id, token ?? undefined)
-      .then(full => setDetailGym(current => (current && current.id === gym.id ? { ...current, ...full } : current)))
+      .then(full => setDetailGym(current => (current && current.id === gym.id ? { ...current, ...withStoredPrices(full, gym) } : current)))
       .catch(() => {})
       .finally(() => setDetailImagesLoading(false));
   }
@@ -195,7 +200,7 @@ export default function GymsPage() {
     setEditLoading(true);
     let full: Gym = gym;
     try {
-      full = await api.getGym(gym.id, token ?? undefined);
+      full = withStoredPrices(await api.getGym(gym.id, token ?? undefined), gym);
     } catch {
       // fall back to the slim row; the ImageUpload will just start empty
     } finally {
