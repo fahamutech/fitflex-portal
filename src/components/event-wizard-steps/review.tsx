@@ -20,7 +20,7 @@ export function ReviewStep({ doc, errors, onEdit, permitOnFile, confirmed, setCo
             {problems.map(([path, e]) => (
               <li key={path}>
                 <button type="button" className="text-left underline-offset-4 hover:underline" onClick={() => onEdit(stepOfPath(path), path)} data-testid={`review-problem-${fieldId(path)}`}>
-                  {t(stepKey(stepOfPath(path)))}: {fmt(t(e.key), e.vars ?? {})}
+                  {t(stepKey(stepOfPath(path), doc.type))}: {fmt(t(e.key), e.vars ?? {})}
                 </button>
               </li>
             ))}

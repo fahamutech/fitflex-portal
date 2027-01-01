@@ -8,6 +8,7 @@ import { AlertTriangle, CloudOff, RefreshCw, Send, Wifi } from 'lucide-react';
 import { api, type EventDocument } from '@/lib/api';
 import { EVENTS_MODULE } from '@/lib/flags';
 import { eventDateTime, eventStatusOf, fmt } from '@/lib/events';
+import { isDoorCheckIn, withWords } from '@/lib/events-types';
 import { KIT_ROLES, hasRole } from '@/lib/events-ops';
 import { clockOf } from '@/lib/events-s7';
 import { Alert, Badge, Button, Card, CardContent, PageHeader, Segmented, SkeletonCard } from '@/components/shared';
@@ -28,7 +29,7 @@ import { useApp } from '../../../../app/providers';
 type Tab = 'scan' | 'review' | 'desks';
 
 function Inner() {
-  const { t, token, user, locale } = useApp();
+  const { t: plain, token, user, locale } = useApp();
   const router = useRouter();
   const params = useSearchParams();
   const eventId = params.get('event') ?? '';
@@ -41,6 +42,7 @@ function Inner() {
   const [reloadKey, setReloadKey] = useState(0);
   const desk = useKitDesk({ eventId, token, userId: user?.id ?? null, enabled: !!eventId && EVENTS_MODULE });
   const meta = desk.meta;
+  const t = withWords(plain, (doc ? isDoorCheckIn(doc) : meta?.event?.doorCheckIn) ? 'door' : null);
   useDocumentTitle(`${doc?.title ?? meta?.eventTitle ?? t('organizer.kitOffline.title')} · ${t('organizer.kitOffline.title')}`);
 
   // The event document is read online only; offline the saved header (status, timezone, points) is enough.

@@ -7,6 +7,7 @@ import { AlertTriangle, Camera, CameraOff, CheckCircle2, Info, Search, WifiOff, 
 import { api, ApiError, type EventDocument, type KitCard, type KitCollectionRow, type KitLookupItem, type KitSummary, type KitVerifyResult, type KitWarning, type OrganizerRole } from '@/lib/api';
 import { distanceLabel, errorBody, errorCode, errorKey, eventDateTime, fmt, isFeatureOff, isForbidden } from '@/lib/events';
 import { KIT_ROLES, canOverrideKit, hasRole, isEventTicketPayload, isRateLimited, lookupCard, newIdempotencyKey, retryAfterSeconds } from '@/lib/events-ops';
+import { isDoorCheckIn, withWords } from '@/lib/events-types';
 import type { MessageKey } from '@/lib/i18n';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, EmptyState, Field, Input, Select, SkeletonCard, useToast } from '@/components/shared';
 import { QrScanner, type QrScannerState } from '@/components/qr-scanner';
@@ -40,7 +41,7 @@ const pointKey = (eventId: string) => `fitflex.kit.point.${eventId}`;
 const OPEN_STATUSES = new Set(['published', 'registration_closed', 'in_progress']);
 
 /** The masked card block: name, bib, category, kit size, ticket code. Never contact data. */
-export function KitCardBody({ card, tone }: { card: KitCard; tone: Tone }) {
+export function KitCardBody({ card, tone, door = false }: { card: KitCard; tone: Tone; /** Door check-in: there is no bib to miss. */ door?: boolean }) {
   const { t } = useApp();
   const c = TONE[tone];
   return (
@@ -48,8 +49,8 @@ export function KitCardBody({ card, tone }: { card: KitCard; tone: Tone }) {
       <p className="text-[28px] font-semibold leading-tight [overflow-wrap:anywhere]" data-testid="kit-card-name">{card.displayName}</p>
       {card.bibNumber
         ? <p className="text-5xl font-bold leading-none tracking-tight [overflow-wrap:anywhere]" data-testid="kit-card-bib" aria-label={fmt(t('events.kit.bib'), { number: card.bibNumber })}>{card.bibNumber}</p>
-        : <Badge tone="warning" dot>{t('events.kit.noBib')}</Badge>}
-      <p className="text-sm">{card.categoryName} · {distanceLabel(card.distanceM)} · {card.ticketTypeName}</p>
+        : door ? null : <Badge tone="warning" dot>{t('events.kit.noBib')}</Badge>}
+      <p className="text-sm">{[card.categoryName, distanceLabel(card.distanceM), card.ticketTypeName].filter(Boolean).join(' · ')}</p>
       <p className="text-sm">
         {card.kitSize ? <span data-testid="kit-card-size">{fmt(t('events.kit.size'), { size: card.kitSize })}</span> : null}
         {card.kitSize ? ' · ' : null}<span className="font-mono" data-testid="kit-card-code">{card.ticketCode}</span>
@@ -62,7 +63,10 @@ export function KitDesk({ doc, role, readOnly, onOpenRegistration, embedded = fa
   /** Inside the offline desk page: no link back to itself. */ embedded?: boolean;
   doc: EventDocument; role: OrganizerRole | null; /** Suspended organizer: the desk reads but never writes (AC-B17). */ readOnly: boolean; onOpenRegistration: (registrationId: string) => void;
 }) {
-  const { t, token, locale } = useApp();
+  const { t: plain, token, locale } = useApp();
+  // The same desk checks people in at the door of an event that hands out nothing: only the words change.
+  const door = isDoorCheckIn(doc);
+  const t = withWords(plain, door ? 'door' : null);
   const toast = useToast();
   const options = useEventsOptions();
   const eventId = doc.id;
@@ -383,7 +387,7 @@ export function KitDesk({ doc, role, readOnly, onOpenRegistration, embedded = fa
                       {fmt(t('events.kit.already.body'), { time: shown.collectedAt ? eventDateTime(shown.collectedAt, doc.timezone, locale, doc.timezoneAbbr) : '—', point: shown.collectionPointName ?? '—', name: shown.byFirstName ?? '—' })}
                     </p>
                   )}
-                  {card && (shown.result === 'valid' || shown.result === 'already_collected') && <KitCardBody card={card} tone={view.tone} />}
+                  {card && (shown.result === 'valid' || shown.result === 'already_collected') && <KitCardBody card={card} tone={view.tone} door={door} />}
                   {warnings.length > 0 && (
                     <ul className="flex flex-wrap gap-2" data-testid="kit-warnings">
                       {warnings.map(w => <li key={w}><Badge tone="warning" dot>{t(`events.kit.warn.${w}` as MessageKey)}</Badge></li>)}
@@ -439,7 +443,7 @@ export function KitDesk({ doc, role, readOnly, onOpenRegistration, embedded = fa
           await api.correctEventKit(token, eventId, row.id, { action: 'recollect', reason }, key);
           setOverrideOpen(false); afterRecorded(shown?.card?.displayName ?? row.displayName);
         }} />
-      <ManualHandoverDialog open={!!manualFor} onClose={() => setManualFor(null)} name={manualFor?.name ?? ''} registrationId={manualFor?.registrationId ?? ''} collectionPointId={pointId || undefined} points={points}
+      <ManualHandoverDialog door={door} open={!!manualFor} onClose={() => setManualFor(null)} name={manualFor?.name ?? ''} registrationId={manualFor?.registrationId ?? ''} collectionPointId={pointId || undefined} points={points}
         collect={collectManual} onDone={() => { const n = manualFor?.name ?? ''; setManualFor(null); setHits(null); setSearch(''); afterRecorded(n); }} />
     </div>
   );

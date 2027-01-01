@@ -93,7 +93,8 @@ export default function OwnerMembershipsPage() {
           <div role="group" aria-label={t('gp.tabs')}>
             <Segmented value={activeTab} onChange={v => setTab(v as Tab)} options={tabs.map(id => [id, t(`gp.tab.${id}`)] as [string, string])} />
           </div>
-          {activeTab === 'plans' && <GymPassPlans key={gymId} gymId={gymId} onChanged={loadSummary} />}
+          {activeTab === 'plans' && <GymPassPlans key={gymId} gymId={gymId} gym={gyms.find(g => g.id === gymId)} onChanged={loadSummary}
+            onGym={saved => setGyms(list => list?.map(g => (g.id === gymId ? { ...g, ...saved } : g)) ?? list)} />}
           {activeTab === 'sales' && <GymPassSales key={gymId} gymId={gymId} />}
           {activeTab === 'memberships' && <GymPassMemberships key={gymId} gymId={gymId} onChanged={loadSummary} />}
         </>
