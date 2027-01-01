@@ -263,7 +263,7 @@ export default function VendorsPage() {
     }] : []),
     {
       key: 'commissionPct', header: t('vendors.commission'), sortable: true, align: 'right',
-      cell: (vendor) => <span className="tabular-nums" data-testid={`vendor-commission-${vendor.id}`}>{vendor.commissionPct ?? 10}%</span>,
+      cell: (vendor) => <span className="tabular-nums" data-testid={`vendor-commission-${vendor.id}`}>{vendor.commissionPct ?? 17}%</span>,
     },
     {
       key: 'productCount', header: t('vendors.products'), sortable: true,
@@ -308,7 +308,7 @@ export default function VendorsPage() {
           {vendor.kycExempt && vendor.approvalStatus !== 'rejected' && <Button variant="ghost" size="sm" title={t('vendors.reject')} disabled={busyId === vendor.id} onClick={() => update(vendor, { approvalStatus: 'rejected' })}><XCircle className="h-4 w-4 text-[var(--color-error-600)]" /></Button>}
           {showAreas && <Button variant="ghost" size="sm" title={t('vendors.areas.edit')} aria-label={t('vendors.areas.edit')} disabled={busyId === vendor.id} data-testid={`vendor-areas-edit-${vendor.id}`} onClick={() => openAreas(vendor)}><MapPin className="h-4 w-4" /></Button>}
           <Button variant="ghost" size="sm" title={t('vendors.commissionEdit')} disabled={busyId === vendor.id} data-testid={`vendor-commission-edit-${vendor.id}`}
-            onClick={() => { setRateTarget(vendor); setRate(String(vendor.commissionPct ?? 10)); setRateError(null); }}><Percent className="h-4 w-4" /></Button>
+            onClick={() => { setRateTarget(vendor); setRate(String(vendor.commissionPct ?? 17)); setRateError(null); }}><Percent className="h-4 w-4" /></Button>
           <Button variant="ghost" size="sm" title={t(vendor.accountStatus === 'active' ? 'vendors.suspend' : 'vendors.reactivate')} disabled={busyId === vendor.id} onClick={() => update(vendor, { accountStatus: vendor.accountStatus === 'active' ? 'suspended' : 'active' })}>{vendor.accountStatus === 'active' ? <UserRoundX className="h-4 w-4" /> : <UserRoundCheck className="h-4 w-4" />}</Button>
         </div>}
       />
@@ -382,7 +382,7 @@ export default function VendorsPage() {
               { label: t('people.field.approval'), value: t(`vendors.${v.approvalStatus === 'pending_approval' ? 'pending' : v.approvalStatus}`) },
               { label: t('people.field.status'), value: t(v.accountStatus === 'active' ? 'vendors.active' : 'vendors.suspended') },
               { label: t('people.field.verification'), value: <KycBadge vendor={v} t={t} /> },
-              { label: t('people.field.commission'), value: `${v.commissionPct ?? 10}%` },
+              { label: t('people.field.commission'), value: `${v.commissionPct ?? 17}%` },
               { label: t('people.field.products'), value: String(v.productCount) },
               { label: t('people.field.joined'), value: joinedDate(v.createdAt) },
             ] },
