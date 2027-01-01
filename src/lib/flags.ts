@@ -37,6 +37,12 @@ export const PARTNER_MEDIA_ADMIN = process.env.NEXT_PUBLIC_PARTNER_MEDIA_ADMIN =
 export const WEB_GYM_PROFILE = process.env.NEXT_PUBLIC_WEB_GYM_PROFILE === 'true';
 
 /**
+ * "Payment QR" on the admin gyms page: staff link the payment QR a gym already has, so members can check in with it in the
+ * app. Off, the row action is absent and no request is made. The server has its own GYM_PAYMENT_QR flag. Default off.
+ */
+export const GYM_PAYMENT_QR = process.env.NEXT_PUBLIC_GYM_PAYMENT_QR === 'true';
+
+/**
  * Browser gym check-in from the gym's QR code (/g/signin, /g/confirm, /g/done; backend functions#284): the "Visit this
  * gym" button on the public gym page starts PIN sign-in, a preview and an explicit confirmation. Off, the button stays
  * disabled, the three routes show the not-available state and no request is made. The server has its own

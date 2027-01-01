@@ -19,6 +19,7 @@ import { TrainerPassFields, trainerPassError, trainerPassOptions } from '@/compo
 import { PartnerMediaDetailSection, PartnerMediaRowAction, PartnerMediaSetDialog } from '@/components/partner-media-set-dialog';
 import type { PartnerSubject } from '@/lib/partner-media';
 import { GymQrDialog, GymQrRowAction, type GymQrSubject } from '@/components/gym-entrance-qr';
+import { GymPaymentQrDialog, GymPaymentQrRowAction } from '@/components/gym-payment-qr';
 import { GymPayoutOwnerDialog, PayoutOwnerCell, PayoutOwnerRequiredAlert, PayoutOwnerSummary, fill, needsPayoutOwner, ownerName } from '@/components/gym-payout-owner';
 
 const TIERS = ['standard', 'midtier', 'premium', 'luxury_executive'];
@@ -60,6 +61,7 @@ export default function GymsPage() {
   const [detailImagesLoading, setDetailImagesLoading] = useState(false);
   const [mediaSubject, setMediaSubject] = useState<PartnerSubject | null>(null);
   const [qrGym, setQrGym] = useState<GymQrSubject | null>(null);
+  const [payQrGym, setPayQrGym] = useState<GymQrSubject | null>(null);
   const [editLoading, setEditLoading] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [ownerDialogOpen, setOwnerDialogOpen] = useState(false);
@@ -548,6 +550,7 @@ export default function GymsPage() {
                   </Button>
                   <PartnerMediaRowAction subject={{ type: 'gym', id: gym.id, name: gym.name }} onOpen={setMediaSubject} />
                   <GymQrRowAction gym={{ id: gym.id, name: gym.name }} onOpen={setQrGym} />
+                  <GymPaymentQrRowAction gym={{ id: gym.id, name: gym.name }} onOpen={setPayQrGym} />
                   <Button variant="ghost" size="sm" disabled={editLoading} onClick={(e) => { e.stopPropagation(); openEdit(gym); }} aria-label="Edit gym" title="Edit gym">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -1009,6 +1012,7 @@ export default function GymsPage() {
 
       <PartnerMediaSetDialog subject={mediaSubject} onClose={() => setMediaSubject(null)} />
       <GymQrDialog gym={qrGym} scope="admin" onClose={() => setQrGym(null)} />
+      <GymPaymentQrDialog gym={payQrGym} onClose={() => setPayQrGym(null)} />
     </div>
   );
 }
