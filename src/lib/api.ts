@@ -25,6 +25,8 @@ export interface PartnerPersonalDetails {
  * (fitflex:gym:<id>:<sig>); `webUrl` (<portal>/g/?q=<payload>) is what a phone camera opens, and is present only
  * when the server has PORTAL_PUBLIC_URL set.
  */
+/** A payment QR linked to a gym (admin). The merchant number itself is never returned, only its last 4 digits. */
+export interface GymPaymentQrCode { id: string; merchantName: string | null; last4: string | null; linkedAt: string; linkedBy: string | null }
 export interface GymEntranceQr { gymId: string; gymName: string; payload: string; webUrl?: string }
 
 export class ApiError extends Error {
@@ -1209,6 +1211,14 @@ export const api = {
   /** A gym's entrance QR (ACL gyms). Same reply as operatorGymEntranceQr. */
   adminGymEntranceQr: (token: string, gymId: string) =>
     request<GymEntranceQr>(`/admin/gyms/${encodeURIComponent(gymId)}/entrance-qr`, {}, token),
+  /** The payment QRs linked to a gym (ACL gyms; server flag GYM_PAYMENT_QR). */
+  adminGymPaymentQrs: (token: string, gymId: string) =>
+    request<{ codes: GymPaymentQrCode[]; max: number }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs`, {}, token),
+  /** Link the scanned payment QR to this gym; `qr` is the scanned text, which the server does not keep. */
+  adminLinkGymPaymentQr: (token: string, gymId: string, qr: string) =>
+    request<{ code: GymPaymentQrCode; already: boolean }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs`, { method: 'POST', body: JSON.stringify({ qr }) }, token),
+  adminUnlinkGymPaymentQr: (token: string, gymId: string, id: string) =>
+    request<{ ok: true }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   /** Name one of the gym's owners as its payout owner, or clear it with null. Audited; stored even while GYM_PAYOUT_OWNER is off. */
   setGymPayoutOwner: (token: string, gymId: string, ownerId: string | null) =>
     request<GymPayoutOwnerView>(`/admin/gyms/${encodeURIComponent(gymId)}/payout-owner`, { method: 'PUT', body: JSON.stringify({ ownerId }) }, token),
