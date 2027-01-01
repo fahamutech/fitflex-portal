@@ -5,6 +5,7 @@
 // reload loses them. Only the signed gym code `q` is kept in sessionStorage so a reload can start over.
 import { API_BASE } from './api';
 import type { MessageKey } from './i18n';
+import { highestDrop, passVisitsFrom, type LevelDrop, type PassVisits } from './pass-visits';
 
 export const INTENT_STORAGE_KEY = 'ff_webcheckin_intent';
 export const CHECKIN_ROUTES = { signin: '/g/signin/', confirm: '/g/confirm/', done: '/g/done/' } as const;
@@ -68,8 +69,8 @@ export const ERROR_KEYS: Record<CheckinCode, MessageKey> = {
 // ── State kept in memory (module variables; a reload clears them) ─────────────────────────────────────────────────
 interface Intent { token: string; expiresAtMs: number; gymName: string }
 export type Outcome =
-  | { kind: 'success'; idempotent: boolean; gymName: string; timestamp: string | null; visitNumber: number | null }
-  | { kind: 'error'; code: CheckinCode };
+  | { kind: 'success'; idempotent: boolean; gymName: string; timestamp: string | null; visitNumber: number | null; passVisits?: PassVisits | null }
+  | { kind: 'error'; code: CheckinCode; passVisits?: PassVisits | null; passLevel?: string | null };
 
 let memQ: string | null = null;
 let sessionToken: string | null = null;
@@ -125,7 +126,7 @@ async function call(method: 'GET' | 'POST', path: string, opts: { body?: unknown
   }
 }
 
-export type Fail = { ok: false; code: CheckinCode; retryAfterSeconds: number | null };
+export type Fail = { ok: false; code: CheckinCode; retryAfterSeconds: number | null; passVisits?: PassVisits | null; passLevel?: string | null };
 const fail = (r: Reply): Fail => {
   const n = Number(r.body?.retryAfterSeconds);
   return { ok: false, code: normaliseError(r.status, r.body), retryAfterSeconds: Number.isFinite(n) && n > 0 ? Math.ceil(n) : null };
@@ -183,7 +184,9 @@ export async function ensureIntent(): Promise<{ ok: true; token: string } | Fail
   return { ok: true, token: intent!.token };
 }
 
-export interface Preview { eligible: boolean; reason: CheckinCode | null; visitsLeft: number | null; alreadyCheckedIn: boolean; gymName: string }
+export interface Preview { eligible: boolean; reason: CheckinCode | null; visitsLeft: number | null; alreadyCheckedIn: boolean; gymName: string;
+  /** A pass that opens every gym level: what it has left, this gym's level, and the higher level a visit here takes one from. */
+  passVisits: PassVisits | null; passLevel: string | null; drop: LevelDrop | null }
 
 /** Read-only preview. An expired or unknown intent is renewed once with the stored code. A 401 drops the session. */
 export async function previewCheckin(): Promise<{ ok: true; preview: Preview } | Fail> {
@@ -203,6 +206,7 @@ export async function previewCheckin(): Promise<{ ok: true; preview: Preview } |
           visitsLeft: typeof b.visitsLeft === 'number' && Number.isFinite(b.visitsLeft) ? b.visitsLeft : null,
           alreadyCheckedIn: b.alreadyCheckedIn === true,
           gymName: typeof gym.name === 'string' ? gym.name : intent?.gymName ?? '',
+          passVisits: passVisitsFrom(b.passVisits), passLevel: typeof b.passLevel === 'string' ? b.passLevel : null, drop: highestDrop(b.drops),
         },
       };
     }
@@ -241,12 +245,14 @@ export async function confirmCheckin(idempotencyKey: string): Promise<{ ok: true
         gymName: typeof gym.name === 'string' ? gym.name : intent?.gymName ?? '',
         timestamp: typeof c.timestamp === 'string' ? c.timestamp : null,
         visitNumber: typeof b.visitNumberInCycle === 'number' && Number.isFinite(b.visitNumberInCycle) ? b.visitNumberInCycle : null,
+        passVisits: passVisitsFrom(b.passVisits),
       },
     };
   }
   const f = fail(r);
   if (f.code === 'unauthorized') dropSession();
   if (f.code === 'intent_expired' || f.code === 'invalid_intent') intent = null;
+  if (f.code === 'visits_exhausted' && b) return { ...f, passVisits: passVisitsFrom(b.passVisits), passLevel: typeof b.passLevel === 'string' ? b.passLevel : null };
   return f;
 }
 

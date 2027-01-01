@@ -216,6 +216,13 @@ export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
 export const GYM_DEMAND = process.env.NEXT_PUBLIC_GYM_DEMAND === 'true';
 
 /**
+ * Every FitFlex Pass opens every gym level: the part of Settings where each pass's total is set (components/pass-all-gyms-editor).
+ * Off, the part is absent unless a pass already has a total. The server's PASS_ALL_GYMS decides whether it works; what members
+ * and gyms are shown follows the server's answers, not this flag. Default off.
+ */
+export const PASS_ALL_GYMS = process.env.NEXT_PUBLIC_PASS_ALL_GYMS === 'true';
+
+/**
  * Many gyms from one file (gym directory Phase 8): the "Add from a file" part of /admin/gym-directory, for supervisors. Off, the
  * part is absent and nothing is asked of the server. The server's GYM_IMPORT decides whether it works. Default off.
  */

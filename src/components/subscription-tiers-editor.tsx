@@ -5,7 +5,9 @@ import { useApp } from '../../app/providers';
 import { SubscriptionTierConfig } from '@/lib/api';
 import { Badge, Button, Checkbox, Input, Select, Table, TBody, Td, Th, THead, Tr } from '@/components/shared';
 import { ConfirmDialog } from '@/components/dialog';
+import { PassAllGymsEditor } from '@/components/pass-all-gyms-editor';
 import { money, currencyLabel } from '@/lib/admin-utils';
+import { PASS_ALL_GYMS } from '@/lib/flags';
 import {
   GYM_ACCESS_LABEL, GYM_ACCESS_VALUES, TierField, UNLIMITED_VISITS, fillIn, gymAccessValid, tierErrors, tierSellable, tierStatus,
 } from '@/lib/pass-tiers';
@@ -154,6 +156,7 @@ export function SubscriptionTiersEditor({ tiers, setTiers, currency, savedKeys =
           ))}
         </div>
       )}
+      {tiers.length > 0 && (PASS_ALL_GYMS || tiers.some(r => r.allGyms != null)) && <PassAllGymsEditor tiers={tiers} update={update} />}
       <ConfirmDialog
         open={!!removingRow}
         onClose={() => setRemoving(null)}
