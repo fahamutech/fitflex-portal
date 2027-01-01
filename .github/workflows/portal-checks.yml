@@ -46,6 +46,12 @@ jobs:
       # Public gym page /g from a gym's printed QR (src/lib/flags.ts WEB_GYM_PROFILE). Off unless the repository
       # variable is exactly 'true'. Needs the server's WEB_GYM_PROFILE + QR_HMAC_SECRET.
       NEXT_PUBLIC_WEB_GYM_PROFILE: ${{ vars.NEXT_PUBLIC_WEB_GYM_PROFILE || 'false' }}
+      # A gym's own payment QR, linked by staff on the admin gyms page (src/lib/flags.ts GYM_PAYMENT_QR). Off unless the
+      # repository variable is exactly 'true'. Needs the server's GYM_PAYMENT_QR.
+      NEXT_PUBLIC_GYM_PAYMENT_QR: ${{ vars.NEXT_PUBLIC_GYM_PAYMENT_QR || 'false' }}
+      # Shop orders collected at a gym: the gym's "Parcels" page (src/lib/flags.ts GYM_PARCELS). Off unless the repository
+      # variable is exactly 'true'. Needs the server's GYM_PARCELS.
+      NEXT_PUBLIC_GYM_PARCELS: ${{ vars.NEXT_PUBLIC_GYM_PARCELS || 'false' }}
       # Browser check-in from that page (src/lib/flags.ts WEB_QR_CHECKIN): "Visit this gym", PIN sign-in, confirm.
       # Off unless the repository variable is exactly 'true'. Needs NEXT_PUBLIC_WEB_GYM_PROFILE and the server's
       # WEB_QR_CHECKIN + QR_HMAC_SECRET + IDENTITY_V2 + V2_PIN_LOGIN.
@@ -418,6 +424,8 @@ jobs:
           suite MEMBER_PORTAL_FLAG=false member-portal
           suite GYM_PASSES_FLAG=true gym-passes
           suite GYM_PASSES_FLAG=false gym-passes
+          suite GYM_PARCELS_FLAG=true gym-parcels
+          suite GYM_PARCELS_FLAG=false gym-parcels
           suite PARTNER_COMMERCIAL_FLAG=false partner-commercial
           suite GYM_DIRECTORY_FLAG=false gym-directory
           suite GROWTH_FLAG=true growth

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { EventDocument, OrganizerRole } from '@/lib/api';
 import type { MessageKey } from '@/lib/i18n';
 import { FINANCE_ROLES, eventStatusOf, isPublishedLike } from '@/lib/events';
+import { isDoorCheckIn, typeProfile, withWords } from '@/lib/events-types';
 import { resultsApi } from '@/lib/events-results-api';
 import { RESULTS_ROLES, canVerifyResults, resultsOf, resultsOpenFor } from '@/lib/events-results';
 import { BIB_VIEW_ROLES, EXPORT_ROLES, KIT_ROLES, hasRole, opsOf } from '@/lib/events-ops';
@@ -51,19 +52,21 @@ function useOpenDisputes(eventId: string | undefined, on: boolean): number {
   return n;
 }
 
-export function EventViewTabs({ view, role, onView, published = true, eventId, status }: { view: EventView | 'details'; role: OrganizerRole | null; onView: (v: EventView | null) => void; /** The venue tabs wait for a published event (§8.1). */ published?: boolean; /** S6: the event whose Results tab this is (the tab waits for in_progress, completed or archived). */ eventId?: string; status?: string | null }) {
-  const { t } = useApp();
+export function EventViewTabs({ view, role, onView, published = true, eventId, status, event }: { /** Its type and kit decide the words and which tabs make sense. */ event?: Pick<EventDocument, 'type' | 'kitProvided'>; view: EventView | 'details'; role: OrganizerRole | null; onView: (v: EventView | null) => void; /** The venue tabs wait for a published event (§8.1). */ published?: boolean; /** S6: the event whose Results tab this is (the tab waits for in_progress, completed or archived). */ eventId?: string; status?: string | null }) {
+  const { t: plain } = useApp();
+  const door = isDoorCheckIn(event);
+  const t = withWords(plain, door ? 'door' : null);
   const eventsOptions = useEventsOptions();
   const registrationOn = !!eventsOptions?.registration;
   const kitOn = opsOf(eventsOptions).kit && published;
-  const resultsTab = resultsOf(eventsOptions).enabled && canSeeView('results', role) && resultsOpenFor(status);
+  const resultsTab = resultsOf(eventsOptions).enabled && canSeeView('results', role) && resultsOpenFor(status) && typeProfile(event?.type).results;
   const disputes = useOpenDisputes(eventId, resultsTab && canVerifyResults(role));
   const options: Array<[string, string]> = [['details', t('events.wizard.step.review')]];
   if (registrationOn && canSeeView('registrations', role)) options.push(['registrations', t('organizer.events.view.registrations')]);
   if (registrationOn && canSeeView('orders', role)) options.push(['orders', t('organizer.events.view.orders')]);
   if (registrationOn && canSeeView('finance', role)) options.push(['finance', t('events.finance.title')]);
   if (kitOn && hasRole(KIT_ROLES, role)) options.push(['kit', t('organizer.events.view.kit')]);
-  if (kitOn && hasRole(BIB_VIEW_ROLES, role)) options.push(['bibs', t('organizer.events.view.bibs')]);
+  if (kitOn && !door && hasRole(BIB_VIEW_ROLES, role)) options.push(['bibs', t('organizer.events.view.bibs')]);
   if (kitOn && hasRole(EXPORT_ROLES, role)) options.push(['export', t('organizer.events.view.export')]);
   if (resultsTab) options.push(['results', disputes > 0 ? `${t('organizer.events.view.results')} (${disputes})` : t('organizer.events.view.results')]);
   if (options.length === 1) return null;
@@ -77,7 +80,8 @@ const VIEW_TITLE: Record<EventView, MessageKey> = {
 
 /** `/organizer/events?event=<id>&view=registrations|orders|finance|kit|bibs|export[&registration=<id>]` (S3 §6.3, S5 §8.1). */
 export function OrganizerEventView({ doc, view, role, onView, onBack }: { doc: EventDocument; view: EventView; role: OrganizerRole | null; onView: (v: EventView | null) => void; onBack: () => void }) {
-  const { t } = useApp();
+  const { t: plain } = useApp();
+  const t = withWords(plain, isDoorCheckIn(doc) ? 'door' : null);
   const org = useOrganizer();
   const eventsOptions = useEventsOptions();
   const st = eventStatusOf(doc.status);
@@ -95,7 +99,7 @@ export function OrganizerEventView({ doc, view, role, onView, onBack }: { doc: E
   return (
     <div className="space-y-4" data-testid={`organizer-view-${view}`}>
       <PageHeader title={doc.title} description={<Badge tone={st.tone}>{t(st.key)}</Badge>} actions={<Button variant="ghost" size="sm" onClick={onBack}>{t('events.wizard.back')}</Button>} />
-      <EventViewTabs view={view} role={role} onView={onView} published={published} eventId={doc.id} status={doc.status} />
+      <EventViewTabs view={view} role={role} onView={onView} published={published} eventId={doc.id} status={doc.status} event={doc} />
       {/* Events S7 §6.4: why payments are off, in words, for the roles that can see Finance. */}
       {hasRole(FINANCE_ROLES, role) && <PaymentsOffBanner />}
       {/* Events S7 §4.9: waitlist counts (owner, admin, ops on Registrations; finance on Orders). Timing never sees it. */}

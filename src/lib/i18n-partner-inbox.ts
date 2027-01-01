@@ -26,6 +26,7 @@ const en = {
   'pin.open.memberPayments': 'Open member',
   'pin.open.gymTrainers': 'See trainers',
   'pin.open.reviews': 'See reviews',
+  'pin.open.parcels': 'See parcels',
   'pin.open.earnings': 'See statements',
   'pin.open.brandMedia': 'Open photo and logo',
   'pin.open.orders': 'See orders',
@@ -48,6 +49,6 @@ const en = {
 } as const;
 
 // SWAHILI PLACEHOLDER (see the note at the top): English, pending native-speaker review.
-const sw: Record<keyof typeof en, string> = { ...en };
+const sw: Record<keyof typeof en, string> = { ...en, 'pin.open.parcels': 'Angalia parcels' };
 
 export const partnerInboxMessages = { en, sw };

@@ -6,6 +6,7 @@ import { useApp } from '../../providers';
 import { Button } from '@/components/shared';
 import { Notice, SignedOutNotice, WebCheckinFrame } from '@/components/web-checkin-frame';
 import { WEB_QR_CHECKIN } from '@/lib/flags';
+import { leftText, usedUpText } from '@/lib/pass-visits';
 import { fmt } from '@/lib/vendor';
 import { CHECKIN_ROUTES, ERROR_KEYS, clearAll, formatEat, getOutcome, getQ, type Outcome } from '@/lib/web-checkin';
 
@@ -48,9 +49,10 @@ function Done() {
         <div className="space-y-1 break-words text-sm text-[var(--color-fg-secondary)] [overflow-wrap:anywhere]">
           <p data-testid="web-checkin-done-body">{fmt(t(idem ? 'web.checkin.done.idempotentBody' : 'web.checkin.done.successBody'), { name: outcome.gymName, time })}</p>
           {outcome.visitNumber !== null && <p data-testid="web-checkin-done-visit">{fmt(t('web.checkin.done.visitNumber'), { n: outcome.visitNumber })}</p>}
+          {outcome.passVisits && <p data-testid="web-checkin-done-left">{leftText(outcome.passVisits, t)}</p>}
         </div>
       ) : (
-        <p className="break-words text-sm text-[var(--color-fg-secondary)] [overflow-wrap:anywhere]" data-testid="web-checkin-done-error">{t(ERROR_KEYS[outcome.code])}</p>
+        <p className="break-words text-sm text-[var(--color-fg-secondary)] [overflow-wrap:anywhere]" data-testid="web-checkin-done-error">{outcome.code === 'visits_exhausted' && outcome.passVisits ? usedUpText(outcome.passVisits, outcome.passLevel, t) : t(ERROR_KEYS[outcome.code])}</p>
       )}
       <Button type="button" size="lg" className="w-full" onClick={finish} data-testid="web-checkin-done-button">{t('web.checkin.done.button')}</Button>
     </section>
