@@ -403,11 +403,11 @@ test.describe('flag on', () => {
     const seen = await mockOwnerApi(page, (m, p) => (p === '/owner/gyms' ? { json: [gym] } : m === 'PUT' && p === '/owner/gyms/gym-1' ? { json: gym } : null));
     await page.goto('/owner/memberships');
     const sells = page.getByTestId('gp-sells');
-    await expect(sells.getByRole('button', { name: 'Day, week and month, and my own passes' })).toHaveAttribute('aria-pressed', 'true');
-    await sells.getByRole('button', { name: 'Only my own passes' }).click();
+    await expect(sells.getByRole('button', { name: 'Day, week and month, and custom passes' })).toHaveAttribute('aria-pressed', 'true');
+    await sells.getByRole('button', { name: 'Custom passes only' }).click();
     await expect(sells).toContainText('Saved.');
     await expect(sells).toContainText('Your day price is kept for FitFlex Pass visits');
-    await sells.getByRole('button', { name: 'Day, week and month, and my own passes' }).click();
+    await sells.getByRole('button', { name: 'Day, week and month, and custom passes' }).click();
     await expect.poll(() => seen.calls.filter(c => c.method === 'PUT').map(c => c.body)).toEqual([{ ownPassesOnly: true }, { ownPassesOnly: false }]);
   });
 
@@ -419,8 +419,8 @@ test.describe('flag on', () => {
       return null;
     });
     await page.goto('/owner/memberships');
-    await page.getByTestId('gp-sells').getByRole('button', { name: 'Only my own passes' }).click();
-    await expect(page.getByTestId('gp-sells')).toContainText('Publish at least one pass first');
+    await page.getByTestId('gp-sells').getByRole('button', { name: 'Custom passes only' }).click();
+    await expect(page.getByTestId('gp-sells')).toContainText('Publish at least one custom pass first');
     expect(seen.calls.some(c => c.method === 'PUT')).toBe(false);
   });
 
