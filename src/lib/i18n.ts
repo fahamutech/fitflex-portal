@@ -116,7 +116,7 @@ export const messages = {
     'scan.start': 'Start camera',
     'scan.stop': 'Stop',
     'scan.success': 'Check-in successful',
-    'scan.fail': 'Check-in failed',
+    'scan.fail': 'Not allowed in',
     'scan.fail.subscription_inactive': 'Member subscription is inactive — Renew prompt sent',
     'scan.fail.tier_not_covered': 'Member\'s tier does not cover this gym — Upgrade required',
     'scan.fail.visits_exhausted': 'Member has used all visits this cycle',
@@ -6326,6 +6326,7 @@ export const messages = {
     ...gymClaimMessages.en,
     ...gymActivationMessages.en,
     ...gymDemandMessages.en,
+    ...passVisitsMessages.en,
     ...gymImportMessages.en,
     ...assistantKnowledgeMessages.en,
     ...loyaltyCaseMessages.en,
@@ -6591,7 +6592,7 @@ export const messages = {
     'scan.start': 'Washa kamera',
     'scan.stop': 'Simamisha',
     'scan.success': 'Kuingia kumefanikiwa',
-    'scan.fail': 'Kuingia kumeshindikana',
+    'scan.fail': 'Haruhusiwi',
     'scan.fail.subscription_inactive': 'Pasi ya mwanachama haiko hai — ametumiwa ujumbe wa kulipia tena',
     'scan.fail.tier_not_covered': 'Daraja la pasi ya mwanachama halihusishi gym hii — anahitaji kupandisha pasi',
     'scan.fail.visits_exhausted': 'Mwanachama amemaliza ziara zake za kipindi hiki',
@@ -12816,6 +12817,7 @@ export const messages = {
     ...gymClaimMessages.sw,
     ...gymActivationMessages.sw,
     ...gymDemandMessages.sw,
+    ...passVisitsMessages.sw,
     ...gymImportMessages.sw,
     ...assistantKnowledgeMessages.sw,
     ...loyaltyCaseMessages.sw,
@@ -12980,6 +12982,7 @@ import { gymDirectoryMessages } from './i18n-gym-directory';
 import { gymClaimMessages } from './i18n-gym-claims';
 import { gymActivationMessages } from './i18n-gym-activation';
 import { gymDemandMessages } from './i18n-gym-demand';
+import { passVisitsMessages } from './i18n-pass-visits';
 import { gymImportMessages } from './i18n-gym-import';
 import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';
 import { loyaltyCaseMessages } from './i18n-loyalty-cases';
