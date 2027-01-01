@@ -71,6 +71,8 @@ export interface ShopOrder {
   paymentStatus?: string; timeline?: Array<{ status: string; at: string }>; createdAt: string; canCancel?: boolean;
   /** The pending payment request this order waits on; null once it is paid, cancelled or free (absent from an older server). */
   paymentRequestId?: string | null;
+  /** GYM_PARCELS: the gym holds this order. `code`: the six digits for the front desk, while a parcel waits there. Absent otherwise. */
+  pickup?: { gym: { id: string; name: string | null; location?: string | null }; code: string | null; parcels: Array<{ items: Array<{ name: string | null; variant?: string | null; qty: number }>; status: string; arrivedAt?: string | null; collectedAt?: string | null; collectorName?: string | null }> };
 }
 export type PayState = 'in_progress' | 'completed' | 'failed' | 'held' | 'none';
 /** `checkoutUrl` is present while AzamPay's payment page is open for the request (it can be opened again). */

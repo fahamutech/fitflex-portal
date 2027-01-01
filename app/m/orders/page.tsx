@@ -15,6 +15,7 @@ export default function MemberOrdersPage() {
 // the gym-pickup steps; the status is read as stored (legacy confirmed = accepted, fulfilled = delivered).
 const RANK: Record<string, number> = { pending: 0, confirmed: 1, accepted: 1, processing: 1, packed: 1, dispatched: 2, ready_for_pickup: 3, delivered: 4, fulfilled: 4 };
 const STEPS: MessageKey[] = ['member.orders.step.placed', 'member.orders.step.accepted', 'member.orders.step.onWay', 'member.orders.step.ready', 'member.orders.step.collected'];
+const PARCEL: Record<string, MessageKey> = { expected: 'gp.member.expected', at_gym: 'gp.member.at_gym', collected: 'gp.member.collected' };
 const isClosed = (o: ShopOrder) => o.status === 'cancelled' || RANK[o.status] === 4;
 // The order id exactly as the seller and the gym desk see it.
 const shortId = (id: string) => id;
@@ -94,7 +95,8 @@ function OrderCard({ order, gym, onPay }: { order: ShopOrder; gym: Gym | null; o
   const ready = order.status === 'ready_for_pickup';
   const rank = RANK[order.status] ?? 0;
   const names = order.items.map(i => i.qty > 1 ? fmt(t('member.orders.itemQty'), { name: i.name ?? t('member.unknown'), n: i.qty }) : (i.name ?? t('member.unknown'))).join(', ');
-  const gymName = order.pickupGym?.name ?? gym?.name ?? null;
+  const pickup = order.pickup ?? null;
+  const gymName = pickup?.gym.name ?? order.pickupGym?.name ?? gym?.name ?? null;
   const paid = order.paymentStatus === 'paid' || !order.paymentStatus;
   const payable = !!onPay && !!order.paymentRequestId && order.status !== 'cancelled' && order.paymentStatus !== 'paid';
   return (
@@ -125,9 +127,23 @@ function OrderCard({ order, gym, onPay }: { order: ShopOrder; gym: Gym | null; o
           <div className="flex flex-col gap-1 rounded-2xl border border-[#1e293b] bg-[#020617] px-4 py-3.5">
             <span className={`text-sm ${muted}`}>{t('member.orders.collectAt')}</span>
             <strong>{gymName}</strong>
-            {ready && <span className="text-sm text-[#cbd5e1]">{t('member.orders.collectHint')} <strong className="font-mono tracking-wider">{shortId(order.id)}</strong></span>}
+            {pickup?.code && (
+              <div className="my-2 flex flex-col gap-1" data-testid={`member-order-code-${order.id}`}>
+                <span className={`text-sm ${muted}`}>{t('gp.member.code')}</span>
+                <strong className="font-mono text-4xl tracking-[0.2em] text-[#c8f04a]">{pickup.code.slice(0, 3)} {pickup.code.slice(3)}</strong>
+                <span className="text-sm text-[#cbd5e1]">{t('gp.member.codeHint')}</span>
+                <span className="text-sm text-[#cbd5e1]">{fmt(t('gp.member.number'), { ref: order.id.slice(-6).toUpperCase() })}</span>
+              </div>
+            )}
+            {pickup && pickup.parcels.length > 1 && (
+              <ul className="text-sm">{pickup.parcels.map((p, i) => <li key={i}>{p.items.map(x => x.name ?? t('member.unknown')).join(', ')}: <strong>{t(PARCEL[p.status] ?? 'gp.member.expected')}</strong></li>)}</ul>
+            )}
+            {ready && !pickup && <span className="text-sm text-[#cbd5e1]">{t('member.orders.collectHint')} <strong className="font-mono tracking-wider">{shortId(order.id)}</strong></span>}
           </div>
         )}
+      {rank === 4 && pickup?.parcels.some(p => p.collectorName) && (
+        <p className={`text-sm ${muted}`}>{fmt(t('gp.member.takenBy'), { name: [...new Set(pickup.parcels.map(p => p.collectorName).filter(Boolean))].join(', ') })}</p>
+      )}
       {payable && (
         <button type="button" className={`${primaryBtn} self-start`} onClick={() => onPay?.(order)} data-testid={`member-order-pay-${order.id}`}>
           {fmt(t('member.orders.payNow'), { amount: formatTzs(order.totalTzs, locale) })}
