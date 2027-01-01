@@ -152,7 +152,7 @@ jobs:
 
       - name: Run e2e
         working-directory: portal
-        run: npx playwright test --shard=${{ matrix.shard }}/3 --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --shard=${{ matrix.shard }}/3 --reporter=list
 
       - name: Upload Playwright results
         if: failure()
@@ -256,7 +256,7 @@ jobs:
 
       - name: Run e2e (commercial centre, flag on)
         working-directory: portal
-        run: npx playwright test --config playwright.partner-commercial.config.ts --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --config playwright.partner-commercial.config.ts --reporter=list
 
       # Also when the suite above failed: the two say nothing about each other.
       - name: Run e2e (gym directory, flag on)
@@ -273,7 +273,7 @@ jobs:
             echo "::error::The backend under test has no owner claim, activation, member request or file import routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
-          npx playwright test --config playwright.gym-directory.config.ts --output test-results/gym-directory --reporter=list
+          npx playwright test --tsconfig tsconfig.playwright.json --config playwright.gym-directory.config.ts --output test-results/gym-directory --reporter=list
 
       # FitFlex Rewards M6b reward cases (founder A2, 2026-12-21): real backend on its own throw-away database,
       # synthetic seed, a reward-code key generated for this run only. No production host, secret or deploy.
@@ -288,14 +288,14 @@ jobs:
             echo "::error::The backend under test has no reward case routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
-          npx playwright test --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases --reporter=list
+          npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases --reporter=list
 
       - name: Run e2e (reward cases, flag off)
         if: ${{ !cancelled() }}
         working-directory: portal
         env:
           LOYALTY_CASES_FLAG: 'false'
-        run: npx playwright test --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases-off --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-cases.config.ts --output test-results/loyalty-cases-off --reporter=list
 
       # FitFlex Rewards M6e partner portal redemption (founder approval for a focused, isolated CI test configuration,
       # 2026-12-22): real backend on its own throw-away database, synthetic seed, a reward-code key for this run only.
@@ -310,14 +310,14 @@ jobs:
             echo "::error::The backend under test has no M6d partner routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
-          npx playwright test --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner --reporter=list
+          npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner --reporter=list
 
       - name: Run e2e (partner redemption, flag off)
         if: ${{ !cancelled() }}
         working-directory: portal
         env:
           LOYALTY_PARTNER_FLAG: 'false'
-        run: npx playwright test --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner-off --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-partner.config.ts --output test-results/loyalty-partner-off --reporter=list
 
       # FitFlex Rewards M7-2/M7-3 partner campaigns (founder D-R113, 2026-12-23): real backend on its own throw-away
       # database, synthetic seed, a reward-code key for this run only. No production host, secret or deploy.
@@ -332,14 +332,14 @@ jobs:
             echo "::error::The backend under test has no M7-1 partner campaign routes. Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
-          npx playwright test --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns --reporter=list
+          npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns --reporter=list
 
       - name: Run e2e (partner campaigns, flag off)
         if: ${{ !cancelled() }}
         working-directory: portal
         env:
           LOYALTY_CAMPAIGNS_FLAG: 'false'
-        run: npx playwright test --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns-off --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --config playwright.loyalty-campaigns.config.ts --output test-results/loyalty-campaigns-off --reporter=list
 
       # Flexi AI Assistant Management, AI-2C (owner approval in the AI-2C conditional acceptance): real backend on its own throw-away database,
       # synthetic staff accounts and synthetic "demo-" articles only. The config starts the backend with AI_KNOWLEDGE_ADMIN
@@ -355,7 +355,7 @@ jobs:
             echo "::error::The backend under test has no draft preview route (AI-2D1). Merge the backend first, or push a fitflex-functions branch with the same name as this portal branch."
             exit 1
           fi
-          npx playwright test --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge --reporter=list
+          npx playwright test --tsconfig tsconfig.playwright.json --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge --reporter=list
 
       - name: Run e2e (assistant knowledge, flag off)
         if: ${{ !cancelled() }}
@@ -363,7 +363,7 @@ jobs:
         env:
           FITFLEX_E2E_DATABASE_URL: postgresql://fitflex:fitflex@localhost:5432/fitflex_e2e_assistant_knowledge
           AI_KNOWLEDGE_FLAG: 'false'
-        run: npx playwright test --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge-off --reporter=list
+        run: npx playwright test --tsconfig tsconfig.playwright.json --config playwright.assistant-knowledge.config.ts --output test-results/assistant-knowledge-off --reporter=list
 
       - name: Upload Playwright results
         if: failure()
@@ -407,7 +407,7 @@ jobs:
           failed=0
           suite() {
             echo "::group::$*"
-            env "$1" npx playwright test --config "playwright.$2.config.ts" --output "test-results/$1-$2" --reporter=list || failed=1
+            env "$1" npx playwright test --tsconfig tsconfig.playwright.json --config "playwright.$2.config.ts" --output "test-results/$1-$2" --reporter=list || failed=1
             echo "::endgroup::"
           }
           suite EVENTS_FLAG=true events
