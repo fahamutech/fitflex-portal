@@ -42,6 +42,12 @@ jobs:
       # Public gym page /g from a gym's printed QR (src/lib/flags.ts WEB_GYM_PROFILE). Off unless the repository
       # variable is exactly 'true'. Needs the server's WEB_GYM_PROFILE + QR_HMAC_SECRET.
       NEXT_PUBLIC_WEB_GYM_PROFILE: ${{ vars.NEXT_PUBLIC_WEB_GYM_PROFILE || 'false' }}
+      # A gym's own payment QR, linked by staff on the admin gyms page (src/lib/flags.ts GYM_PAYMENT_QR). Off unless the
+      # repository variable is exactly 'true'. Needs the server's GYM_PAYMENT_QR.
+      NEXT_PUBLIC_GYM_PAYMENT_QR: ${{ vars.NEXT_PUBLIC_GYM_PAYMENT_QR || 'false' }}
+      # Shop orders collected at a gym: the gym's "Parcels" page (src/lib/flags.ts GYM_PARCELS). Off unless the repository
+      # variable is exactly 'true'. Needs the server's GYM_PARCELS.
+      NEXT_PUBLIC_GYM_PARCELS: ${{ vars.NEXT_PUBLIC_GYM_PARCELS || 'false' }}
       # Browser check-in from that page (src/lib/flags.ts WEB_QR_CHECKIN): "Visit this gym", PIN sign-in, confirm.
       # Off unless the repository variable is exactly 'true'. Needs NEXT_PUBLIC_WEB_GYM_PROFILE and the server's
       # WEB_QR_CHECKIN + QR_HMAC_SECRET + IDENTITY_V2 + V2_PIN_LOGIN.
@@ -92,6 +98,8 @@ jobs:
       NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
       # What members say about listed gyms (src/lib/flags.ts GYM_DEMAND). Off unless exactly 'true'. Needs the server's GYM_DEMAND.
       NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
+      # Setting what each pass gives when passes open every gym level (src/lib/flags.ts PASS_ALL_GYMS). Off unless exactly 'true'. Needs the server's PASS_ALL_GYMS.
+      NEXT_PUBLIC_PASS_ALL_GYMS: ${{ vars.NEXT_PUBLIC_PASS_ALL_GYMS || 'false' }}
       # Many gyms from one file (src/lib/flags.ts GYM_IMPORT). Off unless exactly 'true'. Needs the server's GYM_IMPORT.
       NEXT_PUBLIC_GYM_IMPORT: ${{ vars.NEXT_PUBLIC_GYM_IMPORT || 'false' }}
 

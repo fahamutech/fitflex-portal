@@ -91,6 +91,8 @@ export default defineConfig({
     /partner-media\.spec\.ts$/,
     /web-checkin\.spec\.ts$/,
     /web-gym-profile\.spec\.ts$/,
+    /gym-payment-qr\.spec\.ts$/,
+    /gym-parcels\.spec\.ts$/,
     /shop-(banners|flash-sales)\.spec\.ts$/,
     /admin-load-errors\.spec\.ts$/,
     /admin-growth\.spec\.ts$/,

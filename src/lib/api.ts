@@ -1,6 +1,7 @@
 // Thin client for the bfast-functions backend.
 
 import { MEMBER_PORTAL, TRAINER_PORTAL } from './flags';
+import type { PassVisits } from './pass-visits';
 
 // Set by next.config.mjs, which refuses to build or start without it (config/environment.mjs). Never defaulted to the live
 // backend: if it were ever missing, requests would go nowhere rather than to production.
@@ -24,6 +25,8 @@ export interface PartnerPersonalDetails {
  * (fitflex:gym:<id>:<sig>); `webUrl` (<portal>/g/?q=<payload>) is what a phone camera opens, and is present only
  * when the server has PORTAL_PUBLIC_URL set.
  */
+/** A payment QR linked to a gym (admin). The merchant number itself is never returned, only its last 4 digits. */
+export interface GymPaymentQrCode { id: string; merchantName: string | null; last4: string | null; /** Whose QR staff say it is ('M-Pesa', 'CRDB Bank'); absent on an older server. */ provider?: string | null; linkedAt: string; linkedBy: string | null }
 export interface GymEntranceQr { gymId: string; gymName: string; payload: string; webUrl?: string }
 
 export class ApiError extends Error {
@@ -1208,6 +1211,17 @@ export const api = {
   /** A gym's entrance QR (ACL gyms). Same reply as operatorGymEntranceQr. */
   adminGymEntranceQr: (token: string, gymId: string) =>
     request<GymEntranceQr>(`/admin/gyms/${encodeURIComponent(gymId)}/entrance-qr`, {}, token),
+  /** The payment QRs linked to a gym (ACL gyms; server flag GYM_PAYMENT_QR). */
+  adminGymPaymentQrs: (token: string, gymId: string) =>
+    request<{ codes: GymPaymentQrCode[]; max: number }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs`, {}, token),
+  /** Link the scanned payment QR to this gym; `qr` is the scanned text, which the server does not keep. */
+  adminLinkGymPaymentQr: (token: string, gymId: string, qr: string) =>
+    request<{ code: GymPaymentQrCode; already: boolean }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs`, { method: 'POST', body: JSON.stringify({ qr }) }, token),
+  /** Say whose QR it is; null clears it. */
+  adminNameGymPaymentQr: (token: string, gymId: string, id: string, provider: string | null) =>
+    request<{ code: GymPaymentQrCode }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ provider }) }, token),
+  adminUnlinkGymPaymentQr: (token: string, gymId: string, id: string) =>
+    request<{ ok: true }>(`/admin/gyms/${encodeURIComponent(gymId)}/payment-qrs/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   /** Name one of the gym's owners as its payout owner, or clear it with null. Audited; stored even while GYM_PAYOUT_OWNER is off. */
   setGymPayoutOwner: (token: string, gymId: string, ownerId: string | null) =>
     request<GymPayoutOwnerView>(`/admin/gyms/${encodeURIComponent(gymId)}/payout-owner`, { method: 'PUT', body: JSON.stringify({ ownerId }) }, token),
@@ -1567,6 +1581,9 @@ export const api = {
   /** submit · withdraw · cancel {reason, note{en,sw}} · complete · archive → { status }. */
   organizerEventAction: (token: string, id: string, action: EventOrganizerAction, body?: { reason?: string; note?: Bilingual }) =>
     request<{ status: EventStatus }>(`/organizer/events/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body ?? {}) }, token),
+  /** A new draft with the same details; every date moves with the start. No `startsAt`: the next free week, same day and time. */
+  copyOrganizerEvent: (token: string, id: string, body: { startsAt?: string } = {}) =>
+    request<{ id: string; version: number; startsAt: string | null }>(`/organizer/events/${encodeURIComponent(id)}/copy`, { method: 'POST', body: JSON.stringify(body) }, token),
   deleteOrganizerEvent: (token: string, id: string) => request<null>(`/organizer/events/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   organizerEventChanges: (token: string, id: string, cursor?: string | null) =>
     request<EventsPage<EventChange>>(`/organizer/events/${encodeURIComponent(id)}/changes${qs({ cursor })}`, {}, token),
@@ -1627,7 +1644,7 @@ export const api = {
 
   // ─── Events S3 (spec events-s3-registration-and-orders §3.10, §3.13; D18, D19) ───
   /** Public discovery (S2 §14.1): the corporate event picker lists open events. */
-  publicEvents: (query: { availability?: string; q?: string; cursor?: string | null; limit?: number } = {}, token?: string) =>
+  publicEvents: (query: { moreTypes?: 1; availability?: string; q?: string; cursor?: string | null; limit?: number } = {}, token?: string) =>
     request<EventsPage<EventSummary>>(`/events${qs(query)}`, {}, token),
   publicEvent: (idOrSlug: string, token?: string) => request<PublicEventDetail>(`/events/${encodeURIComponent(idOrSlug)}`, {}, token),
   /** Dry run of a corporate roster (§3.10): nothing is written. */
@@ -2011,6 +2028,9 @@ export interface CheckInResult {
   idempotent?: boolean;
   /** GYM_CUSTOM_PASSES: the custom pass the visit was made with (name, category and dates only), null for any other visit; absent while the server flag is off. */
   pass?: { name: string | null; category: string | null; expiresAt: string | null; daysLeft: number | null; status: string } | null;
+  /** PASS_ALL_GYMS: what the member's pass has left at each gym level (also with visits_exhausted, beside the level of this gym). */
+  passVisits?: PassVisits;
+  passLevel?: string | null;
 }
 
 export interface Gym {
@@ -2022,6 +2042,8 @@ export interface Gym {
   ratePerDay?: number;
   ratePerWeek?: number;
   ratePerMonth?: number;
+  /** The gym sells only its own passes, not its day, week and month plans. Absent on a server without the choice. */
+  ownPassesOnly?: boolean;
   commissionRate: number;
   status: string;
   accessMode?: 'free_online' | 'paid_visit';
@@ -2141,6 +2163,8 @@ export interface SubscriptionTierConfig {
   /** -1 = unlimited; a whole number above zero = visits a month. Null (not set): the tier isn't sold and holders can't check in. */
   visits: number | null;
   gymAccess: string;
+  /** PASS_ALL_GYMS: the pass opens every gym level, out of this total, at most so many visits a month and so many at Luxury. FitFlex staff only. */
+  allGyms?: { budget: number | null; maxVisits: number | null; maxLuxury?: number | null } | null;
 }
 
 export interface PayoutBandConfig {
@@ -2701,6 +2725,8 @@ export interface VendorOrder {
   /** The combined, customer-facing status. */
   orderStatus: string;
   nextStatuses: string[];
+  /** GYM_PARCELS: the gym, not the seller, says when it has the parcel and when the buyer has collected it. Absent otherwise. */
+  gymConfirms?: boolean;
   timeline: Array<{ status: string; at: string | null; reason?: string }>;
   items: Array<{ productId: string | null; name: string | null; variant: string | null; qty: number; priceTzs: number; image: string | null; commissionTzs?: number | null; vendorPayoutTzs?: number | null }>;
   totalTzs: number;
@@ -4639,7 +4665,9 @@ export interface ExerciseOptions {
 export type Bilingual = { en: string; sw: string };
 export type OrganizerStatus = 'draft' | 'pending_review' | 'active' | 'rejected' | 'suspended';
 export type OrganizerRole = 'owner' | 'admin' | 'ops' | 'finance' | 'timing';
-export type EventType = 'road' | 'trail' | 'fun' | 'charity' | 'virtual';
+export type EventType = 'road' | 'trail' | 'fun' | 'charity' | 'virtual'
+  // Beyond running races (src/lib/events-types.ts): only while the server lists them in `moreTypes`.
+  | 'meetup' | 'indoor_cycling' | 'group_workout' | 'jog_walk' | 'cycling' | 'hiking';
 export type EventStatus = 'draft' | 'submitted' | 'published' | 'registration_closed' | 'in_progress' | 'completed' | 'cancelled' | 'archived';
 export type EventAvailability = 'open' | 'closing_soon' | 'sold_out' | 'closed' | 'not_yet_open' | 'cancelled' | 'in_progress' | 'completed';
 export type RefundPolicyPreset = 'no_refund' | 'refund_until_close' | 'full_until_days' | 'tiered' | 'custom';
@@ -4672,6 +4700,8 @@ export interface EventsOptions {
   waitlist?: { enabled: boolean; offerHours?: number; maxActivePerUser?: number };
   analytics?: { enabled: boolean };
   payments?: { blockedReason: null | 'second_approver_off' | 'no_ticket_secret' | 'flag_off' };
+  /** The event types beyond running races this server offers (its EVENTS_MORE_TYPES); absent while that is off. Also the switch for copying an event. */
+  moreTypes?: string[];
 }
 /** D33: the two payout schedules an event may choose (S5 §3). */
 export type PayoutSchedule = 'biweekly' | 'monthly';
@@ -4698,7 +4728,7 @@ export interface EventTicketType {
   saleOpensAt: string | null; saleClosesAt: string | null; minPerOrder: number; maxPerOrder: number; availability?: EventAvailability;
 }
 export interface EventCategory {
-  id?: string; name: string; distanceM: number; startsAt: string | null; capacity: number | null; availability?: EventAvailability;
+  id?: string; name: string; /** Null for a type without a distance (class, meet-up). */ distanceM: number | null; startsAt: string | null; capacity: number | null; availability?: EventAvailability;
   remaining?: number | null; eligibility: Bilingual | null; minAge: number | null; ticketTypes: EventTicketType[];
 }
 export interface EventCollectionPoint {
@@ -4955,7 +4985,7 @@ export type KitResult = 'valid' | 'already_collected' | 'wrong_event' | 'revoked
 export type KitWarning = 'bib_missing' | 'kit_size_missing' | 'outside_collection_window' | 'bib_changed_after_collection' | 'claim_pending';
 /** The masked card: first name + last initial, never contact data. */
 export interface KitCard {
-  displayName: string; ticketCode: string; categoryName: string; distanceM: number; ticketTypeName: string; teamName: string | null;
+  displayName: string; ticketCode: string; categoryName: string; distanceM: number | null; ticketTypeName: string; teamName: string | null;
   bibNumber: string | null; kitSize: string | null;
   kit: { state: KitState; collectedAt?: string | null; collectionPointName?: string | null };
   payment: 'paid' | 'unpaid' | 'refunded';

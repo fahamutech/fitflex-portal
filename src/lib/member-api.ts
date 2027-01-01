@@ -5,6 +5,7 @@
 import { API_BASE } from './api';
 import { normaliseError, type CheckinCode } from './web-checkin';
 import { clock } from './events';
+import type { PassVisits } from './pass-visits';
 import type { DurationUnit, PassCategory } from './gym-passes';
 
 export const MEMBER_ROUTES = {
@@ -24,11 +25,13 @@ export interface MeResponse {
   user: MemberUser; subscription: Subscription | null; pendingPayment: PaymentRequest | null; pendingPayments?: PaymentRequest[];
   /** Counts for `subscription` (the newest of any kind: a gym plan too). */
   visitsUsed: number; visitCap: number | null;
+  /** A pass that opens every gym level (server switch PASS_ALL_GYMS): visits left at each one. */
+  passVisits?: PassVisits | null;
   /** The two access products side by side; the FitFlex Pass is `fitflexPass` (a gym plan never stands for it). */
   entitlements?: { fitflexPass: Subscription | null; gymSubscriptions?: Subscription[] } | null;
 }
-export interface Pass { id: string; key: string; label: string; price: number; visitCap: number | null; visits?: number | null; gymAccess?: string | null }
-export interface UpgradeOption { tier: string; label: string; monthlyPrice: number; visits?: number | null; differenceTzs: number }
+export interface Pass { id: string; key: string; label: string; price: number; visitCap: number | null; visits?: number | null; gymAccess?: string | null; visitsByLevel?: { level: string; visits: number }[] }
+export interface UpgradeOption { tier: string; label: string; monthlyPrice: number; visits?: number | null; differenceTzs: number; visitsByLevel?: { level: string; visits: number }[] }
 /**
  * GET /payments/options. AzamPay is the only payment method (owner decision 2026-11-17): `provider` is "azampay".
  * `methods` lists the ways a request can be paid now ("mobile_money", "bank", "page"; [] while paying is off); an older
@@ -48,6 +51,8 @@ export interface Gym {
   coordinates?: { lat: number; lng: number } | null; thumbnail?: string | null; thumbnails?: string[]; images?: string[];
   operatingHours?: OperatingHours | null; amenities?: string[]; equipment?: string[]; verified?: boolean;
   rating?: number | null; reviewCount?: number | null;
+  /** PASS_ALL_GYMS: the level a FitFlex Pass visit here counts as (above `tier` when the gym's day price is). */
+  passLevel?: string | null;
 }
 export interface Trainer {
   id: string; displayName: string; photoUrl?: string | null; specialties?: string[]; bio?: string | null; gender?: string | null;
@@ -66,6 +71,8 @@ export interface ShopOrder {
   paymentStatus?: string; timeline?: Array<{ status: string; at: string }>; createdAt: string; canCancel?: boolean;
   /** The pending payment request this order waits on; null once it is paid, cancelled or free (absent from an older server). */
   paymentRequestId?: string | null;
+  /** GYM_PARCELS: the gym holds this order. `code`: the six digits for the front desk, while a parcel waits there. Absent otherwise. */
+  pickup?: { gym: { id: string; name: string | null; location?: string | null }; code: string | null; parcels: Array<{ items: Array<{ name: string | null; variant?: string | null; qty: number }>; status: string; arrivedAt?: string | null; collectedAt?: string | null; collectorName?: string | null }> };
 }
 export type PayState = 'in_progress' | 'completed' | 'failed' | 'held' | 'none';
 /** `checkoutUrl` is present while AzamPay's payment page is open for the request (it can be opened again). */
@@ -456,7 +463,7 @@ export const memberApi3 = {
 };
 
 // ── Events (module behind EVENTS_MODULE on the server and NEXT_PUBLIC_EVENTS_MODULE here) ─────────────────────────
-export interface EventsOptions { discovery: boolean; registration: boolean; payment?: 'none' | 'manual' | 'provider'; waitlist?: { enabled: boolean } | null; consentTextVersion?: string }
+export interface EventsOptions { discovery: boolean; registration: boolean; payment?: 'none' | 'manual' | 'provider'; waitlist?: { enabled: boolean } | null; consentTextVersion?: string; /** Event types beyond running races (src/lib/events-types.ts). */ moreTypes?: string[] }
 export interface EventSummary {
   id: string; slug?: string; title: string; type?: string; startsAt: string; timezone?: string; availability: string;
   venue?: { name?: string | null; city?: string | null } | null; heroThumbUrl?: string | null; fromPriceTzs?: number | null; distancesM?: number[];
@@ -482,7 +489,7 @@ export interface EventQuote {
 export interface EventOrder { id: string; reference: string; status: string; totalTzs: number; holdExpiresAt?: string | null }
 /** One of the member's own orders in the list; `event` is null when the event can no longer be shown. */
 export interface EventOrderRow extends EventOrder { event?: EventSummary | null }
-export interface EventTicket { registrationId: string; ticketId?: string | null; displayCode?: string | null; state: string; event: EventSummary; category?: { name: string } | null; ticketType?: { name: string } | null }
+export interface EventTicket { registrationId: string; ticketId?: string | null; displayCode?: string | null; state: string; event: EventSummary; category?: { name: string } | null; ticketType?: { name: string } | null; kit?: { state: string } | null; /** The code is scanned on arrival (an event without a kit). */ doorCheckIn?: boolean }
 
 export function newIdempotencyKey(): string {
   const r = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -491,7 +498,8 @@ export function newIdempotencyKey(): string {
 
 export const eventsApi = {
   options: () => authed<EventsOptions>('GET', '/events/options'),
-  list: () => authed<{ items: EventSummary[] }>('GET', '/events?sort=soonest&limit=30').then(r => r.items ?? []),
+  /** `moreTypes`: the server offers events beyond running races and this page can show them. */
+  list: (moreTypes = false) => authed<{ items: EventSummary[] }>('GET', `/events?${moreTypes ? 'moreTypes=1&' : ''}sort=soonest&limit=30`).then(r => r.items ?? []),
   detail: (id: string) => authed<EventDetail>('GET', `/events/${encodeURIComponent(id)}`),
   quote: (body: { eventId: string; lines: Array<{ ticketTypeId: string; quantity: number }>; participants: Participant[] }) =>
     authed<EventQuote>('POST', '/me/event-orders/quote', body),

@@ -10,10 +10,13 @@ import { Alert, Badge, Button, SkeletonCard, useToast } from '@/components/share
 import { Dialog } from '@/components/dialog';
 import { BibDialog, ManualHandoverDialog, ReasonDialog } from '@/components/organizer/ops-dialogs';
 import { distanceLabel } from '@/lib/events';
+import { isDoorCheckIn, withWords } from '@/lib/events-types';
 import { useApp } from '../../../app/providers';
 
 export function RegistrationDrawer({ doc, registrationId, role, readOnly, onClose }: { doc: EventDocument; registrationId: string; role: OrganizerRole | null; readOnly: boolean; onClose: () => void }) {
-  const { t, token, locale } = useApp();
+  const { t: plain, token, locale } = useApp();
+  const door = isDoorCheckIn(doc);
+  const t = withWords(plain, door ? 'door' : null);
   const toast = useToast();
   const eventId = doc.id;
   const [card, setCard] = useState<KitCard | null>(null);
@@ -71,7 +74,7 @@ export function RegistrationDrawer({ doc, registrationId, role, readOnly, onClos
           <>
             <section aria-label={card.displayName} className="space-y-1" data-testid="drawer-card">
               <p className="text-xl font-semibold text-[var(--color-fg-primary)]">{card.displayName}</p>
-              <p className="text-sm text-[var(--color-fg-secondary)]">{card.categoryName} · {distanceLabel(card.distanceM)} · {card.ticketTypeName}</p>
+              <p className="text-sm text-[var(--color-fg-secondary)]">{[card.categoryName, distanceLabel(card.distanceM), card.ticketTypeName].filter(Boolean).join(' · ')}</p>
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-mono">{card.ticketCode}</span>
                 <Badge tone={card.payment === 'paid' ? 'success' : card.payment === 'refunded' ? 'gray' : 'warning'}>{t(`events.reg.drawer.pay.${card.payment}` as MessageKey)}</Badge>
@@ -80,10 +83,10 @@ export function RegistrationDrawer({ doc, registrationId, role, readOnly, onClos
               <p className="text-xs text-[var(--color-fg-quaternary)]">{t('events.reg.drawer.ticketNote')}</p>
             </section>
 
-            <section className="space-y-2" aria-labelledby="drawer-bib-h">
+            {!door && <section className="space-y-2" aria-labelledby="drawer-bib-h">
               <h3 id="drawer-bib-h" className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('events.reg.drawer.bibHistory')}</h3>
               <p className="text-sm" data-testid="drawer-bib">{card.bibNumber ? <span className="font-mono text-lg font-semibold">{card.bibNumber}</span> : t('events.reg.drawer.bibNone')}</p>
-            </section>
+            </section>}
 
             <section className="space-y-2" aria-labelledby="drawer-kit-h">
               <h3 id="drawer-kit-h" className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('events.reg.drawer.kitHistory')}</h3>
@@ -106,7 +109,7 @@ export function RegistrationDrawer({ doc, registrationId, role, readOnly, onClos
               <section className="space-y-2" aria-labelledby="drawer-actions-h">
                 <h3 id="drawer-actions-h" className="text-sm font-semibold text-[var(--color-fg-primary)]">{t('events.reg.drawer.actions')}</h3>
                 <div className="flex flex-wrap gap-2">
-                  {(!card.bibNumber || owner) && card.payment === 'paid' && <Button variant="secondary" size="sm" onClick={() => setBibOpen(true)} data-testid="drawer-bib-btn">{card.bibNumber ? t('events.bibs.change') : t('events.bibs.assign')}</Button>}
+                  {!door && (!card.bibNumber || owner) && card.payment === 'paid' && <Button variant="secondary" size="sm" onClick={() => setBibOpen(true)} data-testid="drawer-bib-btn">{card.bibNumber ? t('events.bibs.change') : t('events.bibs.assign')}</Button>}
                   {owner && card.bibNumber && bib?.assignmentId && <Button variant="secondary" size="sm" onClick={() => setReleaseOpen(true)} data-testid="drawer-release">{t('events.bibs.release')}</Button>}
                   {owner && card.payment === 'paid' && !collected && <Button variant="secondary" size="sm" onClick={() => setManualOpen(true)} data-testid="drawer-manual">{t('events.kit.manual.title')}</Button>}
                   {owner && collected && <Button variant="secondary" size="sm" onClick={() => setVoidFor({ row: collected, action: 'void' })} data-testid="drawer-void">{t('events.kit.void')}</Button>}
@@ -129,7 +132,7 @@ export function RegistrationDrawer({ doc, registrationId, role, readOnly, onClos
         title={voidFor?.action === 'void' ? t('events.kit.void.title') : t('events.kit.override.title')} body={voidFor?.action === 'void' ? t('events.kit.void.body') : t('events.kit.override.body')}
         label={t('events.kit.reason.label')} confirmLabel={voidFor?.action === 'void' ? t('events.kit.void') : t('events.kit.override.button')}
         onConfirm={async (reason, key) => { if (!token || !voidFor) return; await api.correctEventKit(token, eventId, voidFor.row.id, { action: voidFor.action, reason }, key); setVoidFor(null); toast.success(fmt(t('events.kit.recorded'), { name: card?.displayName ?? '' })); announce(t('events.kit.void')); await load(); }} />
-      <ManualHandoverDialog open={manualOpen} onClose={() => setManualOpen(false)} name={card?.displayName ?? ''} registrationId={registrationId} collectionPointId={pointId} points={doc.collectionPoints}
+      <ManualHandoverDialog door={door} open={manualOpen} onClose={() => setManualOpen(false)} name={card?.displayName ?? ''} registrationId={registrationId} collectionPointId={pointId} points={doc.collectionPoints}
         collect={(body, key) => api.collectEventKit(token ?? '', eventId, body, key)} onDone={() => { setManualOpen(false); toast.success(fmt(t('events.kit.recorded'), { name: card?.displayName ?? '' })); void load(); }} />
     </Dialog>
   );

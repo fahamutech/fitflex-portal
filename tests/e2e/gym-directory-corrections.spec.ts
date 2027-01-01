@@ -12,7 +12,8 @@ test('a field representative: drafts can be edited and the owner\'s answer recor
   await signIn(page, REP); await open(page, draft.id);
   await page.getByTestId('gd-description').fill('Added by the representative');
   await page.getByTestId('gd-save').click();
-  await expect(page.getByTestId('gd-save')).toBeDisabled();
+  // The button is disabled while it saves too: wait for the save to end, or the next click only says "save first".
+  await expect(page.getByTestId('gd-save')).toBeDisabled(); await expect(page.getByTestId('gd-save')).not.toHaveAttribute('aria-busy', 'true');
   for (const id of ['gd-visibility', 'gd-archive-open']) await expect(page.getByTestId(id)).toHaveCount(0);
   await page.getByTestId('gd-permission-open').click();
   await page.getByLabel('The owner agreed').check(); await page.getByTestId('gd-said-by').fill('Juma, owner'); await page.getByTestId('gd-said-how').selectOption('visit');

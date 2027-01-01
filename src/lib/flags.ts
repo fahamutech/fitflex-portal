@@ -37,6 +37,19 @@ export const PARTNER_MEDIA_ADMIN = process.env.NEXT_PUBLIC_PARTNER_MEDIA_ADMIN =
 export const WEB_GYM_PROFILE = process.env.NEXT_PUBLIC_WEB_GYM_PROFILE === 'true';
 
 /**
+ * "Payment QR" on the admin gyms page: staff link the payment QR a gym already has, so members can check in with it in the
+ * app. Off, the row action is absent and no request is made. The server has its own GYM_PAYMENT_QR flag. Default off.
+ */
+export const GYM_PAYMENT_QR = process.env.NEXT_PUBLIC_GYM_PAYMENT_QR === 'true';
+
+/**
+ * Shop orders collected at a gym: "Parcels" for the gym's owner and front desk (/owner/parcels), and a notice's button that
+ * leads there. Off, the nav item is absent and the page is the not-found page (no request). A buyer's code and "the gym
+ * confirms" on a seller's order show only when the server sends them (GYM_PARCELS there). Default off.
+ */
+export const GYM_PARCELS = process.env.NEXT_PUBLIC_GYM_PARCELS === 'true';
+
+/**
  * Browser gym check-in from the gym's QR code (/g/signin, /g/confirm, /g/done; backend functions#284): the "Visit this
  * gym" button on the public gym page starts PIN sign-in, a preview and an explicit confirmation. Off, the button stays
  * disabled, the three routes show the not-available state and no request is made. The server has its own
@@ -214,6 +227,13 @@ export const GYM_ACTIVATION = process.env.NEXT_PUBLIC_GYM_ACTIVATION === 'true';
  * absent and nothing is asked of the server. The server's GYM_DEMAND decides whether it works. Default off.
  */
 export const GYM_DEMAND = process.env.NEXT_PUBLIC_GYM_DEMAND === 'true';
+
+/**
+ * Every FitFlex Pass opens every gym level: the part of Settings where each pass's total is set (components/pass-all-gyms-editor).
+ * Off, the part is absent unless a pass already has a total. The server's PASS_ALL_GYMS decides whether it works; what members
+ * and gyms are shown follows the server's answers, not this flag. Default off.
+ */
+export const PASS_ALL_GYMS = process.env.NEXT_PUBLIC_PASS_ALL_GYMS === 'true';
 
 /**
  * Many gyms from one file (gym directory Phase 8): the "Add from a file" part of /admin/gym-directory, for supervisors. Off, the

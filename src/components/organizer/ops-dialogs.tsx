@@ -1,5 +1,6 @@
 'use client';
 // Events S5 (spec §8.3-§8.5): the small dialogs the kit desk, the bibs page and the registration drawer share.
+import { withWords } from '@/lib/events-types';
 import { useEffect, useRef, useState } from 'react';
 import type { KitCollectBody } from '@/lib/api';
 import { errorKey } from '@/lib/events';
@@ -46,11 +47,13 @@ export function ReasonDialog({ open, onClose, title, body, label, confirmLabel, 
 }
 
 /** §8.3 manual handover: why the code was not scanned, and a tick that the ID was checked in person. */
-export function ManualHandoverDialog({ open, onClose, name, registrationId, collectionPointId, points = [], onDone, collect }: {
+export function ManualHandoverDialog({ door = false, open, onClose, name, registrationId, collectionPointId, points = [], onDone, collect }: {
+  /** Door check-in instead of a kit handover: only the words change. */ door?: boolean;
   open: boolean; onClose: () => void; name: string; registrationId: string; collectionPointId?: string; points?: Array<{ id?: string; name: string }>; onDone: () => void;
   collect: (body: KitCollectBody, idempotencyKey: string) => Promise<unknown>;
 }) {
-  const { t } = useApp();
+  const { t: plain } = useApp();
+  const t = withWords(plain, door ? 'door' : null);
   const [reason, setReason] = useState('');
   const [idChecked, setIdChecked] = useState(false);
   const [point, setPoint] = useState(collectionPointId ?? '');

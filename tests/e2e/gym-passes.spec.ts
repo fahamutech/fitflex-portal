@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { messages } from '../../src/lib/i18n';
-import { gymPassMessages } from '../../src/lib/i18n-gym-passes';
+import { gymPassMessages, gymSellsMessages } from '../../src/lib/i18n-gym-passes';
 import { classifyGymPassError, inviteTokenFromHash } from '../../src/lib/gym-passes';
 import { ApiError } from '../../src/lib/api';
 import { contactOf, isWebGymPass, othersRange } from '../../src/lib/gym-pass-buy';
@@ -75,6 +75,11 @@ test.describe('pure helpers', () => {
     expect(Object.keys(gymPassMessages.sw).sort()).toEqual(Object.keys(gymPassMessages.en).sort());
     for (const [k, v] of Object.entries(gymPassMessages.sw)) expect(v, k).toMatch(/^\[SW pending review\] /);
     for (const k of Object.keys(gymPassMessages.en)) { expect(k in messages.en, k).toBe(true); expect(k in messages.sw, k).toBe(true); }
+  });
+
+  test('what a gym sells: every string is in both languages, with no placeholder', () => {
+    expect(Object.keys(gymSellsMessages.sw).sort()).toEqual(Object.keys(gymSellsMessages.en).sort());
+    for (const [k, v] of Object.entries(gymSellsMessages.sw)) { expect(v, k).not.toContain('pending review'); expect(k in messages.en && k in messages.sw, k).toBe(true); }
   });
 
   test('the invite token is read from the hash only', () => {
@@ -392,6 +397,41 @@ test.describe('flag on', () => {
     await expect(page.getByTestId('gp-plan-dialog')).not.toContainText('invalid_field');
   });
 
+  test('a gym can sell only its own passes, and go back', async ({ page }) => {
+    await signInOwner(page);
+    const gym = { id: 'gym-1', name: 'Mikocheni Fitness', ownPassesOnly: false };
+    const seen = await mockOwnerApi(page, (m, p) => (p === '/owner/gyms' ? { json: [gym] } : m === 'PUT' && p === '/owner/gyms/gym-1' ? { json: gym } : null));
+    await page.goto('/owner/memberships');
+    const sells = page.getByTestId('gp-sells');
+    await expect(sells.getByRole('button', { name: 'Day, week and month, and custom passes' })).toHaveAttribute('aria-pressed', 'true');
+    await sells.getByRole('button', { name: 'Custom passes only' }).click();
+    await expect(sells).toContainText('Saved.');
+    await expect(sells).toContainText('Your day price is kept for FitFlex Pass visits');
+    await sells.getByRole('button', { name: 'Day, week and month, and custom passes' }).click();
+    await expect.poll(() => seen.calls.filter(c => c.method === 'PUT').map(c => c.body)).toEqual([{ ownPassesOnly: true }, { ownPassesOnly: false }]);
+  });
+
+  test('selling only own passes needs a published one', async ({ page }) => {
+    await signInOwner(page);
+    const seen = await mockOwnerApi(page, (m, p) => {
+      if (p === '/owner/gyms') return { json: [{ id: 'gym-1', name: 'Mikocheni Fitness', ownPassesOnly: false }] };
+      if (m === 'GET' && p === '/owner/gyms/gym-1/pass-plans') return { json: { plans: [plan({ status: 'inactive' })] } };
+      return null;
+    });
+    await page.goto('/owner/memberships');
+    await page.getByTestId('gp-sells').getByRole('button', { name: 'Custom passes only' }).click();
+    await expect(page.getByTestId('gp-sells')).toContainText('Publish at least one custom pass first');
+    expect(seen.calls.some(c => c.method === 'PUT')).toBe(false);
+  });
+
+  test('a server without the choice: it is not offered', async ({ page }) => {
+    await signInOwner(page);
+    await mockOwnerApi(page);
+    await page.goto('/owner/memberships');
+    await expect(page.getByTestId('gp-plan-plan-1')).toBeVisible();
+    await expect(page.getByTestId('gp-sells')).toHaveCount(0);
+  });
+
   test('sales list', async ({ page }) => {
     await signInOwner(page);
     await mockOwnerApi(page);
@@ -454,8 +494,9 @@ test.describe('flag on', () => {
     });
     const seen = await mockOwnerApi(page);
     await page.goto('/owner/memberships');
-    // The Shell redirects (the dev server may be slow to open the target page): the owner page never renders or loads.
-    await expect(page.getByTestId('shell-redirecting')).toBeVisible();
+    // The Shell redirects to the member area: the owner page never renders or loads. Wait for the address, not for the
+    // placeholder shown on the way, which is gone once the redirect is done (the dev server may be slow to open the page).
+    await expect(page).toHaveURL(/\/m\//, { timeout: 30_000 });
     await page.waitForTimeout(1000);
     await expect(page.getByTestId('gp-page')).toHaveCount(0);
     expect(seen.calls.filter(c => c.path.includes('pass-'))).toEqual([]);

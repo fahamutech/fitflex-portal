@@ -19,6 +19,7 @@ import { TrainerPassFields, trainerPassError, trainerPassOptions } from '@/compo
 import { PartnerMediaDetailSection, PartnerMediaRowAction, PartnerMediaSetDialog } from '@/components/partner-media-set-dialog';
 import type { PartnerSubject } from '@/lib/partner-media';
 import { GymQrDialog, GymQrRowAction, type GymQrSubject } from '@/components/gym-entrance-qr';
+import { GymPaymentQrDialog, GymPaymentQrRowAction } from '@/components/gym-payment-qr';
 import { GymPayoutOwnerDialog, PayoutOwnerCell, PayoutOwnerRequiredAlert, PayoutOwnerSummary, fill, needsPayoutOwner, ownerName } from '@/components/gym-payout-owner';
 
 const TIERS = ['standard', 'midtier', 'premium', 'luxury_executive'];
@@ -43,6 +44,11 @@ function gymPayload<T extends Partial<Gym>>(gym: T): T {
   return rest as T;
 }
 
+/** The open gym record reads 0 for the day, week and month prices of a gym that sells only its own passes; the admin row has the stored ones. */
+function withStoredPrices(full: Gym, row: Gym): Gym {
+  return full.ownPassesOnly ? { ...full, ratePerDay: row.ratePerDay, ratePerWeek: row.ratePerWeek, ratePerMonth: row.ratePerMonth } : full;
+}
+
 export default function GymsPage() {
   const { token, user, t } = useApp();
   const [gyms, setGyms]         = useState<Gym[]>([]);
@@ -60,6 +66,7 @@ export default function GymsPage() {
   const [detailImagesLoading, setDetailImagesLoading] = useState(false);
   const [mediaSubject, setMediaSubject] = useState<PartnerSubject | null>(null);
   const [qrGym, setQrGym] = useState<GymQrSubject | null>(null);
+  const [payQrGym, setPayQrGym] = useState<GymQrSubject | null>(null);
   const [editLoading, setEditLoading] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [ownerDialogOpen, setOwnerDialogOpen] = useState(false);
@@ -151,7 +158,7 @@ export default function GymsPage() {
     setSlideIndex(0);
     setDetailImagesLoading(true);
     api.getGym(gym.id, token ?? undefined)
-      .then(full => setDetailGym(current => (current && current.id === gym.id ? { ...current, ...full } : current)))
+      .then(full => setDetailGym(current => (current && current.id === gym.id ? { ...current, ...withStoredPrices(full, gym) } : current)))
       .catch(() => {})
       .finally(() => setDetailImagesLoading(false));
   }
@@ -193,7 +200,7 @@ export default function GymsPage() {
     setEditLoading(true);
     let full: Gym = gym;
     try {
-      full = await api.getGym(gym.id, token ?? undefined);
+      full = withStoredPrices(await api.getGym(gym.id, token ?? undefined), gym);
     } catch {
       // fall back to the slim row; the ImageUpload will just start empty
     } finally {
@@ -216,8 +223,11 @@ export default function GymsPage() {
     if (!draft.name?.trim()) errs.name = 'Name is required';
     if (!draft.location?.trim()) errs.location = 'Location is required';
     if (draft.ratePerDay == null || draft.ratePerDay <= 0) errs.ratePerDay = 'Day rate is required';
-    if (draft.ratePerWeek == null || draft.ratePerWeek <= 0) errs.ratePerWeek = 'Week rate is required';
-    if (draft.ratePerMonth == null || draft.ratePerMonth <= 0) errs.ratePerMonth = 'Month rate is required';
+    // A gym that sells only its own passes has no week or month plan; its day price still values a FitFlex Pass visit.
+    if (!draft.ownPassesOnly) {
+      if (draft.ratePerWeek == null || draft.ratePerWeek <= 0) errs.ratePerWeek = 'Week rate is required';
+      if (draft.ratePerMonth == null || draft.ratePerMonth <= 0) errs.ratePerMonth = 'Month rate is required';
+    }
     if (draft.commissionRate == null || draft.commissionRate < 0) errs.commissionRate = 'Commission rate is required';
     const passError = trainerPassError(draft.trainerPass);
     if (passError) errs.trainerPass = passError;
@@ -548,6 +558,7 @@ export default function GymsPage() {
                   </Button>
                   <PartnerMediaRowAction subject={{ type: 'gym', id: gym.id, name: gym.name }} onOpen={setMediaSubject} />
                   <GymQrRowAction gym={{ id: gym.id, name: gym.name }} onOpen={setQrGym} />
+                  <GymPaymentQrRowAction gym={{ id: gym.id, name: gym.name }} onOpen={setPayQrGym} />
                   <Button variant="ghost" size="sm" disabled={editLoading} onClick={(e) => { e.stopPropagation(); openEdit(gym); }} aria-label="Edit gym" title="Edit gym">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -643,6 +654,9 @@ export default function GymsPage() {
                   <Input type="number" value={draft.ratePerMonth || ''} placeholder="0" onChange={e => { setDraft({ ...draft, ratePerMonth: e.target.value === '' ? 0 : Number(e.target.value) }); setFormErrors(prev => { const { ratePerMonth, ...rest } = prev; return rest; }); }} />
                 </Field>
               </div>
+              {draft.ownPassesOnly && (
+                <p className="text-sm text-[var(--color-fg-tertiary)]">This gym sells only its own passes, so nobody can buy these prices. The day rate is still needed for FitFlex Pass visits; week and month may be empty.</p>
+              )}
               <Field label="Commission %" error={formErrors.commissionRate}>
                 <Input type="number" value={draft.commissionRate || ''} placeholder="0" onChange={e => { setDraft({ ...draft, commissionRate: e.target.value === '' ? 0 : Number(e.target.value) }); setFormErrors(prev => { const { commissionRate, ...rest } = prev; return rest; }); }} />
               </Field>
@@ -1009,6 +1023,7 @@ export default function GymsPage() {
 
       <PartnerMediaSetDialog subject={mediaSubject} onClose={() => setMediaSubject(null)} />
       <GymQrDialog gym={qrGym} scope="admin" onClose={() => setQrGym(null)} />
+      <GymPaymentQrDialog gym={payQrGym} onClose={() => setPayQrGym(null)} />
     </div>
   );
 }

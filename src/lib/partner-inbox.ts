@@ -3,7 +3,7 @@
 // (fitflexmobile lib/shared/inbox/inbox_controller.dart: partnerLinkFor / partnerRouteFor), with portal pages.
 import { useEffect, useSyncExternalStore } from 'react';
 import { request } from './api';
-import { OWNER_MEMBERS, PARTNER_OWN_MEDIA, VENDOR_WORKSPACE } from './flags';
+import { GYM_PARCELS, OWNER_MEMBERS, PARTNER_OWN_MEDIA, VENDOR_WORKSPACE } from './flags';
 
 export interface InboxMessage {
   id: string; type: string; title?: string | null; body?: string | null; data?: Record<string, unknown> | null;
@@ -36,13 +36,15 @@ export function partnerLinkFor(side: PartnerSide, type: string): string {
       case 'gym_member_joined': return 'member';
       case 'gym_membership_renewed': return 'memberPayments';
       case 'gym_trainer_request': return 'gymTrainers';
+      case 'gym_parcel_on_the_way': return 'parcels';
       case 'gym_review': return 'reviews';
       case 'gym_statement_approved': case 'gym_payout_paid': return 'earnings';
       default: return '';
     }
   }
   switch (type) {
-    case 'vendor_new_order': case 'vendor_order_cancelled': return 'orders';
+    case 'vendor_new_order': case 'vendor_order_cancelled':
+    case 'vendor_parcel_at_gym': case 'vendor_parcel_collected': case 'vendor_parcel_problem': return 'orders';
     case 'vendor_customer_enquiry': return 'customerQuestions';
     case 'vendor_product_approved': case 'vendor_product_rejected': return 'products';
     case 'vendor_payout_paid': return 'payments';
@@ -80,6 +82,7 @@ export function portalRouteFor(side: PartnerSide, m: InboxMessage): string | nul
     case 'checkins': return '/checkins/';
     case 'member': case 'memberPayments': return OWNER_MEMBERS && ok(d.memberId) ? q('/owner/members/', { member: d.memberId }) : OWNER_MEMBERS ? '/owner/members/' : '/owner/manage/';
     case 'gymTrainers': return '/owner/manage/';
+    case 'parcels': return GYM_PARCELS ? '/owner/parcels/' : null;
     case 'reviews': return '/owner/reviews/';
     case 'earnings': return '/owner/statements/';
     case 'brandMedia': return !PARTNER_OWN_MEDIA ? null : side === 'gym' ? q('/owner/brand-media/', { gymId }) : '/vendor/brand-media/';
