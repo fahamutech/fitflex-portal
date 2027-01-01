@@ -1,0 +1,27 @@
+# Temporary branch only: draws the staff screens with sample data. Deploys nothing.
+name: Pictures
+on:
+  push:
+    branches: ['tmp/payment-qr-pictures-0101']
+permissions:
+  contents: read
+jobs:
+  pics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm' }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: cp .env.example .env.local
+      - run: npx playwright test --config playwright.web-gym.config.ts --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: |
+            pics/out
+            test-results
+          retention-days: 1

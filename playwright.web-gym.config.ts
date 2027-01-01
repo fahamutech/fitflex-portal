@@ -18,7 +18,7 @@ export default defineConfig({
   // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
   tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
-  testMatch: /(web-gym-profile|gym-payment-qr)\.spec\.ts$/,
+  testMatch: /gym-payment-qr-pics\.spec\.ts$/,
   timeout: 90_000,
   fullyParallel: false,
   workers: 1,
