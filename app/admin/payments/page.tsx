@@ -11,6 +11,7 @@ import { Badge, Button, PageHeader, Alert, Card, Field, Select, ErrorState, Filt
 import { DataTable, ColumnDef } from '@/components/data-table';
 import { Dialog, DialogFooter, ConfirmDialog, SidePanel } from '@/components/dialog';
 import { ApproveWithReferenceDialog, TransactionIdCell, approvesWithMemberReference } from '@/components/member-reference';
+import { PaymentProofView } from '@/components/payment-proof';
 import { money, statusTone } from '@/lib/admin-utils';
 import { fill } from '@/components/communication-shared';
 import type { MessageKey } from '@/lib/i18n';
@@ -495,6 +496,7 @@ export default function PaymentsPage() {
           ...(note ? [{ label: t('payments.detail.note'), value: <span className="font-normal">{note}</span> }] : []),
           { label: t('payments.detail.id'), value: <span className="font-mono text-xs font-normal">{p.id}</span> },
         ]} />
+        <PaymentProofView payment={p} />
         <section aria-labelledby="payment-detail-history">
           <h3 id="payment-detail-history" className="mb-3 text-base font-semibold text-[var(--color-fg-primary)]">{t('payments.detail.history')}</h3>
           <ol className="m-0 list-none space-y-3 p-0" data-testid="payment-detail-steps">
@@ -766,6 +768,7 @@ export default function PaymentsPage() {
               <dd className="tabular-nums">{money(verifyTarget.eventOrder.expectedTzs)}</dd>
             </dl>
           )}
+          {verifyTarget && <PaymentProofView payment={verifyTarget} deciding />}
           {verifyTarget && (verifyTarget.memberReference || verifyTarget.payerPhone) && (
             // What the member says they paid with: match it against the till statement.
             <div className="rounded-[var(--radius-lg)] border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-4 py-3 text-sm text-[var(--color-info-800)]" data-testid="verify-member-details">

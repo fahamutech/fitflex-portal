@@ -1853,6 +1853,7 @@ export const messages = {
     "money2.err.cannot_confirm_own_request": "You asked for this change. A different admin must confirm it.",
     "money2.err.change_not_requested": "There is no change waiting on this payment. Refresh to see it.",
     "money2.err.reference_already_used": "This transaction ID has already confirmed another payment. One transaction confirms one payment only.",
+    "money2.err.reference_required": "Write the transaction ID you found on the statement.",
     "money2.err.verification_required": "Verify this payment first. A different admin then approves it.",
     "money2.err.cannot_approve_own_verification": "You verified this payment. A different admin must approve it.",
     "money2.err.reference_differs_from_verification": "The transaction ID must stay the one the payment was verified with.",
@@ -6328,6 +6329,7 @@ export const messages = {
     ...gymActivationMessages.en,
     ...gymDemandMessages.en,
     ...gymPaymentQrMessages.en,
+    ...lipaNambaMessages.en,
     ...passVisitsMessages.en,
     ...gymImportMessages.en,
     ...assistantKnowledgeMessages.en,
@@ -8339,6 +8341,7 @@ export const messages = {
     "money2.err.cannot_confirm_own_request": "Wewe ndiye uliyeomba mabadiliko haya. Admin mwingine lazima ayathibitishe.",
     "money2.err.change_not_requested": "Hakuna mabadiliko yanayosubiri kwa malipo haya. Onyesha upya ili uone.",
     "money2.err.reference_already_used": "Namba hii ya muamala imeshatumika kuthibitisha malipo mengine. Muamala mmoja unathibitisha malipo moja tu.",
+    "money2.err.reference_required": "Andika transaction ID uliyoiona kwenye statement.",
     "money2.err.verification_required": "Thibitisha malipo haya kwanza. Kisha admin mwingine atayaidhinisha.",
     "money2.err.cannot_approve_own_verification": "Wewe ndiye uliyethibitisha malipo haya. Admin mwingine lazima ayaidhinishe.",
     "money2.err.reference_differs_from_verification": "Namba ya muamala lazima ibaki ile iliyotumika kuthibitisha malipo.",
@@ -12823,6 +12826,7 @@ export const messages = {
     ...gymActivationMessages.sw,
     ...gymDemandMessages.sw,
     ...gymPaymentQrMessages.sw,
+    ...lipaNambaMessages.sw,
     ...passVisitsMessages.sw,
     ...gymImportMessages.sw,
     ...assistantKnowledgeMessages.sw,
@@ -12991,6 +12995,7 @@ import { gymClaimMessages } from './i18n-gym-claims';
 import { gymActivationMessages } from './i18n-gym-activation';
 import { gymDemandMessages } from './i18n-gym-demand';
 import { gymPaymentQrMessages } from './i18n-gym-payment-qr';
+import { lipaNambaMessages } from './i18n-lipa-namba';
 import { passVisitsMessages } from './i18n-pass-visits';
 import { gymImportMessages } from './i18n-gym-import';
 import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';
