@@ -1,6 +1,6 @@
 'use client';
 import type { ParticipantFieldKey, ParticipantFieldPolicy } from '@/lib/api';
-import { DUPLICATE_POLICIES, FIELD_POLICIES, PARTICIPANT_FIELD_KEYS, effectiveParticipantFields, fmt, hasMinAge, minAgeCategory, newScheduleItem, newSponsor, type ScheduleForm, type SponsorForm } from '@/lib/events';
+import { DUPLICATE_POLICIES, FIELD_POLICIES, PARTICIPANT_FIELD_KEYS, effectiveParticipantFields, fmt, hasMinAge, minAgeCategory, needsMoneyTerms, newScheduleItem, newSponsor, type ScheduleForm, type SponsorForm } from '@/lib/events';
 import { Alert, Button, Field, Radio } from '@/components/shared';
 import { ImageUpload } from '@/components/image-upload';
 import { RefundPolicyEditor } from '@/components/event-refund-policy';
@@ -21,7 +21,9 @@ export function TermsStep({ form, update, errors, readOnly, token, savedPolicy }
       </div>
       <Alert tone="info">{t('events.terms.legalNote')}</Alert>
 
-      <RefundPolicyEditor form={form} update={update} errors={errors} readOnly={readOnly} savedPolicy={savedPolicy} />
+      {needsMoneyTerms(form)
+        ? <RefundPolicyEditor form={form} update={update} errors={errors} readOnly={readOnly} savedPolicy={savedPolicy} />
+        : <p className="text-sm text-[var(--color-fg-quaternary)]" data-testid="ev-free-terms-note">{t('events.terms.freeNote')}</p>}
 
       <ParticipantFieldsSection form={form} update={update} errors={errors} readOnly={readOnly} />
 

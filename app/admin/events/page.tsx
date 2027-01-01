@@ -71,7 +71,7 @@ function Queue({ tab, onTab, onOpen }: { tab: Tab; onTab: (t: Tab) => void; onOp
     { key: 'title', header: t('events.list.col.title'), sortable: true, cell: r => <div className="min-w-[200px]"><p className="line-clamp-2 font-medium text-[var(--color-fg-primary)]">{r.title}</p><p className="text-xs text-[var(--color-fg-quaternary)]">{r.organizer?.name}</p></div> },
     { key: 'organizerStatus', header: t('admin.events.col.organizerStatus'), cell: r => <OrganizerBadge status={r.organizer?.status} /> },
     { key: 'startsAt', header: t('events.list.col.starts'), sortable: true, cell: r => eventDateTime(r.startsAt, r.timezone, locale, r.timezoneAbbr) },
-    { key: 'categoriesCount', header: t('events.list.col.categories'), cell: r => `${r.categoriesCount ?? 0} · ${(r.distancesM ?? []).map(distanceLabel).join(' ')}` },
+    { key: 'categoriesCount', header: t('events.list.col.categories'), cell: r => [r.categoriesCount ?? 0, (r.distancesM ?? []).map(distanceLabel).join(' ')].filter(v => v !== '').join(' · ') },
     { key: 'submittedAt', header: t('admin.events.col.submittedAt'), sortable: true, cell: r => <span title={r.submittedAt ?? ''}>{relativeTime(r.submittedAt, locale)}</span> },
     { key: 'permitOnFile', header: t('admin.events.col.permit'), cell: r => <Badge tone={r.permitOnFile ? 'success' : 'warning'}>{t(r.permitOnFile ? 'admin.events.permit.onFile' : 'admin.events.permit.missing')}</Badge> },
     { key: 'status', header: t('events.list.col.status'), sortable: true, cell: r => { const s = eventStatusOf(r.status); return <Badge tone={s.tone}>{t(s.key)}</Badge>; } },

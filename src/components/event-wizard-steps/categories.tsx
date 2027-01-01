@@ -1,5 +1,7 @@
 'use client';
-import { fmt, newCategory, type CategoryForm } from '@/lib/events';
+import { useEffect } from 'react';
+import { isMoreType, typeProfile, withWords } from '@/lib/events-types';
+import { fmt, newCategory, newTicket, type CategoryForm } from '@/lib/events';
 import { Button, Checkbox } from '@/components/shared';
 import { CountedTextarea, DateField, RowCard, TextField, useErrorText, useFocusNewRow, type StepProps } from './fields';
 import { useFocusAfterRender } from '@/lib/use-focus-after-render';
@@ -7,9 +9,17 @@ import { useApp } from '../../../app/providers';
 
 /** Step 3 Categories (spec §6.2): 1–12 repeatable rows. */
 export function CategoriesStep({ form, update, errors, readOnly }: StepProps) {
-  const { t } = useApp();
+  const { t: plain } = useApp();
+  const { distance, words } = typeProfile(form.type);
+  const t = withWords(plain, words);
   const errText = useErrorText();
   useFocusNewRow(form.categories);
+  // A class or a meet-up is usually one thing with one free ticket: start from that instead of an empty page.
+  useEffect(() => {
+    if (readOnly || !words || !isMoreType(form.type) || form.categories.length) return;
+    update({ categories: [{ ...newCategory(), name: t(`events.categories.default.${words}`), ticketTypes: [{ ...newTicket(), name: t('events.categories.default.ticket'), priceText: '0' }] }] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const focusAfterRender = useFocusAfterRender();
   const set = (i: number, patch: Partial<CategoryForm>) => update(f => ({ categories: f.categories.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
   const remove = (i: number) => {
@@ -28,7 +38,7 @@ export function CategoriesStep({ form, update, errors, readOnly }: StepProps) {
             <RowCard title={name(c, i)} readOnly={readOnly} onRemove={() => remove(i)} removeLabel={fmt(t('events.categories.remove'), { name: name(c, i) })} testId={`ev-category-${i}`}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField path={`${p}.name`} label={t('events.categories.name')} value={c.name} onChange={v => set(i, { name: v })} error={errors[`${p}.name`]} required readOnly={readOnly} maxLength={60} />
-                <TextField path={`${p}.distanceKm`} label={t('events.categories.distance')} value={c.distanceKm} onChange={v => set(i, { distanceKm: v })} error={errors[`${p}.distanceKm`]} required readOnly={readOnly} inputMode="decimal" />
+                {distance !== 'none' && <TextField path={`${p}.distanceKm`} label={t('events.categories.distance')} value={c.distanceKm} onChange={v => set(i, { distanceKm: v })} error={errors[`${p}.distanceKm`]} required={distance === 'required'} readOnly={readOnly} inputMode="decimal" />}
                 <DateField path={`${p}.startsAt`} label={t('events.categories.start')} value={c.startsAt} onChange={v => set(i, { startsAt: v })} error={errors[`${p}.startsAt`]} readOnly={readOnly} timezone={form.timezone} />
                 <div className="space-y-1">
                   <TextField path={`${p}.capacity`} label={t('events.categories.capacity')} value={c.noLimit ? '' : c.capacity} onChange={v => set(i, { capacity: v })} error={errors[`${p}.capacity`]} readOnly={readOnly || c.noLimit} inputMode="numeric" />

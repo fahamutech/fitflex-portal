@@ -4,7 +4,7 @@ import { api, ApiError, type Bilingual, type EventDocument, type EventPatch, typ
 import {
   WIZARD_STEPS, canManageEvents, clockTime, docFromForm, emptyForm, errorBody, errorCode, errorKey, errorsByStep, eventDateTime, eventStatusOf, fieldId, fmt,
   formFromDoc, fullPayload, isEditableStatus, isFeatureOff, isForbidden, isPublishedLike, materialDiff, rejectReasonKey, serverErrors, stepKey, stepOfPath,
-  draftStepPayload, trackEventsAnalytics, validateEvent, type Diff, type Errors, type EventForm, type WizardStep,
+  draftStepPayload, trackEventsAnalytics, validateEvent, wizardStepsFor, type Diff, type Errors, type EventForm, type WizardStep,
 } from '@/lib/events';
 import { Alert, Badge, Button, Card, CardContent, Checkbox, Field, PageHeader, Textarea, useToast } from '@/components/shared';
 import { Stepper } from '@/components/stepper';
@@ -12,6 +12,8 @@ import { ConfirmDialog, Dialog, DialogFooter } from '@/components/dialog';
 import { useOrganizer } from '@/components/organizer-context';
 import { EventsUnavailable, OrganizerForbidden, PageError, PageLoading, useDocumentTitle } from '@/components/organizer/page-states';
 import { LifecycleButtons, LifecycleDialogs, lifecycleActions, type LifecycleAction } from '@/components/event-lifecycle';
+import { moreTypesOf } from '@/lib/events-types';
+import { CopyEventDialog } from '@/components/event-copy';
 import { EventChangeLog } from '@/components/event-change-log';
 import { EventViewTabs, OrganizerEventView, canSeeView, hasRegistrationData, type EventView } from '@/components/organizer/event-views';
 import { BasicsStep } from '@/components/event-wizard-steps/basics';
@@ -33,7 +35,8 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
  * The 7-step event form (spec §6.2, §7): `?event=new` creates the draft on the first valid title blur, drafts autosave
  * (1.5 s debounce, PATCH with `version`), published events save explicitly with the material-change dialog (§7.4).
  */
-export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
+export function EventWizard({ eventId, initialStep, view, onBack, onView, onOpen }: {
+  /** Opens another event (the copy just made). */ onOpen?: (id: string) => void;
   eventId: string; initialStep?: string | null; view?: string | null; onBack: () => void; onView: (id: string, view: 'changes' | EventView | null) => void;
 }) {
   const { t, token, locale } = useApp();
@@ -60,6 +63,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [lifecycle, setLifecycle] = useState<LifecycleAction | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
   const [material, setMaterial] = useState<{ diffs: Diff[]; payload: Omit<EventPatch, 'version'> } | null>(null);
   const [noteEn, setNoteEn] = useState(''); const [noteSw, setNoteSw] = useState(''); const [ack, setAck] = useState(false);
   const [savingExplicit, setSavingExplicit] = useState(false);
@@ -124,6 +128,12 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
     for (const [path, e] of Object.entries(allErrors)) if (attempted.has(stepOfPath(path)) || path in serverErrs) out[path] = e;
     return out;
   }, [allErrors, attempted, serverErrs]);
+
+  // The steps this type goes through; `step` keeps counting over all of them, so a hidden one is only passed over.
+  const steps = useMemo(() => wizardStepsFor(form), [form]);
+  const beside = (from: number, by: 1 | -1) => { let i = from + by; while (i > 0 && i < WIZARD_STEPS.length - 1 && !steps.includes(WIZARD_STEPS[i])) i += by; return i; };
+  const hidden = !steps.includes(WIZARD_STEPS[step]);
+  useEffect(() => { if (hidden) setStep(s => Math.min(s + 1, WIZARD_STEPS.length - 1)); }, [hidden]);
 
   // ── URL and focus follow the step ──
   const replaceUrl = useCallback((nextId: string | null, nextStep: number) => {
@@ -279,7 +289,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       return;
     }
     if (autosaveOn) void flush();
-    goTo(step + 1);
+    goTo(beside(step, 1));
   }
   function submit() {
     if (Object.keys(submitErrors).length) { setAttempted(new Set(WIZARD_STEPS)); goTo(WIZARD_STEPS.length - 1); return; }
@@ -332,7 +342,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
     : saveState === 'saved' && savedAt ? fmt(t('events.wizard.savedAt'), { time: clockTime(savedAt, locale) })
     : saveState === 'error' ? t('events.wizard.notSaved') : '';
   const toFix = unfinished > 0 && saveState !== 'saving' ? fmt(t('events.wizard.errorsBadge'), { n: unfinished }) : '';
-  const stepProps = { form, update, errors: shownErrors, savedPolicy: doc?.refundPolicy ?? null, readOnly, payoutLocked: !!doc && status !== 'draft', token: token ?? '', options, onTitleBlur: () => { if (!idRef.current && autosaveOn) void createDraft(); } };
+  const stepProps = { form, update, errors: shownErrors, savedPolicy: doc?.refundPolicy ?? null, readOnly, payoutLocked: !!doc && status !== 'draft', typeLocked: !!doc && status !== 'draft', token: token ?? '', options, onTitleBlur: () => { if (!idRef.current && autosaveOn) void createDraft(); } };
 
   return (
     <div ref={rootRef} className="scroll-mt-24 space-y-4" data-testid="event-wizard" data-event-id={id ?? 'new'}>
@@ -351,6 +361,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
             {doc && (isPublishedLike(status) || status === 'completed' || status === 'cancelled' || status === 'archived' || doc.changeLogCount > 0) && (
               <Button variant="ghost" size="sm" onClick={() => onView(doc.id, 'changes')} data-testid="open-change-log">{t('events.changes.link')}</Button>
             )}
+            {doc && canManage && onOpen && moreTypesOf(options).length > 0 && <Button variant="secondary" size="sm" onClick={() => setCopyOpen(true)} data-testid="ev-copy">{t('events.copy.action')}</Button>}
             <LifecycleButtons actions={actions} onPick={setLifecycle} />
             <Button variant="ghost" size="sm" onClick={() => void backToList()} data-testid="wizard-back">{t('events.wizard.back')}</Button>
           </>
@@ -367,20 +378,20 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       {doc?.rejection && status === 'draft' && (
         <div data-testid="rejected-banner"><Alert tone="warning">{fmt(t('events.rejected.banner'), { reason: t(rejectReasonKey(doc.rejection.reason)), note: doc.rejection.note ?? '' })}</Alert></div>
       )}
-      {doc && <EventViewTabs view="details" role={org.role} onView={v => onView(doc.id, v)} published={hasRegistrationData(doc)} eventId={doc.id} status={doc.status} />}
+      {doc && <EventViewTabs view="details" role={org.role} onView={v => onView(doc.id, v)} published={hasRegistrationData(doc)} eventId={doc.id} status={doc.status} event={doc} />}
       {status === 'submitted' && <div data-testid="submitted-card"><Alert tone="info">{t('events.submitted.card')}</Alert></div>}
       {doc && !isEditableStatus(status) && status !== 'submitted' && <Alert tone="info">{fmt(t('events.wizard.readOnly'), { status: t(st.key) })}</Alert>}
       {doc && status === 'published' && doc.registrationClosesAt && <Alert tone="info">{fmt(t('events.autoHint.regCloses'), { when: eventDateTime(doc.registrationClosesAt, doc.timezone, locale, doc.timezoneAbbr) })}</Alert>}
 
       <Stepper
-        steps={WIZARD_STEPS.map(s => ({ key: s, label: t(stepKey(s)), ariaSuffix: attempted.has(s) && byStep[s] > 0 ? t('events.wizard.hasErrors') : undefined }))}
-        current={step} maxReached={maxReached} onStep={i => goTo(i)}
+        steps={steps.map(s => ({ key: s, label: t(stepKey(s, form.type)), ariaSuffix: attempted.has(s) && byStep[s] > 0 ? t('events.wizard.hasErrors') : undefined }))}
+        current={steps.indexOf(current)} maxReached={steps.filter(s => WIZARD_STEPS.indexOf(s) <= maxReached).length - 1} onStep={i => goTo(WIZARD_STEPS.indexOf(steps[i]))}
       />
 
       <Card>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-3">
-            <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-[var(--color-fg-primary)] outline-none" data-testid="step-heading">{t(stepKey(current))}</h2>
+            <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-[var(--color-fg-primary)] outline-none" data-testid="step-heading">{t(stepKey(current, form.type))}</h2>
             {attempted.has(current) && byStep[current] > 0 && <Badge tone="danger">{fmt(t('events.wizard.errorsBadge'), { n: byStep[current] })}</Badge>}
           </div>
           {current === 'basics' && <BasicsStep {...stepProps} />}
@@ -396,7 +407,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       </Card>
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-[var(--color-border-canvas)] bg-[var(--color-bg-canvas)] px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0" data-testid="wizard-footer">
-        <Button variant="ghost" className="flex-1 sm:flex-none" disabled={step === 0} onClick={() => goTo(step - 1)} data-testid="wizard-prev">{t('events.wizard.prev')}</Button>
+        <Button variant="ghost" className="flex-1 sm:flex-none" disabled={step === 0} onClick={() => goTo(beside(step, -1))} data-testid="wizard-prev">{t('events.wizard.prev')}</Button>
         <div className="flex-1 sm:flex-none" />
         {!readOnly && status === 'draft' && <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void saveDraft()} loading={saveState === 'saving'} data-testid="wizard-save-draft">{t('events.wizard.saveDraft')}</Button>}
         {!readOnly && status === 'published' && <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void saveChanges()} loading={savingExplicit} data-testid="wizard-save-changes">{t('events.wizard.saveChanges')}</Button>}
@@ -408,6 +419,7 @@ export function EventWizard({ eventId, initialStep, view, onBack, onView }: {
       <ConfirmDialog open={submitOpen} onClose={() => setSubmitOpen(false)} onConfirm={() => void doSubmit()} busy={submitting} tone="primary"
         title={t('events.review.submitTitle')} description={t('events.review.submitBody')} confirmLabel={t('events.review.submit')} />
       <LifecycleDialogs action={lifecycle} onClose={() => setLifecycle(null)} run={runLifecycle} />
+      {copyOpen && doc && <CopyEventDialog event={doc} onClose={() => setCopyOpen(false)} onCopied={newId => { setCopyOpen(false); leave(() => onOpen?.(newId)); }} />}
 
       <Dialog open={!!material} onClose={() => setMaterial(null)} title={t('events.material.title')} description={t('events.material.body')} size="lg">
         <div className="space-y-4" data-testid="material-dialog">
