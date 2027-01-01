@@ -1,7 +1,7 @@
 # Throw-away branch: pictures of the Parcels screens with made-up data. Deploys nothing; deleted once they are taken.
 name: Pictures
 on: { push: { branches: [tmp/gym-parcel-pictures] } }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -13,7 +13,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: cp .env.example .env.local
-      - run: GP_SHOTS=$PWD/shots npx playwright test --config playwright.gym-parcels.config.ts --reporter=list
+      - run: GP_SHOTS=$PWD/shots npx playwright test --config playwright.gym-parcels.config.ts shots-gym --reporter=list
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots, retention-days: 3 }
+        run: |
+          git config user.name pictures; git config user.email pictures@users.noreply.github.com
+          git add -f shots; git commit -qm 'Pictures (throw-away)' && git push -q
