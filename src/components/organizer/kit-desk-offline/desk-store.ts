@@ -14,7 +14,7 @@ export interface DeskMeta {
   eventId: string; eventTitle: string; deskId: string; label: string; status: DeskStatus; userId: string | null; staffName: string | null; role: string | null;
   issuedAt: string; expiresAt: string; validUntil: string | null; bibRange: BibRange | null; limits: OfflineLimits;
   snapshotSeq: number; snapshotTakenAt: string | null; rowCount: number; categoryId: string | null;
-  event: { status: string; timezone: string; kitProvided: boolean } | null;
+  event: { status: string; timezone: string; kitProvided: boolean; doorCheckIn?: boolean } | null;
   points: Array<{ id: string; name: string }>; categories: Array<{ id: string; name: string }>; pointId: string;
   clock: ClockRef | null; offsetMs: number; listWiped: boolean; discarded: number; lastSentAt: number | null; organizerSuspended?: boolean;
 }

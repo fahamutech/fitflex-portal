@@ -461,7 +461,7 @@ export const memberApi3 = {
 };
 
 // ── Events (module behind EVENTS_MODULE on the server and NEXT_PUBLIC_EVENTS_MODULE here) ─────────────────────────
-export interface EventsOptions { discovery: boolean; registration: boolean; payment?: 'none' | 'manual' | 'provider'; waitlist?: { enabled: boolean } | null; consentTextVersion?: string }
+export interface EventsOptions { discovery: boolean; registration: boolean; payment?: 'none' | 'manual' | 'provider'; waitlist?: { enabled: boolean } | null; consentTextVersion?: string; /** Event types beyond running races (src/lib/events-types.ts). */ moreTypes?: string[] }
 export interface EventSummary {
   id: string; slug?: string; title: string; type?: string; startsAt: string; timezone?: string; availability: string;
   venue?: { name?: string | null; city?: string | null } | null; heroThumbUrl?: string | null; fromPriceTzs?: number | null; distancesM?: number[];
@@ -487,7 +487,7 @@ export interface EventQuote {
 export interface EventOrder { id: string; reference: string; status: string; totalTzs: number; holdExpiresAt?: string | null }
 /** One of the member's own orders in the list; `event` is null when the event can no longer be shown. */
 export interface EventOrderRow extends EventOrder { event?: EventSummary | null }
-export interface EventTicket { registrationId: string; ticketId?: string | null; displayCode?: string | null; state: string; event: EventSummary; category?: { name: string } | null; ticketType?: { name: string } | null }
+export interface EventTicket { registrationId: string; ticketId?: string | null; displayCode?: string | null; state: string; event: EventSummary; category?: { name: string } | null; ticketType?: { name: string } | null; kit?: { state: string } | null; /** The code is scanned on arrival (an event without a kit). */ doorCheckIn?: boolean }
 
 export function newIdempotencyKey(): string {
   const r = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -496,7 +496,8 @@ export function newIdempotencyKey(): string {
 
 export const eventsApi = {
   options: () => authed<EventsOptions>('GET', '/events/options'),
-  list: () => authed<{ items: EventSummary[] }>('GET', '/events?sort=soonest&limit=30').then(r => r.items ?? []),
+  /** `moreTypes`: the server offers events beyond running races and this page can show them. */
+  list: (moreTypes = false) => authed<{ items: EventSummary[] }>('GET', `/events?${moreTypes ? 'moreTypes=1&' : ''}sort=soonest&limit=30`).then(r => r.items ?? []),
   detail: (id: string) => authed<EventDetail>('GET', `/events/${encodeURIComponent(id)}`),
   quote: (body: { eventId: string; lines: Array<{ ticketTypeId: string; quantity: number }>; participants: Participant[] }) =>
     authed<EventQuote>('POST', '/me/event-orders/quote', body),

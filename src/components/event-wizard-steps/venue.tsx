@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { Checkbox, Field, Input, Select } from '@/components/shared';
+import { typeProfile } from '@/lib/events-types';
 import { ImageUpload } from '@/components/image-upload';
 import { CountedTextarea, TextField, useErrorText, type StepProps } from './fields';
 import { useApp } from '../../../app/providers';
@@ -14,6 +15,7 @@ export function VenueStep({ form, update, errors, readOnly, token, options }: St
   const { t, locale } = useApp();
   const errText = useErrorText();
   const virtual = form.type === 'virtual';
+  const hasRoute = typeProfile(form.type).route;
   const regions = options?.regions ?? [];
   return (
     <div className="space-y-4">
@@ -42,14 +44,14 @@ export function VenueStep({ form, update, errors, readOnly, token, options }: St
         </Field>
       )}
       {!virtual && <Checkbox label={t('events.venue.outsideTz')} checked={form.outsideTz} onChange={e => update({ outsideTz: e.target.checked })} disabled={readOnly} data-testid="ev-outsideTz" />}
-      <TextField path="routeUrl" label={t('events.venue.routeUrl')} value={form.routeUrl} onChange={v => update({ routeUrl: v })} error={errors.routeUrl} readOnly={readOnly} type="url" inputMode="url" placeholder="https://" />
-      <Field label={t('events.venue.routeImage')}>
+      {hasRoute && <TextField path="routeUrl" label={t('events.venue.routeUrl')} value={form.routeUrl} onChange={v => update({ routeUrl: v })} error={errors.routeUrl} readOnly={readOnly} type="url" inputMode="url" placeholder="https://" />}
+      {hasRoute && <Field label={t('events.venue.routeImage')}>
         <div id="ev-routeImageUrl">
           <ImageUpload token={token} maxFiles={1} disabled={readOnly} value={form.routeImageUrl ? [form.routeImageUrl] : []} thumbnails={form.routeImageUrl ? [form.routeImageUrl] : []}
             onChange={imgs => update({ routeImageUrl: imgs[0] ?? '', ...(imgs[0] ? {} : { routeImageAlt: '' }) })} />
         </div>
-      </Field>
-      {form.routeImageUrl && <TextField path="routeImageAlt" label={t('events.basics.coverAlt')} value={form.routeImageAlt} onChange={v => update({ routeImageAlt: v })} error={errors.routeImageAlt} required readOnly={readOnly} maxLength={120} />}
+      </Field>}
+      {hasRoute && form.routeImageUrl && <TextField path="routeImageAlt" label={t('events.basics.coverAlt')} value={form.routeImageAlt} onChange={v => update({ routeImageAlt: v })} error={errors.routeImageAlt} required readOnly={readOnly} maxLength={120} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <CountedTextarea path="accessEn" label={t('events.venue.accessEn')} value={form.accessEn} onChange={v => update({ accessEn: v })} error={errors.accessEn} readOnly={readOnly} rows={4} max={1000} />
         <CountedTextarea path="accessSw" label={t('events.venue.accessSw')} value={form.accessSw} onChange={v => update({ accessSw: v })} error={errors.accessSw} readOnly={readOnly} rows={4} max={1000} />
