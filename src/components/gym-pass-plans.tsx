@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Alert, Badge, Button, EmptyState, Field, Input, Select, Spinner, Table, TBody, Td, Textarea, Th, THead, Tr } from './shared';
+import { Alert, Badge, Button, Card, CardContent, EmptyState, Field, Input, Segmented, Select, Spinner, Table, TBody, Td, Textarea, Th, THead, Tr } from './shared';
 import { Dialog, DialogFooter } from './dialog';
 import { FailureView, useFailureText, useGymPassFormat } from './gym-pass-shared';
 import { fill } from './communication-shared';
 import { money } from '@/lib/admin-utils';
+import { api, type Gym } from '@/lib/api';
 import { classifyGymPassError, gymPassesApi, wholeNumber, type DurationUnit, type GymPassFailure, type PassCategory, type PassPlan } from '@/lib/gym-passes';
 import { useApp } from '../../app/providers';
 
@@ -19,8 +20,11 @@ const draftOf = (p: PassPlan): Draft => ({
   durationValue: String(p.durationValue), durationUnit: p.durationUnit, price: String(p.priceTzs), terms: p.terms ?? '', publishNow: false,
 });
 
-/** Owner (scope gyms): design, publish, unpublish and edit custom passes. */
-export function GymPassPlans({ gymId, onChanged }: { gymId: string; onChanged: () => void }) {
+/**
+ * Owner (scope gyms): design, publish, unpublish and edit custom passes, and choose whether the gym sells only those.
+ * The choice shows when the server knows it (`gym.ownPassesOnly` is a boolean); `onGym` gets the gym as saved.
+ */
+export function GymPassPlans({ gymId, gym, onGym, onChanged }: { gymId: string; gym?: Gym; onGym?: (gym: Partial<Gym>) => void; onChanged: () => void }) {
   const { token, t } = useApp();
   const fmtr = useGymPassFormat();
   const failureText = useFailureText();
@@ -40,6 +44,22 @@ export function GymPassPlans({ gymId, onChanged }: { gymId: string; onChanged: (
     catch (e) { setPlans([]); setFailure(classifyGymPassError(e)); }
   }, [token, gymId]);
   useEffect(() => { setPlans(null); void load(); }, [load]);
+
+  const ownOnly = gym?.ownPassesOnly;
+  const anyPublished = plans?.some(p => p.status === 'active') ?? false;
+  const [sellsNote, setSellsNote] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  async function setSells(v: string) {
+    const next = v === 'own';
+    if (!token || busy || next === ownOnly) return;
+    if (next && !anyPublished) { setSellsNote({ tone: 'warning', text: t('gp.sells.needOne') }); return; }
+    setBusy(true); setSellsNote(null);
+    try {
+      await api.ownerUpdateGym(token, gymId, { ownPassesOnly: next });
+      onGym?.({ ownPassesOnly: next });
+      setSellsNote({ tone: 'success', text: t('gp.sells.saved') });
+    } catch { setSellsNote({ tone: 'error', text: t('gp.sells.failed') }); }
+    finally { setBusy(false); }
+  }
 
   const open = (p: PassPlan | 'new') => { setEditing(p); setDraft(p === 'new' ? blank : draftOf(p)); setFormError(null); setNotice(null); };
 
@@ -71,7 +91,7 @@ export function GymPassPlans({ gymId, onChanged }: { gymId: string; onChanged: (
     try {
       await gymPassesApi.setPlanStatus(token, gymId, confirm.plan.id, confirm.to);
       setNotice(t(confirm.to === 'active' ? 'gp.plan.published' : 'gp.plan.unpublished'));
-      setConfirm(null);
+      setConfirm(null); setSellsNote(null);
       await load(); onChanged();
     } catch (e) {
       setConfirm(null);
@@ -84,6 +104,18 @@ export function GymPassPlans({ gymId, onChanged }: { gymId: string; onChanged: (
 
   return (
     <div className="space-y-4" data-testid="gp-plans">
+      {typeof ownOnly === 'boolean' && plans != null && !failure && (
+        <Card data-testid="gp-sells">
+          <CardContent className="space-y-3">
+            <h2 id="gp-sells-title" className="text-sm font-semibold">{t('gp.sells.title')}</h2>
+            <div role="group" aria-labelledby="gp-sells-title">
+              <Segmented value={ownOnly ? 'own' : 'all'} onChange={setSells} options={[['all', t('gp.sells.all')], ['own', t('gp.sells.own')]]} />
+            </div>
+            <p className="text-sm text-[var(--color-fg-tertiary)]">{t(ownOnly ? 'gp.sells.ownHint' : 'gp.sells.allHint')}</p>
+            {sellsNote ? <Alert tone={sellsNote.tone}>{sellsNote.text}</Alert> : ownOnly && !anyPublished && <Alert tone="warning">{t('gp.sells.noneLeft')}</Alert>}
+          </CardContent>
+        </Card>
+      )}
       <div className="flex justify-end">
         <Button variant="primary" size="md" onClick={() => open('new')} data-testid="gp-plan-new"><Plus aria-hidden="true" className="mr-1.5 h-4 w-4" />{t('gp.plans.new')}</Button>
       </div>

@@ -363,3 +363,28 @@ const en = {
 const sw = Object.fromEntries(Object.entries(en).map(([k, v]) => [k, `${SW_PENDING}${v}`])) as { [K in keyof typeof en]: string };
 
 export const gymPassMessages = { en, sw };
+
+// What a gym sells (Gym.ownPassesOnly). The Swahili here is a real draft in the app's own words, for native review.
+const sellsEn = {
+  'gp.sells.title': 'What members can buy',
+  'gp.sells.all': 'Day, week and month, and custom passes',
+  'gp.sells.own': 'Custom passes only',
+  'gp.sells.allHint': 'Members see your usual prices and every custom pass you publish below.',
+  'gp.sells.ownHint': 'Members see only the custom passes you publish below. Your day price is kept for FitFlex Pass visits, but nobody can buy it.',
+  'gp.sells.needOne': 'Publish at least one custom pass first. Otherwise members would have nothing to buy.',
+  'gp.sells.noneLeft': 'You sell custom passes only, and none is published. Members have nothing to buy here.',
+  'gp.sells.saved': 'Saved.',
+  'gp.sells.failed': 'This was not saved. Try again.',
+} as const;
+const sellsSw: { [K in keyof typeof sellsEn]: string } = {
+  'gp.sells.title': 'Wateja wanaweza kununua nini',
+  'gp.sells.all': 'Siku, wiki na mwezi, pamoja na custom passes',
+  'gp.sells.own': 'Custom passes tu',
+  'gp.sells.allHint': 'Wateja wanaona bei zako za kawaida na kila custom pass unayoiweka iuzwe hapa chini.',
+  'gp.sells.ownHint': 'Wateja wanaona custom passes unazoziweka ziuzwe hapa chini tu. Bei yako ya siku inabaki kwa ajili ya FitFlex Pass, ila haiuzwi.',
+  'gp.sells.needOne': 'Weka angalau custom pass moja iuzwe kwanza. Bila hivyo wateja hawatakuwa na cha kununua.',
+  'gp.sells.noneLeft': 'Unauza custom passes tu, na hakuna inayouzwa sasa. Wateja hawana cha kununua hapa.',
+  'gp.sells.saved': 'Imehifadhiwa.',
+  'gp.sells.failed': 'Haijahifadhiwa. Jaribu tena.',
+};
+export const gymSellsMessages = { en: sellsEn, sw: sellsSw };
