@@ -2039,6 +2039,8 @@ export interface Gym {
   ratePerDay?: number;
   ratePerWeek?: number;
   ratePerMonth?: number;
+  /** The gym sells only its own passes, not its day, week and month plans. Absent on a server without the choice. */
+  ownPassesOnly?: boolean;
   commissionRate: number;
   status: string;
   accessMode?: 'free_online' | 'paid_visit';
