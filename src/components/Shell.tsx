@@ -159,7 +159,7 @@ const OPERATOR_NAV: NavItem[] = [
   // permissions its tabs need (plans: gyms, sales: payments, people: members).
   ...(GYM_CUSTOM_PASSES ? [{ href: '/owner/memberships', labelKey: 'nav.memberships', icon: BadgeCheck, aclScope: 'members', aclAny: ['gyms', 'payments'] }] : []),
   // Shop orders collected at the gym: only in builds with NEXT_PUBLIC_GYM_PARCELS=true. Owners always; gym staff with `checkins`.
-  ...(GYM_PARCELS ? [{ href: '/owner/parcels', labelKey: 'gp.nav' as const, icon: Package, aclScope: 'checkins' }] : []),
+  ...(GYM_PARCELS ? [{ href: '/owner/parcels', labelKey: 'parcel.nav' as const, icon: Package, aclScope: 'checkins' }] : []),
   // FitFlex Rewards · M6e: only in builds with NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=true. Owners always; gym staff only with
   // `loyalty_redeem`. The server decides again per gym on every call.
   ...(LOYALTY_PARTNER_REDEMPTION ? [{ href: '/owner/rewards', labelKey: 'pr.nav' as const, icon: Gift, aclScope: 'loyalty_redeem' }] : []),

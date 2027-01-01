@@ -54,19 +54,19 @@ async function desk(page: Page, { user = OWNER as Record<string, unknown>, accep
   return { ...api, base };
 }
 const receiveFirst = async (page: Page) => {
-  await page.getByRole('tab', { name: new RegExp(en['gp.tab.coming']) }).click();
+  await page.getByRole('tab', { name: new RegExp(en['parcel.tab.coming']) }).click();
   await page.getByTestId('gp-receive-prc_1').click();
-  await expect(page.getByTestId('gp-notice')).toHaveText(en['gp.received']);
+  await expect(page.getByTestId('gp-notice')).toHaveText(en['parcel.received']);
 };
 const typeCode = async (page: Page, code: string) => { await page.getByTestId('gp-code').fill(code); await page.getByTestId('gp-check').click(); };
 
-test('every gp key has Swahili of its own, with the same places for names', () => {
-  const keys = Object.keys(en).filter(k => k.startsWith('gp.')) as Array<keyof typeof en>;
+test('every parcel key has Swahili of its own, with the same places for names', () => {
+  const keys = Object.keys(en).filter(k => k.startsWith('parcel.')) as Array<keyof typeof en>;
   expect(keys.length).toBeGreaterThan(80);
   const places = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
   for (const k of keys) {
     expect(places(sw[k]), k).toBe(places(en[k])); expect(sw[k], k).not.toMatch(/\[SW|pending/i);
-    if (!['gp.nav', 'gp.title', 'gp.gym', 'gp.row.someone'].includes(k)) expect(sw[k], k).not.toBe(en[k]);
+    if (!['parcel.nav', 'parcel.title', 'parcel.gym', 'parcel.row.someone'].includes(k)) expect(sw[k], k).not.toBe(en[k]);
   }
 });
 
@@ -88,34 +88,34 @@ test.describe('parcels: flag on', () => {
     await expect(page.getByTestId('gp-accept')).not.toBeChecked();
     await expect(page.getByTestId('gp-hand')).toHaveCount(0);
     await shot(page, '01-owner-turns-on');
-    await page.getByTestId('gp-accept').check();
+    await page.getByTestId('gp-accept').click();
     await expect(page.getByTestId('gp-none-here')).toBeVisible();
     expect(sent(`PUT ${base}/settings`)).toEqual([{ accepts: true }]);
   });
   test('staff: no switch, and the menu only with the check-ins permission', async ({ page }) => {
     await desk(page, { user: STAFF, accepts: false });
-    await expect(page.getByTestId('gp-accept-state')).toContainText(en['gp.acceptAskOwner']);
+    await expect(page.getByTestId('gp-accept-state')).toContainText(en['parcel.acceptAskOwner']);
     await expect(page.getByTestId('gp-accept')).toHaveCount(0);
     await expect(page.locator('a[href^="/owner/parcels"]').first()).toBeVisible();
   });
   test('staff without the permission are told, and nothing is asked', async ({ page }) => {
     const { calls } = await desk(page, { user: { ...STAFF, aclPermissions: ['members'] } });
-    await expect(page.getByText(en['gp.noAccess'])).toBeVisible();
+    await expect(page.getByText(en['parcel.noAccess'])).toBeVisible();
     expect(calls.filter(c => c.key.includes('parcels'))).toEqual([]);
   });
 
   test('receive, type the code, see whose it is, hand over', async ({ page }) => {
     const { sent, base } = await desk(page);
-    await page.getByRole('tab', { name: new RegExp(en['gp.tab.coming']) }).click();
+    await page.getByRole('tab', { name: new RegExp(en['parcel.tab.coming']) }).click();
     await expect(page.getByTestId('gp-row-prc_1')).toContainText('Neema S.');
     await expect(page.getByTestId('gp-row-prc_1')).toContainText('1 × Whey protein 1 kg, Vanilla');
-    await expect(page.getByTestId('gp-row-prc_2')).toContainText(en['gp.row.preparing']);
+    await expect(page.getByTestId('gp-row-prc_2')).toContainText(en['parcel.row.preparing']);
     await shot(page, '02-coming');
     await receiveFirst(page);
-    await page.getByRole('tab', { name: new RegExp(en['gp.tab.here']) }).click();
+    await page.getByRole('tab', { name: new RegExp(en['parcel.tab.here']) }).click();
     await shot(page, '03-at-the-gym');
     await typeCode(page, '111111');
-    await expect(page.getByTestId('gp-error')).toHaveText(en['gp.err.wrong_code']);
+    await expect(page.getByTestId('gp-error')).toHaveText(en['parcel.err.wrong_code']);
     await typeCode(page, '482 913');
     await expect(page.getByTestId('gp-match')).toContainText('This is Neema S.’s parcel');
     await expect(page.getByTestId('gp-match')).toContainText('2 × Shaker');
@@ -124,7 +124,7 @@ test.describe('parcels: flag on', () => {
     await expect(page.getByTestId('gp-notice')).toHaveText('Done. Neema S. has the parcel.');
     expect(sent(`POST ${base}/hand-over`)).toEqual([{ parcelIds: ['prc_1'], collector: 'self', code: '482 913' }]);
     await expect(page.getByTestId('gp-code')).toHaveValue('');
-    await page.getByRole('tab', { name: en['gp.tab.collected'] }).click();
+    await page.getByRole('tab', { name: en['parcel.tab.collected'] }).click();
     await expect(page.getByTestId('gp-row-prc_4')).toContainText('No code: The phone is off');
     await shot(page, '05-collected');
   });
@@ -133,7 +133,7 @@ test.describe('parcels: flag on', () => {
     const { sent, base } = await desk(page); await receiveFirst(page);
     await typeCode(page, CODE);
     await page.getByTestId('gp-other').check(); await page.getByTestId('gp-give').click();
-    await expect(page.getByTestId('gp-error')).toHaveText(en['gp.err.collectorName']);
+    await expect(page.getByTestId('gp-error')).toHaveText(en['parcel.err.collectorName']);
     await page.getByTestId('gp-other-name').fill('Juma Omari'); await page.getByTestId('gp-give').click();
     await expect(page.getByTestId('gp-notice')).toBeVisible();
     expect(sent(`POST ${base}/hand-over`)).toEqual([{ parcelIds: ['prc_1'], collector: 'other', collectorName: 'Juma Omari', code: CODE }]);
@@ -145,7 +145,7 @@ test.describe('parcels: flag on', () => {
     await page.getByTestId('gp-ref').fill('09ce31'); await page.getByTestId('gp-phone').fill(PHONE);
     await shot(page, '06-no-phone');
     await page.getByTestId('gp-check').click();
-    await expect(page.getByTestId('gp-error')).toHaveText(en['gp.err.reason']);
+    await expect(page.getByTestId('gp-error')).toHaveText(en['parcel.err.reason']);
     await page.getByTestId('gp-reason').selectOption('phone_off'); await page.getByTestId('gp-check').click();
     await expect(page.getByTestId('gp-phone-only')).toBeVisible(); await expect(page.getByTestId('gp-other')).toHaveCount(0);
     await page.getByTestId('gp-give').click();
@@ -155,14 +155,14 @@ test.describe('parcels: flag on', () => {
 
   test('a problem keeps it at the gym; a cancelled one goes back to the seller', async ({ page }) => {
     const { sent, base } = await desk(page);
-    await expect(page.getByTestId('gp-back-prc_3')).toHaveText(en['gp.row.back']);
+    await expect(page.getByTestId('gp-back-prc_3')).toHaveText(en['parcel.row.back']);
     await receiveFirst(page); await typeCode(page, CODE);
     await page.getByTestId('gp-wrong').click();
     await expect(page.getByTestId('gp-problem-send')).toBeDisabled();
     await page.getByTestId('gp-problem-damaged').check(); await page.getByTestId('gp-problem-note').fill('The tub is broken');
     await shot(page, '07-problem');
     await page.getByTestId('gp-problem-send').click();
-    await expect(page.getByTestId('gp-notice')).toHaveText(en['gp.problem.done']);
+    await expect(page.getByTestId('gp-notice')).toHaveText(en['parcel.problem.done']);
     expect(sent(`POST ${base}/problem`)).toEqual([{ parcelId: 'prc_1', reason: 'damaged', note: 'The tub is broken' }]);
     expect(sent(`POST ${base}/hand-over`)).toEqual([]);
   });
@@ -172,15 +172,15 @@ test.describe('parcels: flag on', () => {
     await desk(page, { refuse });
     await typeCode(page, CODE); await expect(page.getByTestId('gp-error')).toHaveText('Too many wrong tries. Try again in 9 min.');
     refuse.check = { status: 409, json: { error: 'order_cancelled' } };
-    await typeCode(page, CODE); await expect(page.getByTestId('gp-error')).toHaveText(en['gp.err.order_cancelled']);
-    await page.getByRole('tab', { name: new RegExp(en['gp.tab.coming']) }).click(); await page.getByTestId('gp-receive-prc_2').click();
-    await expect(page.getByTestId('gp-notice')).toHaveText(en['gp.err.seller_not_accepted']);
+    await typeCode(page, CODE); await expect(page.getByTestId('gp-error')).toHaveText(en['parcel.err.order_cancelled']);
+    await page.getByRole('tab', { name: new RegExp(en['parcel.tab.coming']) }).click(); await page.getByTestId('gp-receive-prc_2').click();
+    await expect(page.getByTestId('gp-notice')).toHaveText(en['parcel.err.seller_not_accepted']);
   });
 
   test('another gym starts clean; Swahili on a phone fits the screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 780 });
     await desk(page, { locale: 'sw', gyms: [{ id: 'g1', name: 'Mfano Gym' }, { id: 'g2', name: 'Pwani Gym' }] });
-    await expect(page.getByRole('heading', { level: 2, name: sw['gp.hand.title'] })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: sw['parcel.hand.title'] })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     await shot(page, '08-sw-phone');
     await page.getByTestId('gp-code').fill('123'); await page.getByTestId('gp-gym').selectOption('g2');
@@ -211,7 +211,7 @@ test('buyer: the code shows when the server sends one; without it the order numb
   ]);
   const card = page.getByTestId('member-order-ord_x09ce31');
   await expect(page.getByTestId('member-order-code-ord_x09ce31')).toContainText('482 913');
-  await expect(card).toContainText('Order number 09CE31'); await expect(card).toContainText(`Shaker: ${en['gp.member.expected']}`);
+  await expect(card).toContainText('Order number 09CE31'); await expect(card).toContainText(`Shaker: ${en['parcel.member.expected']}`);
   await expect(card).not.toContainText(en['member.orders.collectHint']);
   const plain = page.getByTestId('member-order-ord_plain01');
   await expect(plain).toContainText(en['member.orders.collectHint']); await expect(page.getByTestId('member-order-code-ord_plain01')).toHaveCount(0);
@@ -230,7 +230,7 @@ test('seller: told that the gym confirms, and only offered what is theirs to say
     'GET /vendor/orders/ord_1': () => ({ json: order }), 'GET /vendor/orders': () => ({ json: { orders: [order], nextCursor: null } }),
   });
   await page.goto('/vendor/orders/?id=ord_1');
-  await expect(page.getByTestId('order-gym-confirms')).toHaveText(en['gp.vendor.confirms']);
+  await expect(page.getByTestId('order-gym-confirms')).toHaveText(en['parcel.vendor.confirms']);
   await expect(page.getByTestId('order-move-dispatched')).toBeVisible(); await expect(page.getByTestId('order-move-ready_for_pickup')).toHaveCount(0);
   await shot(page, '10-seller');
 });

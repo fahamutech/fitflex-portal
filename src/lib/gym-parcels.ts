@@ -31,11 +31,11 @@ export const gymParcelsApi = {
 };
 
 const OWN = new Set(['wrong_code', 'no_match', 'use_order_number', 'too_many_tries', 'order_cancelled', 'parcel_not_found', 'parcel_not_here', 'seller_not_accepted', 'code_needed_for_other', 'feature_disabled', 'not_your_gym']);
-/** The sentence for a refusal (gp.err.<code>); `minutes` only with too_many_tries. */
+/** The sentence for a refusal (parcel.err.<code>); `minutes` only with too_many_tries. */
 export function parcelError(e: unknown): { key: string; minutes?: number } {
-  if (!(e instanceof ApiError)) return { key: 'gp.err.offline' };
+  if (!(e instanceof ApiError)) return { key: 'parcel.err.offline' };
   const body = (e.body ?? {}) as { error?: string; field?: string; retryAfterSeconds?: number };
-  if (body.error === 'invalid_field') return { key: ['code', 'phone', 'orderRef', 'collectorName'].includes(body.field ?? '') ? `gp.err.${body.field}` : 'gp.err.failed' };
-  if (!OWN.has(body.error ?? '')) return { key: 'gp.err.failed' };
-  return { key: `gp.err.${body.error}`, ...(body.error === 'too_many_tries' ? { minutes: Math.max(1, Math.ceil((body.retryAfterSeconds ?? 60) / 60)) } : {}) };
+  if (body.error === 'invalid_field') return { key: ['code', 'phone', 'orderRef', 'collectorName'].includes(body.field ?? '') ? `parcel.err.${body.field}` : 'parcel.err.failed' };
+  if (!OWN.has(body.error ?? '')) return { key: 'parcel.err.failed' };
+  return { key: `parcel.err.${body.error}`, ...(body.error === 'too_many_tries' ? { minutes: Math.max(1, Math.ceil((body.retryAfterSeconds ?? 60) / 60)) } : {}) };
 }
