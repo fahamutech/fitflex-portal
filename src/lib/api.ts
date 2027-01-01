@@ -1361,6 +1361,11 @@ export const api = {
   /** `reason` goes in the body (ADMIN_REASONS_REQUIRED: required when tiers, bands, period, model or currency change). */
   updateSettings: (token: string, data: Partial<PlatformSettings> & { reason?: string }) =>
     request<PlatformSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(data) }, token),
+  /** Is the Lipa Namba switched on at the server (LIPA_NAMBA_PAYMENTS) and shown to members? */
+  lipaNambaOffered: async (token: string) => Boolean((await request<{ lipaNamba?: unknown }>('/payments/options', {}, token))?.lipaNamba),
+  /** What the member sent to show they paid (ACL payments). */
+  paymentProof: (token: string, id: string) => request<{ proof: PaymentProof }>(`/admin/payment-requests/${encodeURIComponent(id)}/proof`, {}, token),
+  paymentProofFile: (token: string, id: string) => requestBlob(`/admin/payment-requests/${encodeURIComponent(id)}/proof/file`, token, 'receipt'),
   getSpecialties: () => request<string[]>('/settings/specialties'),
   /** Public: the FitFlex Pass tiers on sale today (fitflex-functions#189 lists only sellable tiers). */
   subscriptionTiers: () => request<unknown>('/subscription-tiers'),
@@ -2183,7 +2188,26 @@ export interface PlatformSettings {
   paymentPeriodDays: number;
   payoutModel: 'commission' | 'discounted_rate';
   currency: string;
+  /** The Lipa Namba members pay by hand until AzamPay is live (server flag LIPA_NAMBA_PAYMENTS); null or absent when none is saved. */
+  manualPayment?: LipaNambaSettings | null;
   updatedAt: string;
+}
+
+/** `qr` is the text of the Lipa Namba's own QR. */
+export interface LipaNambaSettings { lipaNamba: string; accountName: string; network?: string | null; qr?: string | null }
+
+/** What a member sent after paying the Lipa Namba. `reference` / `amountTzs` are what the server read in it. Only a claim. */
+export interface PaymentProof {
+  kind: 'sms' | 'receipt' | 'transaction_id';
+  smsText: string | null;
+  reference: string | null;
+  amountTzs: number | null;
+  expectedTzs: number;
+  amountMatches: boolean | null;
+  hasFile: boolean;
+  mimeType: string | null;
+  fileName: string | null;
+  submittedAt: string;
 }
 
 export interface PeriodMemberDetail {
@@ -2389,6 +2413,9 @@ export interface PaymentRequest {
   memberReference?: string | null;
   /** Slice A3: the number the member says they paid from (+255… E.164); null when none. */
   payerPhone?: string | null;
+  /** What the member sent after paying the Lipa Namba by hand (GET …/:id/proof), and when; null or absent when nothing. */
+  proofKind?: PaymentProof['kind'] | null;
+  proofAt?: string | null;
   note?: string | null;
   /** The gym a gym-bound request pays for (trainer pass / gym plan). */
   gymId?: string | null;

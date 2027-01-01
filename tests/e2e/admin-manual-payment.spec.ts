@@ -1,7 +1,10 @@
 import { expect, test, Page } from '@playwright/test';
+import QRCode from 'qrcode';
+import { messages } from '../../src/lib/i18n';
 
 // The transaction ID a member typed on an older payment request (slice A3, functions#188) is still shown to staff.
-// Members no longer pay by hand (AzamPay is the only payment method, 2026-11-17): the Lipa Namba settings card is gone.
+// Until AzamPay is live members pay the Lipa Namba by hand again and send an SMS, a receipt or the ID (owner's decision,
+// 2027-01-01; server flag LIPA_NAMBA_PAYMENTS): the settings card and what staff see of it. Everything here is made up.
 const API = process.env.FITFLEX_API_URL || 'http://localhost:3000';
 
 const BASE_SETTINGS = {
@@ -22,26 +25,112 @@ async function signInAsAdmin(page: Page, locale: 'en' | 'sw' = 'en') {
   }, locale);
 }
 
-test('settings: there is no manual payment card any more (AzamPay is the only payment method)', async ({ page }) => {
+test('settings: the Lipa Namba is saved on its own with a reason, and says whether members see it', async ({ page }) => {
   const runtimeErrors: Error[] = [];
   page.on('pageerror', error => runtimeErrors.push(error));
   await signInAsAdmin(page);
-
-  const asked: string[] = [];
+  const puts: unknown[] = [];
+  let offered = false;
+  let refusal: unknown = null;
+  let saved: unknown = { lipaNamba: '5123456', accountName: 'FITFLEX AFRICA', network: 'M-Pesa', qr: null };
   await page.route(`${API}/**`, async route => {
-    const url = new URL(route.request().url());
-    asked.push(url.pathname);
-    // An older settings row may still carry the saved number: it is not shown.
-    if (url.pathname === '/admin/settings') return route.fulfill({ json: { ...BASE_SETTINGS, manualPayment: { lipaNamba: '5123456', accountName: 'FitFlex Africa' } } });
+    const req = route.request(); const url = new URL(req.url());
+    if (url.pathname === '/payments/options') return route.fulfill({ json: { enabled: false, provider: 'azampay', ...(offered ? { lipaNamba: { number: '5123456' } } : {}) } });
+    if (url.pathname === '/admin/settings') {
+      if (req.method() === 'PUT') {
+        puts.push(req.postDataJSON());
+        if (refusal) return route.fulfill({ status: 400, json: refusal });
+        saved = req.postDataJSON().manualPayment; offered = true;
+      }
+      return route.fulfill({ json: { ...BASE_SETTINGS, manualPayment: saved } });
+    }
     return route.fulfill({ json: [] });
   });
 
   await page.goto('/admin/settings');
-  await expect(page.getByTestId('settings-reason')).toBeVisible();
-  await expect(page.getByTestId('manual-payment-settings')).toHaveCount(0);
-  await expect(page.getByText('5123456')).toHaveCount(0);
-  expect(asked).not.toContain('/payments/options');
+  const card = page.getByTestId('lipa-namba-settings');
+  await expect(card.getByTestId('lipa-number')).toHaveValue('5123456');
+  await expect(card.getByTestId('lipa-namba-state')).toContainText('Members do not see it');
+  await card.getByTestId('lipa-number').fill('M-PESA');
+  await card.getByTestId('lipa-save').click();
+  await expect(card.getByText('Write the number with digits only, 4 to 20.')).toBeVisible();
+  await card.getByTestId('lipa-number').fill('5654321');
+  // Money goes here: no reason, nothing sent.
+  await card.getByTestId('lipa-save').click();
+  await expect(card.getByText('Write the reason.')).toBeVisible();
+  expect(puts).toEqual([]);
+
+  // A picture of a QR is read here; the server says whether it is a payment QR.
+  const made = '000201010211-made-up-qr';
+  await card.getByTestId('lipa-qr-file').setInputFiles({ name: 'qr.png', mimeType: 'image/png', buffer: await QRCode.toBuffer(made, { width: 400, margin: 4 }) });
+  await expect(card.getByTestId('lipa-qr')).toBeVisible();
+  await card.getByTestId('lipa-reason').fill('New company number');
+  refusal = { error: 'manual_payment_invalid', field: 'qr', reason: 'payment_qr_one_time' };
+  await card.getByTestId('lipa-save').click();
+  await expect(card.getByTestId('lipa-qr-error')).toContainText('one payment only');
+  refusal = null;
+  await card.getByTestId('lipa-save').click();
+  await expect(card.getByTestId('lipa-namba-notice')).toHaveText('Saved.');
+  await expect(card.getByTestId('lipa-namba-state')).toContainText('members see this number');
+  const sent = { manualPayment: { lipaNamba: '5654321', accountName: 'FITFLEX AFRICA', network: 'M-Pesa', qr: made }, reason: 'New company number' };
+  expect(puts).toEqual([sent, sent]);
   expect(runtimeErrors).toEqual([]);
+});
+
+const PROOF_ROW = {
+  id: 'pay-proof', memberId: 'member-1', subscriptionId: 'sub-1', tier: 'pro', amountTzs: 60000,
+  status: 'pending', provider: 'admin_approved', reference: null, memberReference: null, payerPhone: null, note: null,
+  requestedAt: '2027-01-01T08:00:00.000Z', decidedAt: null, proofAt: '2027-01-01T08:10:00.000Z',
+  member: { displayName: 'Asha Made-up' }, subscription: { type: 'platform_pass', tier: 'pro', status: 'payment_pending' },
+};
+const PROOF = { kind: 'sms', smsText: null, reference: null, amountTzs: null, expectedTzs: 60000, amountMatches: null, hasFile: false, mimeType: null, fileName: null, submittedAt: '2027-01-01T08:10:00.000Z' };
+async function openPayments(page: Page, row: Record<string, unknown>, proof: Record<string, unknown>, locale: 'en' | 'sw' = 'en') {
+  await signInAsAdmin(page, locale);
+  const posts: unknown[] = [];
+  await page.route(`${API}/**`, async route => {
+    const req = route.request(); const { pathname } = new URL(req.url());
+    if (pathname === '/admin/payment-requests') return route.fulfill({ json: [{ ...PROOF_ROW, ...row }] });
+    if (pathname === '/admin/payment-requests/pay-proof/proof') return route.fulfill({ json: { proof: { ...PROOF, ...proof } } });
+    if (pathname === '/admin/payment-requests/pay-proof/proof/file') return route.fulfill({ contentType: 'image/png', body: await QRCode.toBuffer('made-up receipt', { width: 200 }) });
+    if (req.method() === 'POST') { posts.push(req.postDataJSON()); return route.fulfill({ json: { id: 'pay-proof', status: 'approved' } }); }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/admin/payments');
+  return posts;
+}
+
+test('payments: a pasted SMS is read beside the decision, with a warning when its amount is not the price', async ({ page }) => {
+  const posts = await openPayments(page, { proofKind: 'sms', memberReference: 'QGH7XK2L9P' }, { smsText: 'QGH7XK2L9P Imethibitishwa. TSh 50,000.00 imelipwa kwa FITFLEX AFRICA. […].', reference: 'QGH7XK2L9P', amountTzs: 50000, amountMatches: false });
+  await expect(page.getByTestId('payment-proof-kind')).toHaveText('SMS');
+  await page.getByTitle('Approve').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('payment-proof-sms')).toContainText('Imethibitishwa');
+  await expect(dialog.getByTestId('payment-proof-amount')).toContainText('50,000');
+  await expect(dialog.getByTestId('approve-reference')).toHaveValue('QGH7XK2L9P');
+  await dialog.getByTestId('approve-with-reference').click();
+  await expect(dialog).toHaveCount(0);
+  expect(posts).toEqual([{ status: 'approved', reference: 'QGH7XK2L9P' }]);
+});
+
+test('payments: a receipt is shown, and is approved only with the transaction ID staff found', async ({ page }) => {
+  const posts = await openPayments(page, { proofKind: 'receipt' }, { kind: 'receipt', hasFile: true, mimeType: 'image/png', fileName: 'receipt.png' });
+  await page.getByTitle('Approve').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('payment-proof-image')).toBeVisible();
+  await expect(dialog.getByTestId('payment-proof-no-id')).toBeVisible();
+  await expect(dialog.getByTestId('member-reference-highlight')).toHaveCount(0);
+  await expect(dialog.getByTestId('approve-with-reference')).toBeDisabled();
+  await dialog.getByTestId('approve-reference').fill('QGH7XK2L9P');
+  await expect(dialog.getByTestId('approve-reference-differs')).toHaveCount(0);
+  await dialog.getByTestId('approve-with-reference').click();
+  await expect(dialog).toHaveCount(0);
+  expect(posts).toEqual([{ status: 'approved', reference: 'QGH7XK2L9P' }]);
+});
+
+test('every lipa.* key has English and Swahili', () => {
+  const keys = Object.keys(messages.en).filter(k => k.startsWith('lipa.'));
+  expect(keys.length).toBeGreaterThan(40);
+  for (const k of keys) expect(Object.keys(messages.sw)).toContain(k);
 });
 
 test("payments: the member's transaction ID is shown and prefilled when approving", async ({ page }) => {

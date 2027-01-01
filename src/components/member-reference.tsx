@@ -8,10 +8,11 @@ import type { PaymentRequest } from '@/lib/api';
 import { Button, Field, Input } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { money } from '@/lib/admin-utils';
+import { PaymentProofView, proofKindKey } from '@/components/payment-proof';
 
-/** True when approving this payment should go through the transaction-ID dialog. */
+/** True when approving this payment should go through the transaction-ID dialog: the member gave an ID, or sent an SMS or a receipt. */
 export function approvesWithMemberReference(target: { payment: PaymentRequest; action: string } | null): boolean {
-  return !!target && target.action === 'approved' && !!target.payment.memberReference;
+  return !!target && target.action === 'approved' && (!!target.payment.memberReference || !!target.payment.proofKind);
 }
 
 /** Tanzanian numbers compared by their last 9 digits (+255 712…, 255712…, 0712… are the same). */
@@ -39,7 +40,8 @@ export function TransactionIdCell({ payment }: { payment: PaymentRequest }) {
   const { t } = useApp();
   const recorded = payment.reference?.trim() || '';
   const member = payment.memberReference?.trim() || '';
-  if (!recorded && !member && !payment.payerPhone) return <span className="text-xs">—</span>;
+  const sent = payment.proofKind && payment.proofKind !== 'transaction_id' ? proofKindKey(payment.proofKind) : null;
+  if (!recorded && !member && !payment.payerPhone && !sent) return <span className="text-xs">—</span>;
   return (
     <div className="space-y-0.5 max-w-[9rem]">
       {recorded && (
@@ -56,6 +58,8 @@ export function TransactionIdCell({ payment }: { payment: PaymentRequest }) {
           {t('payments.memberGave').replace('{ref}', member)}
         </div>
       )}
+      {/* An SMS or a receipt is there to read before approving. */}
+      {sent && <div className="text-xs font-medium text-[var(--color-fg-secondary)]" data-testid="payment-proof-kind">{t(sent)}</div>}
       {payment.payerPhone && (
         <div className="text-xs text-[var(--color-fg-tertiary)]" data-testid="payer-phone">
           {t('manualPay.payerPhone')}: <span className="font-mono">{payment.payerPhone}</span>
@@ -86,7 +90,9 @@ export function ApproveWithReferenceDialog({
   const memberRef = payment.memberReference || '';
   // A1 (MONEY_SECOND_APPROVER): a verified payment is approved with the reference it was verified with.
   const locked = !!payment.secondApproverRequired && !!payment.verifiedBy;
-  const differs = reference.trim().toUpperCase() !== memberRef.toUpperCase();
+  const differs = !!memberRef && reference.trim().toUpperCase() !== memberRef.toUpperCase();
+  // An SMS or a receipt with no ID in it: the server takes the approval only with the ID staff found (400 reference_required).
+  const needsId = !reference.trim() && !memberRef;
   return (
     <Dialog
       open
@@ -96,8 +102,9 @@ export function ApproveWithReferenceDialog({
       size="sm"
     >
       <div className="space-y-4">
-        <p className="text-sm text-[var(--color-fg-secondary)]">{t('manualPay.approveBody').replace('{amount}', money(payment.amountTzs))}</p>
-        <div
+        {memberRef && <p className="text-sm text-[var(--color-fg-secondary)]">{t('manualPay.approveBody').replace('{amount}', money(payment.amountTzs))}</p>}
+        <PaymentProofView payment={payment} deciding />
+        {memberRef && <div
           className="rounded-[var(--radius-lg)] border border-[var(--color-brand-200)] bg-[var(--color-brand-50)] px-4 py-3"
           data-testid="member-reference-highlight"
         >
@@ -115,14 +122,14 @@ export function ApproveWithReferenceDialog({
               )}
             </dl>
           )}
-        </div>
+        </div>}
         {verifiedText && (
           <p className="text-xs text-[var(--color-fg-tertiary)]" data-testid="approve-verified-by">{verifiedText}</p>
         )}
         {payerPhoneDiffers(payment) && (
           <p role="status" className="text-xs text-[var(--color-fg-tertiary)]" data-testid="payer-phone-differs">{t('manualPay.phoneDiffers')}</p>
         )}
-        <Field label={t('manualPay.referenceToRecord')} hint={locked ? t('money2.referenceLocked') : t('manualPay.referenceHint')}>
+        <Field label={t('manualPay.referenceToRecord')} hint={locked ? t('money2.referenceLocked') : t(memberRef ? 'manualPay.referenceHint' : 'lipa.proof.idHint')}>
           <Input className="font-mono" data-testid="approve-reference" value={reference} disabled={locked} onChange={e => setReference(e.target.value)} />
         </Field>
         {differs && (
@@ -133,7 +140,7 @@ export function ApproveWithReferenceDialog({
       </div>
       <DialogFooter>
         <Button variant="secondary" size="md" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
-        <Button variant="primary" size="md" onClick={() => onConfirm(reference.trim())} disabled={busy} data-testid="approve-with-reference">
+        <Button variant="primary" size="md" onClick={() => onConfirm(reference.trim())} disabled={busy || needsId} title={needsId ? t('lipa.proof.needId') : undefined} data-testid="approve-with-reference">
           {busy ? t('common.pleaseWait') : t('admin.payment.approve')}
         </Button>
       </DialogFooter>

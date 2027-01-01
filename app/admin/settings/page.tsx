@@ -7,6 +7,7 @@ import { SubscriptionTiersEditor, missingSavedKeys, tiersSavable } from '@/compo
 import { fillIn, settingsTierError, tierInUse, tierSellable } from '@/lib/pass-tiers';
 import type { MessageKey } from '@/lib/i18n';
 import { ConfirmDialog } from '@/components/dialog';
+import { LipaNambaSettingsCard } from '@/components/lipa-namba-settings';
 import { ReasonField } from '@/components/reason-field';
 import { isReasonRequired, reasonOf, REASON_REQUIRED_KEY } from '@/lib/admin-reason';
 import { Button, PageHeader, Alert, Spinner, Card, Field, Input, Select, Table, TBody, Td, Th, THead, Tr, ErrorState } from '@/components/shared';
@@ -310,6 +311,9 @@ export default function SettingsPage() {
           <ReasonField value={reason} onChange={v => { setReason(v); setReasonMissing(false); }} error={reasonMissing ? t(REASON_REQUIRED_KEY) : null} testId="settings-reason" />
         </div>
       </Card>
+
+      {/* Where members pay by hand until AzamPay is live: saved on its own, never by "Save all". */}
+      <LipaNambaSettingsCard initial={settings?.manualPayment} />
 
       {/* Trainer Specialties */}
       <Card>
