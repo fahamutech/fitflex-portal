@@ -12,6 +12,7 @@ import {
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Field, Spinner } from '@/components/shared';
 import { Dialog } from '@/components/dialog';
 import { KycVatSection } from '@/components/kyc-vat-section';
+import { GymPaymentQrDialog, GymPaymentQrRowAction } from '@/components/gym-payment-qr';
 
 type Pending =
   | { kind: 'decision'; decision: KycDecision }
@@ -27,6 +28,7 @@ export function KycCaseView({ caseId, partnerName, onBack }: { caseId: string; p
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [payQrGym, setPayQrGym] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -235,9 +237,12 @@ export function KycCaseView({ caseId, partnerName, onBack }: { caseId: string; p
                           </p>
                           {last?.note && <p className="text-xs text-[var(--color-fg-quaternary)]">{last.note}</p>}
                         </div>
-                        <Button size="sm" variant="secondary" onClick={() => setPending({ kind: 'site-visit', ...g })} data-testid="kyc-site-visit">
-                          <MapPin className="h-4 w-4" />Record visit
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <GymPaymentQrRowAction labelled gym={{ id: g.gymId, name: g.gymName }} onOpen={setPayQrGym} />
+                          <Button size="sm" variant="secondary" onClick={() => setPending({ kind: 'site-visit', ...g })} data-testid="kyc-site-visit">
+                            <MapPin className="h-4 w-4" />Record visit
+                          </Button>
+                        </div>
                       </li>
                     );
                   })}
@@ -283,6 +288,7 @@ export function KycCaseView({ caseId, partnerName, onBack }: { caseId: string; p
         <SiteVisitDialog gymId={pending.gymId} gymName={pending.gymName} gymTier={pending.gymTier}
           onClose={() => setPending(null)} onDone={async () => { setPending(null); await load(); }} />
       )}
+      <GymPaymentQrDialog gym={payQrGym} onClose={() => setPayQrGym(null)} />
       {pending?.kind === 'view' && (
         <DocumentViewer caseId={caseId} doc={pending.doc} onClose={() => setPending(null)} />
       )}
