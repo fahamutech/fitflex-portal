@@ -4,7 +4,7 @@ on:
   push:
     branches: ['tmp/payment-qr-pictures-0101']
 permissions:
-  contents: read
+  contents: write
 jobs:
   pics:
     runs-on: ubuntu-latest
@@ -17,11 +17,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: cp .env.example .env.local
       - run: npx playwright test --config playwright.web-gym.config.ts --reporter=list
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: |
-            pics/out
-            test-results
-          retention-days: 1
+      - name: Keep the pictures on this temporary branch
+        run: |
+          git config user.name pictures && git config user.email pictures@users.noreply.github.com
+          git add -f pics/out && git commit -qm "Pictures [skip ci]" && git push -q
