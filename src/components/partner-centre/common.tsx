@@ -21,7 +21,8 @@ export function usePcc() {
 const TZ = 'Africa/Dar_es_Salaam';
 export const day = (iso: string | null | undefined, locale: string) =>
   (iso ? new Date(iso).toLocaleDateString(locale === 'sw' ? 'sw-TZ' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }) : '—');
-export const tzs = (n: number | null | undefined, locale: string) => `TZS ${Number(n ?? 0).toLocaleString(locale === 'sw' ? 'sw-TZ' : 'en-GB')}`;
+/** Owner decision D-8 (2026-10-19), kept 24 Dec 2026 (option C): money is displayed as "TSh"; TZS stays the data code. */
+export const tzs = (n: number | null | undefined, locale: string) => `TSh ${Number(n ?? 0).toLocaleString(locale === 'sw' ? 'sw-TZ' : 'en-GB')}`;
 /** A name in the partner's language: the Swahili name when there is one, else the English. */
 export const named = (o: { name: string; nameSw?: string | null }, locale: string) => (locale === 'sw' && o.nameSw ? o.nameSw : o.name);
 

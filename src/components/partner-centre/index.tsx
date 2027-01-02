@@ -42,7 +42,7 @@ export function PartnerCommercialCentre() {
               <TabPanel key={k} idBase="pcc" tabKey={k} active={active === k}>
                 {k === 'overview' && <OverviewTab ov={ov} go={go} />}
                 {k === 'plan' && <PlanTab ov={ov} onChanged={reload} />}
-                {k === 'addons' && <AddOnsTab />}
+                {k === 'addons' && <AddOnsTab usageScope={s.usagePackOrdering ? ov.viewer.usageScope : undefined} />}
                 {k === 'billing' && <BillingTab ov={ov} onChanged={reload} />}
                 {k === 'usage' && <UsageTab />}
                 {k === 'help' && <HelpTab />}

@@ -25,15 +25,21 @@ export interface CentreSubscription {
   invoice: { id: string | null; status: string } | null;
 }
 export interface CentreSections {
-  entitlements: boolean; plans?: boolean; subscriptionActions?: boolean; billing?: boolean; addOns?: boolean; addOnOrdering?: boolean;
+  entitlements: boolean; plans?: boolean; subscriptionActions?: boolean; billing?: boolean; addOns?: boolean; addOnOrdering?: boolean; usagePackOrdering?: boolean;
   usage?: boolean; payments?: boolean; providerCheckout?: boolean; enquiries?: boolean; notices?: boolean;
 }
 export interface CentreMoney {
   currency: 'TZS'; payableNowTzs: number; openInvoices: number; overdueInvoices: number; nextDueAt: string | null; accountCreditTzs: number; creditIsCash: false;
   underReview: { count: number; tzs: number }; outcomeUnknown: number; paidNotApplied: { count: number; tzs: number }; nextRenewalAt: string | null;
 }
+export interface UsageScope {
+  eligibleGyms: { id: string; name: string | null }[];
+  excludedGyms: { id: string; name: string | null; reason: 'billing_owner_not_designated' | 'billed_to_another_owner' | string }[];
+}
 export interface CentreOverview {
-  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true; billingOwnerNotDesignated?: true; billingAuthority?: string };
+  isTestData: true; restrictionsApplied: false; viewer: { role: 'billing_owner' | 'staff'; partnerType: 'gym' | 'trainer' | 'vendor'; gymId?: string; gymBilledToAnotherOwner?: true; billingOwnerNotDesignated?: true; billingAuthority?: string;
+    /** P7.0 closure §3 (OD-1): set only for a partly designated owner; server-decided. */
+    usagePurchasingOnly?: true; usageScope?: UsageScope };
   billingSetup?: { state: SetupState; taxConfigured: boolean };
   plan: PlanRef; isDefaultPlan: boolean; entitlementCounts: Partial<Record<FeatureStatus, number>>; protectedBenefits: boolean;
   sections: CentreSections; subscription?: CentreSubscription | null; money?: CentreMoney | null; recentNotices?: { id: string; template: string; createdAt: string }[];
@@ -85,6 +91,14 @@ export interface Enquiry {
   id: string; reference: string; category: EnquiryCategory; relatedType: EnquiryRelated | null; relatedId: string | null; status: 'open' | 'answered' | 'closed';
   createdAt: string; updatedAt: string; closedAt: string | null; messages?: { id: string; author: 'partner' | 'fitflex'; authorId?: string; body: string; createdAt: string }[];
   billingAccountId?: string; createdBy?: string; partner?: { name?: string; subjectType?: string } | null; queue?: 'finance' | 'support';
+  /** P7.0 closure §6: FitFlex staff only. An internal target, not a promise to the partner. */
+  internal?: EnquiryInternal;
+}
+export type EnquiryPriority = 'standard' | 'duplicate_charge' | 'unauthorised_charge' | 'paid_not_applied';
+export interface EnquiryInternal {
+  priority: EnquiryPriority; source: 'staff' | 'category' | 'default'; target: { amount: number; unit: 'working_days' | 'hours'; configured: boolean };
+  dueAt: string; respondedAt: string | null; state: 'due' | 'overdue' | 'met' | 'missed' | 'closed_without_reply'; internalOnly: true;
+  prioritySetBy: string | null; prioritySetAt: string | null;
 }
 
 // ── Existing partner routes the centre brings together ──────────────────────
@@ -121,6 +135,8 @@ export interface AddOnOffer {
   addOn: { id: string; key: string; name: string; nameSw: string | null; description: string | null; family: string };
   version: { id: string; kind: string; billingModel: string; billingPeriod: string | null; minQuantity: number; maxQuantity: number | null; durationDays: number | null };
   prices: { billingPeriod: string; priceTzs: number }[]; forSale: boolean; eligible: boolean; reason: string | null; heldQuantity: number;
+  /** P7.0 closure §3: a prepaid usage pack that grants nothing account-wide. */
+  usageOnly?: boolean;
 }
 export interface AddOnHeld {
   id: string; addOnId: string; status: string; source: string; quantity: number; billingPeriod: string | null; currentPeriodEnd: string | null; graceEndsAt: string | null;
@@ -189,6 +205,7 @@ export const enquiryAdminApi = {
   get: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}`, {}, token),
   reply: (token: string, id: string, message: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/reply`, post({ message }), token),
   close: (token: string, id: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/close`, post(), token),
+  setPriority: (token: string, id: string, priority: EnquiryPriority, reason: string) => request<{ enquiry: Enquiry }>(`/admin/partner-billing/enquiries/${seg(id)}/priority`, post({ priority, reason }), token),
 };
 
 /** FitFlex finance: partner billing details (partner_billing reviews; partner_finance_view reads). */
@@ -196,6 +213,8 @@ export const setupAdminApi = {
   list: (token: string, status = 'submitted') => request<{ setups: BillingSetup[] }>(`/admin/partner-billing/setups${qs({ status })}`, {}, token),
   approve: (token: string, id: string) => request<{ setup: BillingSetup; jurisdiction: { filed: boolean; reason?: string } }>(`/admin/partner-billing/setups/${seg(id)}/approve`, post(), token),
   correction: (token: string, id: string, reason: string) => request<{ setup: BillingSetup }>(`/admin/partner-billing/setups/${seg(id)}/correction`, post({ reason }), token),
+  /** P7.0 L-3: file (or link) the requested tax configuration of an approved setup; repeating it never files twice. */
+  fileJurisdiction: (token: string, id: string) => request<{ setup: BillingSetup; jurisdiction: { filed: boolean; reason?: string; alreadyFiled?: boolean; linked?: boolean } }>(`/admin/partner-billing/setups/${seg(id)}/file-jurisdiction`, post(), token),
 };
 
 /** A key for one checkout click: stays the same if that click is retried, so AzamPay is never asked twice. */
