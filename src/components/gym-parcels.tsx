@@ -68,7 +68,8 @@ function Desk({ gymId }: { gymId: string }) {
     try {
       const r = await gymParcelsApi.setAccepts(token, gymId, on);
       setDesk(d => (d ? { ...d, accepts: r.accepts } : d));
-      if (!r.accepts && desk && (desk.atGym.length || desk.coming.length)) setNotice({ tone: 'info', text: tx('parcel.acceptStopped') });
+      if (desk?.requests?.length) { await load(); setNotice({ tone: on ? 'success' : 'info', text: tx(on ? 'parcel.ask.accepted' : 'parcel.ask.declined') }); }
+      else if (!r.accepts && desk && (desk.atGym.length || desk.coming.length)) setNotice({ tone: 'info', text: tx('parcel.acceptStopped') });
     } catch (e) { setNotice({ tone: 'error', text: problem(e) }); } finally { setBusy(null); }
   }
   async function receive(p: Parcel) {
@@ -82,14 +83,24 @@ function Desk({ gymId }: { gymId: string }) {
     ? <EmptyState title={failed} action={<Button type="button" onClick={() => void load()} data-testid="gp-retry">{tx('parcel.retry')}</Button>} />
     : <div className="p-8"><Spinner /></div>;
   const any = desk.accepts || desk.atGym.length + desk.coming.length + desk.collected.length > 0;
+  const requests = desk.requests ?? [];
   const lists: Record<Tab, Parcel[]> = { here: desk.atGym, coming: desk.coming, collected: desk.collected };
   return (
     <div className="space-y-5">
-      <Card><CardContent>
+      {requests.length > 0 && <Card data-testid="gp-requests"><CardContent className="space-y-4">
+        <h2 className="text-lg font-semibold">{requests.length === 1 ? tx('parcel.ask.one') : tx('parcel.ask.many', { n: requests.length })}</h2>
+        <ul className="space-y-2">{requests.slice(0, 5).map((r, i) => <li key={i}><Items items={r.items} /></li>)}</ul>
+        <p className="text-sm">{tx('parcel.ask.hint')}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="lg" loading={busy === 'accept'} onClick={() => void accept(true)} data-testid="gp-ask-yes">{tx('parcel.ask.yes')}</Button>
+          <Button type="button" size="lg" variant="secondary" disabled={busy === 'accept'} onClick={() => void accept(false)} data-testid="gp-ask-no">{tx('parcel.ask.no')}</Button>
+        </div>
+      </CardContent></Card>}
+      {requests.length === 0 && <Card><CardContent>
         {desk.canChange
           ? <Checkbox checked={desk.accepts} disabled={busy === 'accept'} onChange={e => void accept(e.target.checked)} label={tx('parcel.accept')} description={tx('parcel.acceptHint')} data-testid="gp-accept" />
           : <p className="text-sm" data-testid="gp-accept-state">{desk.accepts ? tx('parcel.accept') : `${tx('parcel.acceptOff')} ${tx('parcel.acceptAskOwner')}`}</p>}
-      </CardContent></Card>
+      </CardContent></Card>}
       <div aria-live="polite">{notice && <Alert tone={notice.tone}><span data-testid="gp-notice">{notice.text}</span></Alert>}</div>
       {failed && <Alert tone="warning">{failed}</Alert>}
       {any && <>

@@ -2772,6 +2772,8 @@ export interface VendorOrder {
   nextStatuses: string[];
   /** GYM_PARCELS: the gym, not the seller, says when it has the parcel and when the buyer has collected it. Absent otherwise. */
   gymConfirms?: boolean;
+  /** GYM_PARCELS: no gym has agreed to take it yet, so it must not be sent. Absent otherwise. */
+  gymWaiting?: boolean;
   timeline: Array<{ status: string; at: string | null; reason?: string }>;
   items: Array<{ productId: string | null; name: string | null; variant: string | null; qty: number; priceTzs: number; image: string | null; commissionTzs?: number | null; vendorPayoutTzs?: number | null }>;
   totalTzs: number;

@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../providers';
-import { LoadError, Loading, MemberFrame, PageTitle, card, muted, primaryBtn } from '@/components/member/member-frame';
+import { LoadError, Loading, MemberFrame, PageTitle, card, ghostBtn, muted, primaryBtn } from '@/components/member/member-frame';
+import { ChooseDelivery } from '@/components/member/choose-delivery';
 import { PayPanel, type PayTarget } from '@/components/member/pay-panel';
 import { fmt } from '@/components/member/member-shared';
 import { canPayByMobileMoney, formatDate, formatTzs, MEMBER_ROUTES, memberApi, type Gym, type MemberSession, type PaymentOptions, type ShopOrder } from '@/lib/member-api';
@@ -83,15 +84,15 @@ function Orders({ session }: { session: MemberSession | null }) {
         <button type="button" role="tab" aria-selected={tab === 'past'} className={tabCls(tab === 'past')} onClick={() => setTab('past')} data-testid="member-orders-tab-past">{fmt(t('member.orders.past'), { n: past.length })}</button>
       </div>
       <div role="tabpanel" className="flex flex-col gap-4" data-testid="member-orders-list">
-        {list.length === 0 ? <p className={`${card} ${muted}`}>{t('member.orders.empty')}</p> : list.map(o => <OrderCard key={o.id} order={o} gym={o.pickupGymId ? gyms.get(o.pickupGymId) ?? null : null} onPay={canPay ? pay : null} />)}
+        {list.length === 0 ? <p className={`${card} ${muted}`}>{t('member.orders.empty')}</p> : list.map(o => <OrderCard key={o.id} order={o} gym={o.pickupGymId ? gyms.get(o.pickupGymId) ?? null : null} onPay={canPay ? pay : null} onChanged={() => void load()} />)}
       </div>
       {tab === 'past' && past.length > 0 && <p className={`mt-6 text-sm ${muted}`}>{t('member.orders.orderAgain')}</p>}
     </>
   );
 }
 
-function OrderCard({ order, gym, onPay }: { order: ShopOrder; gym: Gym | null; onPay: ((o: ShopOrder) => void) | null }) {
-  const { t, locale } = useApp();
+function OrderCard({ order, gym, onPay, onChanged }: { order: ShopOrder; gym: Gym | null; onPay: ((o: ShopOrder) => void) | null; onChanged: () => void }) {
+  const { t, locale } = useApp(); const [choosing, setChoosing] = useState(false);
   const ready = order.status === 'ready_for_pickup';
   const rank = RANK[order.status] ?? 0;
   const names = order.items.map(i => i.qty > 1 ? fmt(t('member.orders.itemQty'), { name: i.name ?? t('member.unknown'), n: i.qty }) : (i.name ?? t('member.unknown'))).join(', ');
@@ -138,6 +139,13 @@ function OrderCard({ order, gym, onPay }: { order: ShopOrder; gym: Gym | null; o
             {pickup && pickup.parcels.length > 1 && (
               <ul className="text-sm">{pickup.parcels.map((p, i) => <li key={i}>{p.items.map(x => x.name ?? t('member.unknown')).join(', ')}: <strong>{t(PARCEL[p.status] ?? 'parcel.member.expected')}</strong></li>)}</ul>
             )}
+            {pickup?.gymAnswer && (
+              <div className="mt-2 flex flex-col items-start gap-2" data-testid={`member-order-answer-${order.id}`}>
+                <p className={`text-sm ${pickup.gymAnswer === 'no' ? 'font-semibold text-[#ffd2c4]' : 'text-[#cbd5e1]'}`}>{t(`parcel.member.${pickup.gymAnswer}`)}</p>
+                {pickup.canChange && !choosing && <button type="button" className={pickup.gymAnswer === 'no' ? primaryBtn : ghostBtn} onClick={() => setChoosing(true)} data-testid={`member-order-change-${order.id}`}>{t('parcel.member.change')}</button>}
+              </div>
+            )}
+            {pickup?.canChange && choosing && <ChooseDelivery orderId={order.id} currentGymId={pickup.gymAnswer === 'no' ? null : pickup.gym.id} onDone={onChanged} onCancel={() => setChoosing(false)} />}
             {ready && !pickup && <span className="text-sm text-[#cbd5e1]">{t('member.orders.collectHint')} <strong className="font-mono tracking-wider">{shortId(order.id)}</strong></span>}
           </div>
         )}

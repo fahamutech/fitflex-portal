@@ -11,7 +11,10 @@ export interface Parcel {
   problem?: { reason: string; note: string | null; at: string | null };
   collectedAt?: string | null; handedBy?: string | null; proof?: 'code' | 'phone'; noCodeReason?: string | null; collectorName?: string | null;
 }
-export interface ParcelDesk { gym: { id: string; name: string }; accepts: boolean; canChange: boolean; atGym: Parcel[]; coming: Parcel[]; collected: Parcel[] }
+export interface ParcelDesk { gym: { id: string; name: string }; accepts: boolean; canChange: boolean;
+  /** Owner only: orders whose members chose this gym before it agreed, and wait for the answer. Never who. */
+  requests?: Array<{ items: ParcelItem[]; askedAt: string | null }>;
+  atGym: Parcel[]; coming: Parcel[]; collected: Parcel[] }
 export interface ParcelMatch { proof: 'code' | 'phone'; orderRef: string; memberName: string | null; parcels: Parcel[]; stillComing: number }
 /** How the person at the desk proves the parcel is theirs. Sent once; never stored here. */
 export type ParcelProof = { code: string } | { orderRef: string; phone: string };
@@ -22,7 +25,7 @@ const at = (gymId: string) => `/owner/gyms/${encodeURIComponent(gymId)}/parcels`
 const send = <T>(token: string, method: 'POST' | 'PUT', path: string, body: unknown) => request<T>(path, { method, body: JSON.stringify(body) }, token);
 export const gymParcelsApi = {
   desk: (token: string, gymId: string) => request<ParcelDesk>(at(gymId), {}, token),
-  setAccepts: (token: string, gymId: string, accepts: boolean) => send<{ accepts: boolean }>(token, 'PUT', `${at(gymId)}/settings`, { accepts }),
+  setAccepts: (token: string, gymId: string, accepts: boolean) => send<{ accepts: boolean; answered?: number }>(token, 'PUT', `${at(gymId)}/settings`, { accepts }),
   receive: (token: string, gymId: string, parcelId: string) => send<{ parcel: Parcel; already: boolean }>(token, 'POST', `${at(gymId)}/receive`, { parcelId }),
   check: (token: string, gymId: string, proof: ParcelProof) => send<ParcelMatch>(token, 'POST', `${at(gymId)}/check`, proof),
   handOver: (token: string, gymId: string, body: { parcelIds: string[]; collector: 'self' | 'other'; collectorName?: string; noCodeReason?: string } & ParcelProof) =>
