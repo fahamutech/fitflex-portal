@@ -910,7 +910,9 @@ test.describe('admin reward desk (§7.4, §7.6, §9.4)', () => {
     await expect(l).toContainText('Undoes led_1');
     await expect(l).toContainText('An event result');
     await page.getByTestId('ledger-type').selectOption('reverse');
-    await expect(l).not.toContainText('Earned');
+    // The rows only: "Earned" always stays in the filter's own list of choices.
+    await expect(l.locator('tbody tr')).toHaveCount(1);
+    await expect(l.locator('tbody')).toContainText('Undoes led_1'); await expect(l.locator('tbody')).not.toContainText('Earned');
     expect(await page.locator('main').innerText()).not.toMatch(/\bpoints?\b|balance/i);
   });
   test('tasks: a failed award task can be retried', async ({ page }) => {
