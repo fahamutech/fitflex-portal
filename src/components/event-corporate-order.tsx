@@ -24,9 +24,10 @@ import { Stepper } from '@/components/stepper';
 import { OrgFrame, useMyOrganization, type Mine } from '@/components/b2b-org';
 import { CorporateCancelDialog, CorporatePaymentSection, CorporateRefundCard, ResendInvitationDialog } from '@/components/event-payment-panel';
 import { EventRosterImport } from '@/components/event-roster-import';
-import { corporateEventsOpen, useEventsOptions } from '@/components/events-options';
+import { corporateEventsOpen, probeEventsOptions, useEventsOptions } from '@/components/events-options';
 import { EventsUnavailable, PageError, PageLoading, useDocumentTitle } from '@/components/organizer/page-states';
 import { useFocusAfterRender } from '@/lib/use-focus-after-render';
+import { moreTypesOf } from '@/lib/events-types';
 import { useApp } from '../../app/providers';
 
 const STEPS = ['event', 'people', 'check', 'confirm'] as const;
@@ -163,7 +164,7 @@ function CorporateWizard({ token, orgId, orgName, canPlace, holdTtlMinutes, cons
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    api.publicEvents({ availability: 'open', limit: 50 }, token).then(p => setEvents(p.items ?? [])).catch(() => { setEvents([]); setEventError(true); });
+    probeEventsOptions().then(o => api.publicEvents({ ...(moreTypesOf(o).length ? { moreTypes: 1 as const } : {}), availability: 'open', limit: 50 }, token)).then(p => setEvents(p.items ?? [])).catch(() => { setEvents([]); setEventError(true); });
   }, [token]);
   useEffect(() => {
     if (!eventId) { setEvent(null); return; }

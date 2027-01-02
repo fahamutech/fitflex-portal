@@ -9,6 +9,7 @@ import { clockOf } from '@/lib/events-s7';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, Checkbox, Field, Input, Select } from '@/components/shared';
 import { Dialog, DialogFooter } from '@/components/dialog';
 import { QrScanner, type QrScannerState } from '@/components/qr-scanner';
+import { withWords } from '@/lib/events-types';
 import { checkBib, bibCount, type BibCheck, type DeskRow, type ScanDecision } from './desk-logic';
 import type { KitDeskApi } from './use-kit-desk';
 import { useFocusAfterRender } from '@/lib/use-focus-after-render';
@@ -25,14 +26,14 @@ const REASONS = ['phone_lost', 'no_signal', 'screen_damaged', 'other'] as const;
 type Shown = ScanDecision | { kind: 'blocked'; why: 'clock' | 'list' | 'desk' };
 
 /** The big masked card: name 28 px, bib 48 px (outdoor light), category, kit size, code. Never contact data. */
-function Card_({ row, tone, categoryName }: { row: DeskRow; tone: Tone; categoryName: string | null }) {
+function Card_({ row, tone, categoryName, door }: { row: DeskRow; tone: Tone; categoryName: string | null; door: boolean }) {
   const { t } = useApp();
   return (
     <div className={`space-y-1 ${TONE[tone].text}`} data-testid="offline-card">
       <p className="text-[28px] font-semibold leading-tight [overflow-wrap:anywhere]" data-testid="offline-card-name">{row.name}</p>
       {row.bibNumber
         ? <p className="text-5xl font-bold leading-none tracking-tight [overflow-wrap:anywhere]" data-testid="offline-card-bib" aria-label={fmt(t('events.kit.bib'), { number: row.bibNumber })}>{row.bibNumber}</p>
-        : <Badge tone="warning" dot>{t('events.kit.noBib')}</Badge>}
+        : door ? null : <Badge tone="warning" dot>{t('events.kit.noBib')}</Badge>}
       <p className="text-sm">{categoryName ?? ''}{row.kitSize ? ` · ${fmt(t('events.kit.size'), { size: row.kitSize })}` : ''}</p>
       <p className="text-sm font-mono [overflow-wrap:anywhere]">{row.ticketCode}</p>
     </div>
@@ -62,8 +63,10 @@ function BibField({ desk, row, value, onChange, check }: { desk: KitDeskApi; row
 }
 
 export function ScanPanel({ desk, timezone, readOnly }: { desk: KitDeskApi; timezone: string; readOnly: boolean }) {
-  const { t, locale } = useApp();
+  const { t: plain, locale } = useApp();
   const meta = desk.meta!;
+  const door = meta.event?.doorCheckIn === true;
+  const t = withWords(plain, door ? 'door' : null);
   const points = meta.points ?? [];
   const [scanning, setScanning] = useState(false);
   const [camera, setCamera] = useState<QrScannerState>('idle');
@@ -249,11 +252,11 @@ export function ScanPanel({ desk, timezone, readOnly }: { desk: KitDeskApi; time
                   <span role="status" aria-live="assertive">{view.title}</span>
                 </h2>
                 {view.body && <p className={tone.text}>{view.body}</p>}
-                {(shown.kind === 'valid' || shown.kind === 'already_list' || shown.kind === 'already_local') && <Card_ row={shown.row} tone={view.tone} categoryName={categoryOf(shown.row)} />}
+                {(shown.kind === 'valid' || shown.kind === 'already_list' || shown.kind === 'already_local') && <Card_ row={shown.row} tone={view.tone} door={door} categoryName={categoryOf(shown.row)} />}
                 {shown.kind === 'valid' && (
                   <div className="space-y-3">
                     <p className={`text-sm ${tone.text}`}>{fmt(t('organizer.kitOffline.list.from'), { time: clockOf(meta.snapshotTakenAt, locale) })}</p>
-                    <BibField desk={desk} row={shown.row} value={bib} onChange={setBib} check={bibCheck} />
+                    {!door && <BibField desk={desk} row={shown.row} value={bib} onChange={setBib} check={bibCheck} />}
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-3">

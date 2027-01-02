@@ -7,6 +7,9 @@ import {
 } from '@/lib/api';
 import type { BadgeTone } from '@/lib/admin-utils';
 import { messages, type Locale, type MessageKey } from '@/lib/i18n';
+import { isMoreType, typeProfile, wordedKey } from '@/lib/events-types';
+
+export { EVENT_TYPES, typeKey } from '@/lib/events-types';
 
 /** Fill `{name}` placeholders. */
 export const fmt = (text: string, vars: Record<string, string | number>) =>
@@ -55,8 +58,6 @@ export const EVENT_STATUS: Record<EventStatus, { key: MessageKey; tone: Tone }> 
   archived: { key: 'events.status.archived', tone: 'gray' },
 };
 export const eventStatusOf = (status: string | null | undefined) => EVENT_STATUS[(status ?? 'draft') as EventStatus] ?? EVENT_STATUS.draft;
-export const EVENT_TYPES: EventType[] = ['road', 'trail', 'fun', 'charity', 'virtual'];
-export const typeKey = (type: string | null | undefined) => `events.type.${EVENT_TYPES.includes(type as EventType) ? type : 'road'}` as MessageKey;
 /** Editable statuses: drafts autosave; published and later save explicitly (§6.2, §7.4). */
 export const isEditableStatus = (status: EventStatus | null | undefined) => status === 'draft' || status === 'published';
 export const isPublishedLike = (status: EventStatus | null | undefined) => status === 'published' || status === 'registration_closed' || status === 'in_progress';
@@ -78,6 +79,8 @@ export const AUDIT_ACTIONS = [
   'registration_cancelled_paid',
   // The purchaser gave a paid, unclaimed place to someone else (place handover, D86–D89).
   'participant_changed',
+  // A new draft made from an earlier event.
+  'event_copied',
 ] as const;
 export const AUDIT_ACTION_PREFIX = 'events.';
 export const auditActionName = (code: string) => code.replace(/^events\./, '');
@@ -362,8 +365,9 @@ export function relativeTime(iso: string | null | undefined, locale: Locale, now
   return rtf.format(Math.round(diff / (86_400 * 30)), 'month');
 }
 export const clockTime = (d: Date, locale: Locale) => clock(d, undefined, locale);
-/** "5K 10K 21K" from metres. */
-export const distanceLabel = (m: number) => {
+/** "5K 10K 21K" from metres; empty for a category without a distance (a class, a meet-up). */
+export const distanceLabel = (m: number | null | undefined) => {
+  if (m == null) return '';
   const km = m / 1000;
   const n = Number.isInteger(km) ? String(km) : km.toFixed(1).replace(/\.0$/, '');
   return `${n}K`;
@@ -400,7 +404,10 @@ export const isHttps = (v: string) => /^https:\/\/\S+$/i.test(v.trim());
 // ── Wizard (§6.2) ──
 export const WIZARD_STEPS = ['basics', 'venue', 'categories', 'tickets', 'kit', 'terms', 'review'] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
-export const stepKey = (step: WizardStep) => `events.wizard.step.${step}` as MessageKey;
+/** The name of a step, in the words of this kind of event ("Sessions" for a class). */
+export const stepKey = (step: WizardStep, type?: string | null) => wordedKey(`events.wizard.step.${step}` as MessageKey, typeProfile(type).words);
+/** The steps this event goes through: a class or a meet-up has nothing to hand out, so no kit step (unless it already has one). */
+export const wizardStepsFor = (form: Pick<EventForm, 'type' | 'hasKit'>): WizardStep[] => WIZARD_STEPS.filter(s => s !== 'kit' || typeProfile(form.type).kit || form.hasKit);
 
 let uidN = 0;
 export const uid = () => `u${Date.now().toString(36)}${(uidN++).toString(36)}`;
@@ -466,6 +473,15 @@ export function emptyForm(timezone = 'Africa/Dar_es_Salaam'): EventForm {
   };
 }
 
+/** Is any ticket sold for money? */
+export const hasPaidTicket = (form: Pick<EventForm, 'categories'>) => form.categories.some(c => c.ticketTypes.some(tt => (parseShillings(tt.priceText) ?? 0) > 0));
+/** An added type with only free tickets has no sales to pay out and no money to give back: neither is asked for (server: freeLight). */
+export const needsMoneyTerms = (form: Pick<EventForm, 'type' | 'categories'>) => !isMoreType(form.type) || hasPaidTicket(form);
+/** Another type: what the new one does not have goes away with it (the server clears the distances itself). */
+export const withType = (form: EventForm, type: EventType): Partial<EventForm> => ({
+  type, ...(typeProfile(type).kit ? {} : { hasKit: false, collectionPoints: [] }), ...(typeProfile(type).route ? {} : { routeUrl: '', routeImageUrl: '', routeImageAlt: '' }),
+});
+
 const s = (v: unknown) => (v == null ? '' : String(v));
 const kmText = (m: number | null | undefined) => (m == null ? '' : String(Math.round(m / 100) / 10));
 /** The server document as the form edits it. */
@@ -524,6 +540,9 @@ export function stepPayload(form: EventForm, step: WizardStep): Omit<EventPatch,
         title: form.title.trim(), type: form.type || undefined, description: { en: form.descriptionEn, sw: form.descriptionSw }, timezone: form.timezone,
         startsAt: nul(form.startsAt) as string, endsAt: nul(form.endsAt) as string, registrationOpensAt: nul(form.registrationOpensAt), registrationClosesAt: nul(form.registrationClosesAt),
         heroImageUrl: nul(form.heroImageUrl), coverAlt: nul(form.coverAlt),
+        // A type without a route or a kit drops what an earlier choice left behind, whichever step it was typed in.
+        ...(typeProfile(form.type).route ? {} : { routeUrl: null, routeImageUrl: null, routeImageAlt: null }),
+        ...(typeProfile(form.type).kit || form.hasKit ? {} : { kitProvided: false, collectionPoints: [], inclusions: null }),
       };
     case 'venue':
       return {
@@ -531,10 +550,10 @@ export function stepPayload(form: EventForm, step: WizardStep): Omit<EventPatch,
         routeUrl: nul(form.routeUrl), routeImageUrl: nul(form.routeImageUrl), routeImageAlt: nul(form.routeImageAlt), accessibility: bi(form.accessEn, form.accessSw),
       };
     case 'categories':
-      return { categories: form.categories.map(categoryPayload) };
+      return { categories: form.categories.map(c => categoryPayload(c, form.type)) };
     case 'tickets':
       // S5 §3.1: a draft may leave the schedule empty (it is simply not sent); published events never send it (409 payout_schedule_locked).
-      return { categories: form.categories.map(categoryPayload), ...(form.payoutSchedule ? { payoutSchedule: form.payoutSchedule } : {}) };
+      return { categories: form.categories.map(c => categoryPayload(c, form.type)), ...(form.payoutSchedule ? { payoutSchedule: form.payoutSchedule } : {}) };
     case 'kit':
       return {
         kitProvided: form.hasKit,
@@ -573,7 +592,7 @@ const dropBlankEnd = <T,>(rows: T[], blank: (row: T) => boolean): T[] => { let n
 export function draftStepPayload(form: EventForm, step: WizardStep): { payload: Omit<EventPatch, 'version'>; unfinished: number } {
   if (step === 'categories' || step === 'tickets') {
     const categories = dropBlankEnd(form.categories, blankCategory).map(c => ({ ...c, ticketTypes: dropBlankEnd(c.ticketTypes, blankTicket) }));
-    const unfinished = categories.reduce((n, c) => n + (!c.name.trim() || !(Number(c.distanceKm) > 0) ? 1 : 0)
+    const unfinished = categories.reduce((n, c) => n + (!c.name.trim() || (typeProfile(form.type).distance === 'required' && !(Number(c.distanceKm) > 0)) ? 1 : 0)
       + c.ticketTypes.filter(tt => { const price = parseShillings(tt.priceText); return !tt.name.trim() || price == null || Number.isNaN(price); }).length, 0);
     const payload = stepPayload({ ...form, categories }, step);
     if (unfinished) delete payload.categories;
@@ -588,10 +607,12 @@ export function draftStepPayload(form: EventForm, step: WizardStep): { payload: 
   }
   return { payload: stepPayload(form, step), unfinished: 0 };
 }
-function categoryPayload(c: CategoryForm): EventCategory {
+function categoryPayload(c: CategoryForm, type: string): EventCategory {
   const km = Number(c.distanceKm);
+  const { distance } = typeProfile(type);
+  const distanceM = distance === 'none' || (distance === 'optional' && !c.distanceKm.trim()) ? null : Number.isFinite(km) ? Math.round(km * 1000) : 0;
   return {
-    id: c.id, name: c.name.trim(), distanceM: Number.isFinite(km) ? Math.round(km * 1000) : 0, startsAt: nul(c.startsAt), capacity: c.noLimit ? null : int(c.capacity),
+    id: c.id, name: c.name.trim(), distanceM, startsAt: nul(c.startsAt), capacity: c.noLimit ? null : int(c.capacity),
     eligibility: bi(c.eligibilityEn, c.eligibilitySw), minAge: int(c.minAge),
     ticketTypes: c.ticketTypes.map(tt => ({
       id: tt.id, name: tt.name.trim(), priceTzs: parseShillings(tt.priceText) ?? 0, currency: 'TZS', capacity: tt.noLimit ? null : int(tt.capacity),
@@ -610,7 +631,7 @@ export function docFromForm(form: EventForm, base: Partial<EventDocument> = {}):
     id: base.id ?? '', slug: base.slug ?? '', title: form.title, type: (form.type || 'road') as EventType, status: base.status ?? 'draft',
     startsAt: form.startsAt, endsAt: form.endsAt, timezone: form.timezone, utcOffsetMinutes: base.utcOffsetMinutes ?? 0, timezoneAbbr: base.timezoneAbbr ?? '',
     registrationOpensAt: nul(form.registrationOpensAt), registrationClosesAt: nul(form.registrationClosesAt), availability: null,
-    venue: p.venue!, heroThumbUrl: form.heroThumbUrl || null, heroImageAlt: nul(form.coverAlt), distancesM: form.categories.map(c => Math.round(Number(c.distanceKm) * 1000)).filter(Number.isFinite),
+    venue: p.venue!, heroThumbUrl: form.heroThumbUrl || null, heroImageAlt: nul(form.coverAlt), distancesM: (p.categories ?? []).map(c => c.distanceM).filter((m): m is number => m != null),
     fromPriceTzs: minPrice(form), currency: 'TZS', organizer: base.organizer ?? { id: '', name: '', verified: false }, updatedAt: base.updatedAt ?? '',
     description: p.description!, heroImageUrl: nul(form.heroImageUrl), coverAlt: nul(form.coverAlt), routeUrl: p.routeUrl ?? null, routeImageUrl: p.routeImageUrl ?? null,
     routeImageAlt: p.routeImageAlt ?? null, accessibility: p.accessibility ?? null, inclusions: p.inclusions ?? null, kitProvided: form.hasKit, categories: p.categories ?? [],
@@ -690,7 +711,8 @@ export function validateEvent(form: EventForm, opts: { forSubmit?: boolean; now?
   if (form.routeImageUrl && !form.routeImageAlt.trim()) e.routeImageAlt = { key: 'events.validation.altRequired' };
   both('accessEn', form.accessEn, 'accessSw', form.accessSw, 1000);
   // 3 Categories, 4 Tickets
-  if (form.categories.length < 1) e.categories = { key: 'events.validation.minCategory' };
+  const { distance, words } = typeProfile(form.type);
+  if (form.categories.length < 1) e.categories = { key: wordedKey('events.validation.minCategory', words) };
   if (form.categories.length > 12) e.categories = { key: 'events.validation.range', vars: { min: 1, max: 12 } };
   const names = new Set<string>();
   form.categories.forEach((c, i) => {
@@ -699,8 +721,8 @@ export function validateEvent(form: EventForm, opts: { forSubmit?: boolean; now?
     const key = c.name.trim().toLowerCase();
     if (key && names.has(key)) e[`${p}.name`] = { key: 'events.validation.unique' }; names.add(key);
     const km = Number(c.distanceKm);
-    if (!c.distanceKm.trim()) e[`${p}.distanceKm`] = { key: 'events.validation.required' };
-    else if (!Number.isFinite(km) || km < 0.5 || km > 250 || !/^\d+(\.\d)?$/.test(c.distanceKm.trim())) e[`${p}.distanceKm`] = { key: 'events.validation.range', vars: { min: 0.5, max: 250 } };
+    if (!c.distanceKm.trim()) { if (distance === 'required') e[`${p}.distanceKm`] = { key: 'events.validation.required' }; }
+    else if (distance !== 'none' && (!Number.isFinite(km) || km < 0.5 || km > 250 || !/^\d+(\.\d)?$/.test(c.distanceKm.trim()))) e[`${p}.distanceKm`] = { key: 'events.validation.range', vars: { min: 0.5, max: 250 } };
     if (c.startsAt) {
       const t = ms(c.startsAt);
       if ((form.startsAt && t < starts) || (form.endsAt && t > ends)) e[`${p}.startsAt`] = { key: 'events.validation.withinEvent' };
@@ -708,7 +730,7 @@ export function validateEvent(form: EventForm, opts: { forSubmit?: boolean; now?
     if (!c.noLimit) { const n = int(c.capacity); if (n == null || n < 1 || n > 100_000) e[`${p}.capacity`] = { key: 'events.validation.range', vars: { min: 1, max: 100000 } }; }
     both(`${p}.eligibilityEn`, c.eligibilityEn, `${p}.eligibilitySw`, c.eligibilitySw, 500);
     if (c.minAge.trim()) { const n = int(c.minAge); if (n == null || n < 5 || n > 99) e[`${p}.minAge`] = { key: 'events.validation.range', vars: { min: 5, max: 99 } }; }
-    if (c.ticketTypes.length < 1) e[`${p}.ticketTypes`] = { key: 'events.validation.minTicket' };
+    if (c.ticketTypes.length < 1) e[`${p}.ticketTypes`] = { key: wordedKey('events.validation.minTicket', words) };
     if (c.ticketTypes.length > 6) e[`${p}.ticketTypes`] = { key: 'events.validation.range', vars: { min: 1, max: 6 } };
     const tnames = new Set<string>();
     c.ticketTypes.forEach((tt, j) => {
@@ -753,7 +775,7 @@ export function validateEvent(form: EventForm, opts: { forSubmit?: boolean; now?
   // 6 Terms
   length('termsEn', form.termsEn, 100, 20_000, true);
   length('termsSw', form.termsSw, 100, 20_000, true);
-  req('policyPreset', !!form.policyPreset);
+  req('policyPreset', !!form.policyPreset || !needsMoneyTerms(form));
   if (form.policyPreset === 'custom') { length('policyEn', form.policyEn, 50, 5000, true); length('policySw', form.policySw, 50, 5000, true); }
   Object.assign(e, validateRefundPolicy(form));
   if (!form.contactEmail.trim()) e.contactEmail = { key: 'events.validation.required' };
@@ -773,7 +795,7 @@ export function validateEvent(form: EventForm, opts: { forSubmit?: boolean; now?
     length(`${p}.labelSw`, it.labelSw, 1, 80, true);
   });
   // S5 §3.1: required at submit, not at create (a draft may leave it empty).
-  if (opts.forSubmit && !form.payoutSchedule) e.payoutSchedule = { key: 'events.validation.payoutRequired' };
+  if (opts.forSubmit && !form.payoutSchedule && needsMoneyTerms(form)) e.payoutSchedule = { key: 'events.validation.payoutRequired' };
   // S3 §6.4: one way to reach every participant must stay on.
   if (form.participantFields.phone === 'off' && form.participantFields.email === 'off') e['participantFields.contact'] = { key: 'events.validation.contact_policy' };
   return e;

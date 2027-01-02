@@ -1,5 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
+import { typeProfile, withWords } from '@/lib/events-types';
 import { fmt, newPoint, type PointForm } from '@/lib/events';
 import { Button, Checkbox, Field } from '@/components/shared';
 import { CountedTextarea, DateField, RowCard, TextField, useErrorText, useFocusNewRow, type StepProps } from './fields';
@@ -11,7 +12,8 @@ const LocationPicker = dynamic(() => import('@/components/location-picker').then
 
 /** Step 5 Kit & collection points (spec §6.2): off → nothing to collect; on → 1–10 points with 1–5 windows each. */
 export function KitStep({ form, update, errors, readOnly }: StepProps) {
-  const { t } = useApp();
+  const { t: plain } = useApp();
+  const t = withWords(plain, typeProfile(form.type).words);
   const errText = useErrorText();
   useFocusNewRow(form.collectionPoints);
   const set = (i: number, patch: Partial<PointForm>) => update(f => ({ collectionPoints: f.collectionPoints.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));

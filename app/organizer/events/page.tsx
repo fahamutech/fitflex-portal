@@ -3,10 +3,13 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Flag, MoreHorizontal, Plus } from 'lucide-react';
 import { api, type Bilingual, type OrganizerEventRow } from '@/lib/api';
-import { EVENT_STATUSES, EVENT_TYPES, canManageEvents, distanceLabel, errorKey, eventDateTime, eventStatusOf, fmt, relativeTime, typeKey } from '@/lib/events';
+import { moreTypesOf, typesOf } from '@/lib/events-types';
+import { EVENT_STATUSES, canManageEvents, distanceLabel, errorKey, eventDateTime, eventStatusOf, fmt, relativeTime, typeKey } from '@/lib/events';
 import { Badge, Button, Card, CardContent, EmptyState, PageHeader, Select, useToast } from '@/components/shared';
 import { DataTable, type ColumnDef } from '@/components/data-table';
 import { Dialog } from '@/components/dialog';
+import { CopyEventDialog } from '@/components/event-copy';
+import { useEventsOptions } from '@/components/events-options';
 import { useOrganizer } from '@/components/organizer-context';
 import { OrganizerPage, PageError, PageLoading, useDocumentTitle } from '@/components/organizer/page-states';
 import { EventWizard } from '@/components/event-wizard';
@@ -24,6 +27,8 @@ function EventsList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
   const [type, setType] = useState('');
   const [menuFor, setMenuFor] = useState<OrganizerEventRow | null>(null);
   const [lifecycle, setLifecycle] = useState<{ row: OrganizerEventRow; action: LifecycleAction } | null>(null);
+  const [copying, setCopying] = useState<OrganizerEventRow | null>(null);
+  const options = useEventsOptions();
   useDocumentTitle(t('events.list.title'));
   const canManage = canManageEvents(org.organizer?.status, org.role);
 
@@ -56,13 +61,15 @@ function EventsList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
   if (!rows) return <PageLoading table />;
 
   // Archived events leave the default list (§7.2); the status filter still finds them.
+  // Copying an event comes with the added types (one server switch).
+  const canCopy = canManage && moreTypesOf(options).length > 0;
   const shown = rows.filter(r => (status ? r.status === status : r.status !== 'archived') && (!type || r.type === type));
   const columns: ColumnDef<OrganizerEventRow>[] = [
     { key: 'title', header: t('events.list.col.title'), sortable: true, cell: r => <div className="min-w-[200px]"><p className="line-clamp-2 font-medium text-[var(--color-fg-primary)]">{r.title}</p><p className="text-xs text-[var(--color-fg-quaternary)]">{r.slug}</p></div> },
     { key: 'startsAt', header: t('events.list.col.starts'), sortable: true, cell: r => eventDateTime(r.startsAt, r.timezone, locale, r.timezoneAbbr) },
     { key: 'type', header: t('events.list.col.type'), sortable: true, cell: r => t(typeKey(r.type)) },
     { key: 'status', header: t('events.list.col.status'), sortable: true, cell: r => { const s = eventStatusOf(r.status); return <Badge tone={s.tone}>{t(s.key)}</Badge>; } },
-    { key: 'categoriesCount', header: t('events.list.col.categories'), sortable: true, cell: r => `${r.categoriesCount ?? r.distancesM?.length ?? 0} · ${(r.distancesM ?? []).map(distanceLabel).join(' ')}` },
+    { key: 'categoriesCount', header: t('events.list.col.categories'), sortable: true, cell: r => [r.categoriesCount ?? r.distancesM?.length ?? 0, (r.distancesM ?? []).map(distanceLabel).join(' ')].filter(v => v !== '').join(' · ') },
     { key: 'updatedAt', header: t('events.list.col.updated'), sortable: true, cell: r => <span title={eventDateTime(r.updatedAt, r.timezone, locale, r.timezoneAbbr)}>{relativeTime(r.updatedAt, locale)}</span> },
   ];
   const filters = (
@@ -73,7 +80,7 @@ function EventsList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
       </Select>
       <Select size="sm" aria-label={t('events.list.filterType')} value={type} onChange={e => setType(e.target.value)} data-testid="events-filter-type">
         <option value="">{t('events.list.allTypes')}</option>
-        {EVENT_TYPES.map(ty => <option key={ty} value={ty}>{t(typeKey(ty))}</option>)}
+        {typesOf(options).map(ty => <option key={ty} value={ty}>{t(typeKey(ty))}</option>)}
       </Select>
     </>
   );
@@ -90,7 +97,7 @@ function EventsList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
             actions={r => (
               <>
                 <Button variant="ghost" size="sm" onClick={e => { e.stopPropagation(); onOpen(r.id); }} data-testid={`events-open-${r.id}`}>{t('events.list.open')}</Button>
-                {lifecycleActions(r.allowedActions, canManage).length > 0 && (
+                {(canCopy || lifecycleActions(r.allowedActions, canManage).length > 0) && (
                   <Button variant="ghost" size="sm" aria-label={fmt(t('events.list.moreActions'), { title: r.title })} onClick={e => { e.stopPropagation(); setMenuFor(r); }} data-testid={`events-more-${r.id}`}>
                     <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
                   </Button>
@@ -102,10 +109,12 @@ function EventsList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: ()
       )}
       <Dialog open={!!menuFor} onClose={() => setMenuFor(null)} title={menuFor?.title ?? ''} size="sm">
         <div className="flex flex-col items-stretch gap-1">
+          {menuFor && canCopy && <Button variant="secondary" onClick={() => { setCopying(menuFor); setMenuFor(null); }} data-testid="row-action-copy">{t('events.copy.action')}</Button>}
           {menuFor && <LifecycleButtons size="md" actions={lifecycleActions(menuFor.allowedActions, canManage)} onPick={a => { setLifecycle({ row: menuFor, action: a }); setMenuFor(null); }} testPrefix="row-action" />}
         </div>
       </Dialog>
       <LifecycleDialogs action={lifecycle?.action ?? null} onClose={() => setLifecycle(null)} run={run} />
+      {copying && <CopyEventDialog event={copying} onClose={() => setCopying(null)} onCopied={id => { setCopying(null); onOpen(id); }} />}
     </div>
   );
 }
@@ -125,7 +134,7 @@ function EventsInner() {
     router.push(s ? `${pathname}?${s}` : pathname, { scroll: false });
   };
   if (event) {
-    return <EventWizard eventId={event} initialStep={step} view={view} onBack={() => open(null)} onView={(id, v) => open(id, { view: v })} />;
+    return <EventWizard eventId={event} initialStep={step} view={view} onBack={() => open(null)} onView={(id, v) => open(id, { view: v })} onOpen={id => open(id)} />;
   }
   return <EventsList onOpen={id => open(id)} onNew={() => open('new')} />;
 }

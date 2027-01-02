@@ -4,6 +4,7 @@ import type { EventDocument } from '@/lib/api';
 import { money } from '@/lib/admin-utils';
 import type { MessageKey } from '@/lib/i18n';
 import { distanceLabel, eventDateTime, fmt, generatedPolicyLine, stepKey, typeKey, type WizardStep } from '@/lib/events';
+import { isMoreType, typeProfile, withWords } from '@/lib/events-types';
 import { Button, Card, CardContent, CardHeader } from '@/components/shared';
 import { useEventsOptions } from '@/components/events-options';
 import { useApp } from '../../app/providers';
@@ -13,7 +14,12 @@ import { useApp } from '../../app/providers';
  * step and the admin queue. `lang` picks the description language (the admin's "Preview as member").
  */
 export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; lang: 'en' | 'sw'; onEdit?: (step: WizardStep) => void }) {
-  const { t, locale } = useApp();
+  const { t: plain, locale } = useApp();
+  const profile = typeProfile(doc.type);
+  const t = withWords(plain, profile.words);
+  const withDistance = profile.distance !== 'none';
+  // A free event of an added type has no payout schedule and no refund policy to show.
+  const money_ = !isMoreType(doc.type) || doc.categories.some(c => c.ticketTypes.some(tt => tt.priceTzs > 0));
   const regions = useEventsOptions()?.regions ?? [];
   const region = regions.find(r => r.code === doc.venue?.region)?.name;
   const regionName = region ? (locale === 'sw' ? region.sw || region.en : region.en) : doc.venue?.region;
@@ -24,8 +30,8 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
   const Section = ({ step, children }: { step: WizardStep; children: ReactNode }) => (
     <Card>
       <CardHeader>
-        <h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{t(stepKey(step))}</h3>
-        {onEdit && <Button variant="link" size="sm" onClick={() => onEdit(step)} aria-label={`${t('events.review.edit')}: ${t(stepKey(step))}`}>{t('events.review.edit')}</Button>}
+        <h3 className="text-sm font-semibold text-[var(--color-fg-primary)]">{t(stepKey(step, doc.type))}</h3>
+        {onEdit && <Button variant="link" size="sm" onClick={() => onEdit(step)} aria-label={`${t('events.review.edit')}: ${t(stepKey(step, doc.type))}`}>{t('events.review.edit')}</Button>}
       </CardHeader>
       <CardContent className="space-y-2 text-sm text-[var(--color-fg-secondary)]">{children}</CardContent>
     </Card>
@@ -61,14 +67,14 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
         {doc.categories.length === 0 ? <p>{t('events.review.noValue')}</p> : (
           <div className="overflow-x-auto">
             <table className="ui-table min-w-full" aria-label={t('events.wizard.step.categories')}>
-              <thead><tr><th scope="col">{t('events.categories.name')}</th><th scope="col">{t('events.categories.distance')}</th><th scope="col">{t('events.categories.start')}</th><th scope="col">{t('events.categories.capacity')}</th><th scope="col">{t('events.tickets.price')}</th></tr></thead>
+              <thead><tr><th scope="col">{t('events.categories.name')}</th>{withDistance && <th scope="col">{t('events.categories.distance')}</th>}<th scope="col">{t('events.categories.start')}</th><th scope="col">{t('events.categories.capacity')}</th><th scope="col">{t('events.tickets.price')}</th></tr></thead>
               <tbody>
                 {doc.categories.map((c, i) => {
                   const prices = c.ticketTypes.map(tt => tt.priceTzs);
                   const min = prices.length ? Math.min(...prices) : null;
                   return (
                     <tr key={c.id ?? i}>
-                      <td>{c.name}</td><td>{distanceLabel(c.distanceM)}</td><td>{c.startsAt ? when(c.startsAt) : '—'}</td><td>{c.capacity ?? t('events.categories.noLimit')}</td>
+                      <td>{c.name}</td>{withDistance && <td>{distanceLabel(c.distanceM) || '—'}</td>}<td>{c.startsAt ? when(c.startsAt) : '—'}</td><td>{c.capacity ?? t('events.categories.noLimit')}</td>
                       <td>{min == null ? '—' : min === 0 ? t('events.tickets.free') : fmt(t('events.review.from'), { amount: money(min, 'TZS') })}</td>
                     </tr>
                   );
@@ -79,7 +85,7 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
         )}
       </Section>
       <Section step="tickets">
-        <p data-testid="review-payout" className="mb-1 text-sm"><span className="font-medium text-[var(--color-fg-primary)]">{t('events.payout.title')}</span>: {doc.payoutSchedule ? t(`events.payout.${doc.payoutSchedule}` as MessageKey) : t('events.payout.notSet')}</p>
+        {money_ && <p data-testid="review-payout" className="mb-1 text-sm"><span className="font-medium text-[var(--color-fg-primary)]">{t('events.payout.title')}</span>: {doc.payoutSchedule ? t(`events.payout.${doc.payoutSchedule}` as MessageKey) : t('events.payout.notSet')}</p>}
         {doc.categories.flatMap(c => c.ticketTypes.map(tt => ({ c, tt }))).length === 0 ? <p>{t('events.review.noValue')}</p> : (
           <ul className="space-y-1">
             {doc.categories.map((c, i) => (
@@ -88,7 +94,7 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
           </ul>
         )}
       </Section>
-      <Section step="kit">
+      {(profile.kit || doc.kitProvided) && <Section step="kit">
         {doc.collectionPoints.length === 0 ? <p>{t('events.kit.none')}</p> : (
           <ul className="space-y-2">
             {doc.collectionPoints.map((p, i) => (
@@ -101,10 +107,10 @@ export function EventReviewSummary({ doc, lang, onEdit }: { doc: EventDocument; 
           </ul>
         )}
         {doc.inclusions && <p>{text(doc.inclusions)}</p>}
-      </Section>
+      </Section>}
       <Section step="terms">
         <dl className="space-y-2">
-          <Row label={t('events.terms.policy')} value={doc.refundPolicy?.preset ? t(`events.terms.policy.${doc.refundPolicy.preset}` as 'events.terms.policy.custom') : t('events.review.noValue')} />
+          {money_ && <Row label={t('events.terms.policy')} value={doc.refundPolicy?.preset ? t(`events.terms.policy.${doc.refundPolicy.preset}` as 'events.terms.policy.custom') : t('events.review.noValue')} />}
           {doc.refundPolicy?.preset === 'custom' && <Row label={lang === 'sw' ? t('events.terms.policySw') : t('events.terms.policyEn')} value={text(doc.refundPolicy.text)} />}
           {/* S4 §6.7: the sentence members read, generated from the structured fields (in the preview language). */}
           {doc.refundPolicy?.preset && doc.refundPolicy.preset !== 'custom' && generatedPolicyLine(doc.refundPolicy.generated, lang) && (

@@ -6,6 +6,7 @@ import { LoadError, Loading, MemberFrame, PageTitle, card, ghostBtn, input, mute
 import { errorKey, PayPanel, type PayTarget } from '@/components/member/pay-panel';
 import { fmt, revealPanel } from '@/components/member/member-shared';
 import { EVENTS_MODULE } from '@/lib/flags';
+import { isMoreType, moreTypesOf, typeKey, typeProfile, wordedKey } from '@/lib/events-types';
 import {
   eventsApi, formatDate, formatTzs, localText, MEMBER_ROUTES, MemberApiError, memberApi, newIdempotencyKey,
   type EventDetail, type EventOrderRow, type EventQuote, type EventsOptions, type EventSummary, type EventTicket, type MemberCode, type MemberSession,
@@ -53,7 +54,7 @@ function Events({ session }: { session: MemberSession | null }) {
       // A 404 on the probe means the module is not there (fail closed, like the staff portal).
       const o = await eventsApi.options().catch(e => { if (e instanceof MemberApiError && e.status === 404) return null; throw e; });
       if (!o?.discovery) { setState('off'); return; }
-      const [e, tk, p, un] = await Promise.all([eventsApi.list(), o.registration ? eventsApi.tickets().catch(() => []) : Promise.resolve([]), memberApi.paymentOptions().catch(() => null),
+      const [e, tk, p, un] = await Promise.all([eventsApi.list(moreTypesOf(o).length > 0), o.registration ? eventsApi.tickets().catch(() => []) : Promise.resolve([]), memberApi.paymentOptions().catch(() => null),
         o.registration && o.payment === 'provider' ? eventsApi.unpaidOrders().catch(() => []) : Promise.resolve([])]);
       setOpts(o); setEvents(e); setTickets(tk); setPayOpts(p); setUnpaid(un); setState('ready');
     } catch { setState('error'); }
@@ -97,7 +98,7 @@ function Events({ session }: { session: MemberSession | null }) {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <strong className="text-base">{e.title}</strong>
-                      <span className="text-sm text-[#cbd5e1]">{[e.venue?.name, e.venue?.city, (e.distancesM ?? []).map(m => kmText(m, t, locale)).join(', ')].filter(Boolean).join(' · ')}</span>
+                      <span className="text-sm text-[#cbd5e1]">{[isMoreType(e.type) ? t(typeKey(e.type)) : null, e.venue?.name, e.venue?.city, (e.distancesM ?? []).map(m => kmText(m, t, locale)).join(', ')].filter(Boolean).join(' · ')}</span>
                       <span className={`text-sm ${e.availability === 'sold_out' ? 'text-[#fec84b]' : e.availability === 'open' || e.availability === 'closing_soon' ? 'text-[#3dd98e]' : muted}`}>
                         {t(AVAIL[e.availability] ?? 'member.events.avail.closed')}{e.fromPriceTzs === 0 ? ` · ${t('member.events.free')}` : e.fromPriceTzs ? ` · ${fmt(t('member.events.fromPrice'), { amount: formatTzs(e.fromPriceTzs, locale) })}` : ''}
                       </span>
@@ -188,7 +189,8 @@ function EventPanel({ id, opts, session, onPay, onRegistered }: {
   if (ev === null) return <p role="status" className={`${card} ${muted}`}>{t('member.loading')}</p>;
   if (ev === 'error') return <p role="alert" className={card}>{t('member.error.load')}</p>;
 
-  const all: Array<TicketType & { category: string; distanceM?: number | null }> = ev.categories.flatMap(c => c.ticketTypes.map(tt => ({ ...tt, category: c.name, distanceM: c.distanceM })));
+  const { words } = typeProfile(ev.type);
+  const all: Array<TicketType & { category: string; distanceM?: number | null; startsAt?: string | null; remaining?: number | null }> = ev.categories.flatMap(c => c.ticketTypes.map(tt => ({ ...tt, category: c.name, distanceM: c.distanceM, startsAt: c.startsAt, remaining: c.remaining })));
   const chosen = all.find(x => x.id === ticketId) ?? null;
   const soldOut = chosen?.availability === 'sold_out';
   // GET /events/options sends waitlist as { enabled, … }; a ticket type's own state is 'open' only when one can join.
@@ -290,12 +292,12 @@ function EventPanel({ id, opts, session, onPay, onRegistered }: {
       ) : !opts.registration ? null : (
         <>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm font-semibold">{t('member.events.choose')}</legend>
+            <legend className="mb-2 text-sm font-semibold">{t(wordedKey('member.events.choose', words))}</legend>
             {all.map(x => (
               <label key={x.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 ${ticketId === x.id ? 'border-2 border-[#c8f04a]' : 'border border-[#334155]'}`}>
                 <span className="flex items-center gap-3">
                   <input type="radio" name="ev-ticket" checked={ticketId === x.id} onChange={() => { setTicketId(x.id); setQuote(null); setError(null); }} className="h-5 w-5 accent-[#c8f04a]" data-testid={`member-event-ticket-${x.id}`} />
-                  <span className="flex flex-col"><strong>{x.category}{x.name && x.name !== x.category ? ` · ${x.name}` : ''}</strong><span className={`text-sm ${muted}`}>{kmText(x.distanceM, t, locale)}</span></span>
+                  <span className="flex flex-col"><strong>{x.category}{x.name && x.name !== x.category ? ` · ${x.name}` : ''}</strong><span className={`text-sm ${muted}`}>{[kmText(x.distanceM, t, locale), words && x.startsAt ? formatDate(x.startsAt, locale, true) : '', words && x.remaining ? fmt(t('member.events.left'), { n: x.remaining }) : ''].filter(Boolean).join(' · ')}</span></span>
                 </span>
                 <span className="flex flex-col items-end text-sm tabular-nums">
                   <strong>{x.priceTzs === 0 ? t('member.events.free') : formatTzs(x.priceTzs, locale)}</strong>
@@ -388,6 +390,7 @@ function Tickets({ tickets }: { tickets: EventTicket[] }) {
           <div className="flex flex-col gap-2">
             <strong className="text-lg">{k.event.title}</strong>
             <span className={`text-sm ${muted}`}>{formatDate(k.event.startsAt, locale, true)}{k.category?.name ? ` · ${k.category.name}` : ''}</span>
+            {k.doorCheckIn && k.state === 'active' && <span className={k.kit?.state === 'collected' ? 'text-sm font-semibold text-[#3dd98e]' : `text-sm ${muted}`} data-testid={`member-event-door-${k.registrationId}`}>{t(k.kit?.state === 'collected' ? 'member.events.checkedIn' : 'member.events.ticketDoor')}</span>}
             {k.displayCode && <span className="font-mono text-sm">{fmt(t('member.events.ticketCode'), { code: k.displayCode })}</span>}
             {k.state === 'active'
               ? <button type="button" className={`${ghostBtn} self-start`} onClick={() => void show(k.registrationId)} data-testid={`member-event-show-${k.registrationId}`}>{t('member.events.showTicket')}</button>
