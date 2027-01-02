@@ -95,8 +95,8 @@ jobs:
       NEXT_PUBLIC_GYM_ACTIVATION: ${{ vars.NEXT_PUBLIC_GYM_ACTIVATION || 'false' }}
       # What members say about listed gyms (src/lib/flags.ts GYM_DEMAND). Off unless exactly 'true'. Needs the server's GYM_DEMAND.
       NEXT_PUBLIC_GYM_DEMAND: ${{ vars.NEXT_PUBLIC_GYM_DEMAND || 'false' }}
-      # Setting what each pass gives when passes open every gym level (src/lib/flags.ts PASS_ALL_GYMS). Off unless exactly 'true'. Needs the server's PASS_ALL_GYMS.
-      NEXT_PUBLIC_PASS_ALL_GYMS: ${{ vars.NEXT_PUBLIC_PASS_ALL_GYMS || 'false' }}
+      # Setting what each pass gives when passes open every gym level (src/lib/flags.ts PASS_ALL_GYMS). On, so the numbers can be saved before the server's PASS_ALL_GYMS is switched on; until then they change nothing.
+      NEXT_PUBLIC_PASS_ALL_GYMS: ${{ vars.NEXT_PUBLIC_PASS_ALL_GYMS || 'true' }}
       # Many gyms from one file (src/lib/flags.ts GYM_IMPORT). Off unless exactly 'true'. Needs the server's GYM_IMPORT.
       NEXT_PUBLIC_GYM_IMPORT: ${{ vars.NEXT_PUBLIC_GYM_IMPORT || 'false' }}
 
