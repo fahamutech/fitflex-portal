@@ -50,7 +50,7 @@ export default defineConfig({
   // A tsconfig Next.js never rewrites: see the note in tsconfig.playwright.json.
   tsconfig: './tsconfig.playwright.json',
   testDir: './tests/e2e',
-  testMatch: /loyalty-(campaigns|lifecycle|operations|admin-campaigns|acceptance|reviewer-attribution)\.spec\.ts$/,
+  testMatch: /loyalty-(campaigns|first-campaign|lifecycle|operations|admin-campaigns|acceptance|reviewer-attribution)\.spec\.ts$/,
   timeout: 120_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
@@ -60,7 +60,7 @@ export default defineConfig({
   webServer: [
     ...backend,
     {
-      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_LOYALTY_CAMPAIGNS=${flagOn} NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=false NEXT_PUBLIC_OWNER_MEMBERS=true NEXT_DIST_DIR=.next-dev-loyalty-campaigns-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
+      command: `NEXT_PUBLIC_API_BASE=${flagOn ? apiURL : 'http://127.0.0.1:9'} NEXT_PUBLIC_LOYALTY_CAMPAIGNS=${flagOn} NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=false NEXT_PUBLIC_OWNER_MEMBERS=true NEXT_PUBLIC_PARTNER_VERIFICATION=true NEXT_DIST_DIR=.next-dev-loyalty-campaigns-${flagOn ? 'on' : 'off'} npx next dev -p ${portalPort}`,
       port: portalPort, reuseExistingServer: false, timeout: 120_000,
     },
   ] as never,

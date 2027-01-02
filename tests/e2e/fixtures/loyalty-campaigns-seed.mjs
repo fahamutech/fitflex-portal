@@ -42,12 +42,17 @@ async function gym(name, allowedCategories) {
 }
 const gymA = await gym(`Kariakoo Strength (e2e ${run})`, ['direct', 'platform_pass']);
 const gymB = await gym(`Msasani Fit Studio (e2e ${run})`, ['direct', 'platform_pass']);
+// The onboarding card (first-campaign step): an open gym nobody has made a campaign for.
+const gymNew = await gym(`Sinza New Partner (e2e ${run})`, ['direct', 'platform_pass']);
 const gymOff = uid('gym');
 await db('Gym').insert({ id: gymOff, name: `Mbezi Not Yet (e2e ${run})`, tier: 'standard', location: 'Dar es Salaam', updatedAt: new Date() });
 const owner = await user('gym_operator', { gymIds: [gymA, gymB], displayName: 'Faraji E2E Owner' });
 const manager = await user('gym_staff', { gymIds: [gymA, gymB], aclPermissions: ['checkins', 'loyalty_manage'], displayName: 'Neema E2E Manager' });
 const redeemer = await user('gym_staff', { gymIds: [gymA], aclPermissions: ['checkins', 'loyalty_redeem'], displayName: 'Baraka E2E Desk' });
 const plain = await user('gym_staff', { gymIds: [gymA], aclPermissions: ['checkins', 'members'], displayName: 'Tumaini E2E Plain' });
+const newOwner = await user('gym_operator', { gymIds: [gymNew], displayName: 'Zawadi E2E New Owner' });
+const newManager = await user('gym_staff', { gymIds: [gymNew], gymId: gymNew, aclPermissions: ['checkins', 'loyalty_manage'], displayName: 'Juma E2E New Manager' });
+const newRedeemer = await user('gym_staff', { gymIds: [gymNew], gymId: gymNew, aclPermissions: ['checkins', 'loyalty_redeem'], displayName: 'Asha E2E New Desk' });
 const offOwner = await user('gym_operator', { gymIds: [gymOff], displayName: 'Subira E2E Other Owner' });
 const reviewer = await user('admin', { portalUser: true, aclPermissions: ['loyalty'], displayName: 'Daudi E2E Reviewer' });
 // A second reviewer: on release-candidate the editable copy made by a rejection is credited to the reviewer who rejected it,
@@ -56,4 +61,4 @@ const reviewer2 = await user('admin', { portalUser: true, aclPermissions: ['loya
 
 await db.destroy();
 console.log = real;
-console.log(JSON.stringify({ run, gymA, gymB, gymOff, owner, manager, redeemer, plain, offOwner, reviewer, reviewer2 }));
+console.log(JSON.stringify({ run, gymA, gymB, gymNew, newOwner, newManager, newRedeemer, gymOff, owner, manager, redeemer, plain, offOwner, reviewer, reviewer2 }));
