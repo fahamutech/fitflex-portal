@@ -70,35 +70,6 @@ async function member(page: Page, orders: unknown[], more: Parameters<typeof moc
 const asks = (gymAnswer: 'waiting' | 'no') => ({ ...ORDER, status: 'pending', pickup: { gym: { id: 'g1', name: 'Mfano Gym', location: 'Masaki' }, code: null, gymAnswer, canChange: true, parcels: [{ items: [{ name: 'Whey protein 1 kg', qty: 1 }], status: 'expected' }] } });
 const GYMS = { gyms: [{ id: 'g1', name: 'Mfano Gym', location: 'Masaki', parcels: 'no' }, { id: 'g2', name: 'Pwani Gym', location: 'Mbezi', parcels: 'yes' }, { id: 'g3', name: 'Ilala Fitness', location: 'Ilala', parcels: 'ask' }] };
 
-test('buyer: the gym said no, so they choose another gym; one that is not receiving cannot be chosen', async ({ page }) => {
-  const orders: any[] = [asks('no')];
-  const { sent } = await member(page, orders, { 'GET /shop/pickup-gyms': () => ({ json: GYMS }), 'POST /me/shop-orders/ord_x09ce31/delivery': () => { orders[0] = { ...asks('waiting'), pickup: { ...asks('waiting').pickup, gym: { id: 'g3', name: 'Ilala Fitness' } } }; return { json: { ok: true, waiting: true } }; } });
-  await expect(page.getByTestId('member-order-answer-ord_x09ce31')).toContainText(en['parcel.member.no']);
-  await page.getByTestId('member-order-change-ord_x09ce31').click();
-  await expect(page.getByTestId('choose-gym-g1')).toBeDisabled();
-  await page.getByTestId('choose-save').click(); await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.needGym']);
-  await shot(page, '12-buyer-chooses-again');
-  await page.getByTestId('choose-find').fill('ilala'); await expect(page.getByTestId('choose-gym-g2')).toHaveCount(0);
-  await page.getByTestId('choose-gym-g3').check(); await page.getByTestId('choose-save').click();
-  await expect(page.getByTestId('member-order-answer-ord_x09ce31')).toContainText(en['parcel.member.waiting']);
-  await expect(page.getByTestId('member-order-ord_x09ce31')).toContainText('Ilala Fitness');
-  expect(sent('POST /me/shop-orders/ord_x09ce31/delivery')).toEqual([{ deliveryMethod: 'gym_pickup', pickupGymId: 'g3' }]);
-});
-test('buyer: while the gym is silent they may take it home instead; a refusal says why', async ({ page }) => {
-  let reply: { status?: number; json: unknown } = { status: 409, json: { error: 'delivery_settled' } };
-  const { sent } = await member(page, [asks('waiting')], { 'GET /shop/pickup-gyms': () => ({ json: GYMS }), 'POST /me/shop-orders/ord_x09ce31/delivery': () => reply });
-  await page.getByTestId('member-order-change-ord_x09ce31').click(); await page.getByTestId('choose-home').check();
-  await page.getByTestId('choose-save').click(); await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.needAddress']);
-  await page.getByTestId('choose-address').fill(' Masaki, Dar es Salaam '); await page.getByTestId('choose-save').click();
-  await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.err.delivery_settled']);
-  reply = { json: { ok: true, waiting: false } }; await page.getByTestId('choose-save').click();
-  await expect(page.getByTestId('choose-delivery')).toHaveCount(0);
-  expect(sent('POST /me/shop-orders/ord_x09ce31/delivery').at(-1)).toEqual({ deliveryMethod: 'home_delivery', deliveryAddress: 'Masaki, Dar es Salaam' });
-});
-const asks = (gymAnswer: 'waiting' | 'no') => ({ ...ORDER, status: 'pending', pickup: { gym: { id: 'g1', name: 'Mfano Gym', location: 'Masaki' }, code: null, gymAnswer, canChange: true, parcels: [{ items: [{ name: 'Whey protein 1 kg', qty: 1 }], status: 'expected' }] } });
-const GYMS = { gyms: [{ id: 'g1', name: 'Mfano Gym', location: 'Masaki', parcels: 'no' }, { id: 'g2', name: 'Pwani Gym', location: 'Mbezi', parcels: 'yes' }, { id: 'g3', name: 'Ilala Fitness', location: 'Ilala', parcels: 'ask' }] };
-
-
 void en; void STAFF; void receiveFirst; void typeCode; void CODE; void PHONE; void FLAG_ON;
 test.use({ viewport: { width: 1180, height: 760 } });
 const AG = { gyms: [{ id: 'g1', name: 'Mfano Gym', location: 'Masaki', parcels: 'no' }, { id: 'g2', name: 'Pwani Gym', location: 'Mbezi', parcels: 'yes' }, { id: 'g3', name: 'Ilala Fitness', location: 'Ilala', parcels: 'ask' }] };
