@@ -33,7 +33,7 @@ async function mock(page: Page, routes: Record<string, (body: any) => { status?:
   return { calls, sent: (key: string) => calls.filter(c => c.key === key).map(c => c.body) };
 }
 /** The gym's desk, with a small server behind it: what is received can then be collected. */
-async function desk(page: Page, { user = OWNER as Record<string, unknown>, accepts = true, locale = 'en', gyms = [{ id: 'g1', name: 'Mfano Gym' }], refuse = {} as Record<string, { status: number; json: unknown }> } = {}) {
+async function desk(page: Page, { user = OWNER as Record<string, unknown>, accepts = true, locale = 'en', requests = [] as unknown[], gyms = [{ id: 'g1', name: 'Mfano Gym' }], refuse = {} as Record<string, { status: number; json: unknown }> } = {}) {
   let on = accepts; let coming: any[] = accepts ? [P.coming, P.preparing] : []; let here: any[] = accepts ? [P.back] : []; let done: any[] = accepts ? [P.old] : [];
   await page.addInitScript(([u, l]) => { localStorage.setItem('locale', l as string); localStorage.setItem('token', 'tok'); localStorage.setItem('user', JSON.stringify(u)); }, [user, locale] as const);
   const base = '/owner/gyms/g1/parcels';
@@ -42,9 +42,9 @@ async function desk(page: Page, { user = OWNER as Record<string, unknown>, accep
   const at = (path: string, fn: (b: any) => { status?: number; json: unknown }) => ({ [`POST ${base}/${path}`]: (b: any) => refuse[path] ?? fn(b) });
   const api = await mock(page, {
     'GET /owner/gyms': () => ({ json: gyms }),
-    [`GET ${base}`]: () => ({ json: { gym: gyms[0], accepts: on, canChange: user.userType === 'gym_operator', atGym: here, coming, collected: done } }),
+    [`GET ${base}`]: () => ({ json: { gym: gyms[0], accepts: on, canChange: user.userType === 'gym_operator', requests, atGym: here, coming, collected: done } }),
     'GET /owner/gyms/g2/parcels': () => ({ json: { gym: gyms[1], accepts: false, canChange: true, atGym: [], coming: [], collected: [] } }),
-    [`PUT ${base}/settings`]: b => { on = b.accepts; return { json: { accepts: on } }; },
+    [`PUT ${base}/settings`]: b => { on = b.accepts; if (requests.length) { coming = on ? [P.preparing] : []; requests = []; } return { json: { accepts: on } }; },
     ...at('receive', b => { const p = coming.find(x => x.id === b.parcelId)!; const row = { ...p, status: 'at_gym', receivedAt: WHEN, receivedBy: 'Salma', handOver: true }; coming = coming.filter(x => x !== p); here = [row, ...here]; return { json: { parcel: row, already: false } }; }),
     ...at('check', b => { const p = fits(b); return p ? { json: { proof: b.code !== undefined ? 'code' : 'phone', orderRef: p.orderRef, memberName: p.memberName, parcels: [p], stillComing: 0 } } : wrong(b); }),
     ...at('hand-over', b => { const p = fits(b); if (!p) return wrong(b); const row = { ...p, status: 'collected', collectedAt: WHEN, handedBy: 'Salma', proof: b.code ? 'code' : 'phone', noCodeReason: b.noCodeReason ?? null, collectorName: b.collectorName ?? null }; here = here.filter(x => x !== p); done = [row, ...done]; return { json: { parcels: [row], already: false } }; }),
@@ -91,6 +91,25 @@ test.describe('parcels: flag on', () => {
     await page.getByTestId('gp-accept').click();
     await expect(page.getByTestId('gp-none-here')).toBeVisible();
     expect(sent(`PUT ${base}/settings`)).toEqual([{ accepts: true }]);
+  });
+  test('a member asked: the owner sees what, never who; one yes is for everyone, and a no asks the member to choose again', async ({ page }) => {
+    const asked = [{ items: whey, askedAt: WHEN }, { items: [{ name: 'Yoga mat', variant: null, qty: 1 }], askedAt: WHEN }];
+    const { sent, base } = await desk(page, { accepts: false, requests: asked });
+    await expect(page.getByTestId('gp-requests')).toContainText('2 orders are waiting for your answer');
+    await expect(page.getByTestId('gp-requests')).toContainText('2 × Shaker'); await expect(page.getByTestId('gp-page')).not.toContainText('Neema');
+    await expect(page.getByTestId('gp-accept')).toHaveCount(0);
+    await shot(page, '11-member-asked');
+    await page.getByTestId('gp-ask-yes').click();
+    await expect(page.getByTestId('gp-notice')).toHaveText(en['parcel.ask.accepted']);
+    await expect(page.getByTestId('gp-requests')).toHaveCount(0); await expect(page.getByTestId('gp-accept')).toBeChecked();
+    expect(sent(`PUT ${base}/settings`)).toEqual([{ accepts: true }]);
+  });
+  test('the owner says not now', async ({ page }) => {
+    const { sent, base } = await desk(page, { accepts: false, requests: [{ items: whey, askedAt: WHEN }] });
+    await expect(page.getByTestId('gp-requests')).toContainText(en['parcel.ask.one']);
+    await page.getByTestId('gp-ask-no').click();
+    await expect(page.getByTestId('gp-notice')).toHaveText(en['parcel.ask.declined']); await expect(page.getByTestId('gp-accept')).not.toBeChecked();
+    expect(sent(`PUT ${base}/settings`)).toEqual([{ accepts: false }]);
   });
   test('staff: no switch, and the menu only with the check-ins permission', async ({ page }) => {
     await desk(page, { user: STAFF, accepts: false });
@@ -199,11 +218,40 @@ test.describe('parcels: flag on', () => {
 });
 
 const ORDER = { id: 'ord_x09ce31', items: [{ productId: 'p1', name: 'Whey protein 1 kg', qty: 1 }], totalTzs: 85000, status: 'ready_for_pickup', deliveryMethod: 'gym_pickup', pickupGymId: 'g1', paymentStatus: 'paid', createdAt: WHEN };
-async function member(page: Page, orders: unknown[]) {
-  await page.addInitScript(() => { localStorage.setItem('locale', 'en'); localStorage.setItem('ff_member_session', JSON.stringify({ token: 'tok', user: { id: 'usr_1', userType: 'member', displayName: 'Neema Said' } })); });
-  await mock(page, { 'GET /me/shop-orders': () => ({ json: orders }), 'GET /gyms': () => ({ json: [{ id: 'g1', name: 'Mfano Gym' }] }), 'GET /me/payment-options': () => ({ json: {} }) });
+async function member(page: Page, orders: unknown[], more: Parameters<typeof mock>[1] = {}, locale = 'en') {
+  await page.addInitScript(l => { localStorage.setItem('locale', l); localStorage.setItem('ff_member_session', JSON.stringify({ token: 'tok', user: { id: 'usr_1', userType: 'member', displayName: 'Neema Said' } })); }, locale);
+  const api = await mock(page, { 'GET /me/shop-orders': () => ({ json: orders }), 'GET /gyms': () => ({ json: [{ id: 'g1', name: 'Mfano Gym' }] }), 'GET /me/payment-options': () => ({ json: {} }), ...more });
   await page.goto('/m/orders/');
+  return api;
 }
+const asks = (gymAnswer: 'waiting' | 'no') => ({ ...ORDER, status: 'pending', pickup: { gym: { id: 'g1', name: 'Mfano Gym', location: 'Masaki' }, code: null, gymAnswer, canChange: true, parcels: [{ items: [{ name: 'Whey protein 1 kg', qty: 1 }], status: 'expected' }] } });
+const GYMS = { gyms: [{ id: 'g1', name: 'Mfano Gym', location: 'Masaki', parcels: 'no' }, { id: 'g2', name: 'Pwani Gym', location: 'Mbezi', parcels: 'yes' }, { id: 'g3', name: 'Ilala Fitness', location: 'Ilala', parcels: 'ask' }] };
+
+test('buyer: the gym said no, so they choose another gym; one that is not receiving cannot be chosen', async ({ page }) => {
+  const orders: any[] = [asks('no')];
+  const { sent } = await member(page, orders, { 'GET /shop/pickup-gyms': () => ({ json: GYMS }), 'POST /me/shop-orders/ord_x09ce31/delivery': () => { orders[0] = { ...asks('waiting'), pickup: { ...asks('waiting').pickup, gym: { id: 'g3', name: 'Ilala Fitness' } } }; return { json: { ok: true, waiting: true } }; } });
+  await expect(page.getByTestId('member-order-answer-ord_x09ce31')).toContainText(en['parcel.member.no']);
+  await page.getByTestId('member-order-change-ord_x09ce31').click();
+  await expect(page.getByTestId('choose-gym-g1')).toBeDisabled();
+  await page.getByTestId('choose-save').click(); await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.needGym']);
+  await shot(page, '12-buyer-chooses-again');
+  await page.getByTestId('choose-find').fill('ilala'); await expect(page.getByTestId('choose-gym-g2')).toHaveCount(0);
+  await page.getByTestId('choose-gym-g3').check(); await page.getByTestId('choose-save').click();
+  await expect(page.getByTestId('member-order-answer-ord_x09ce31')).toContainText(en['parcel.member.waiting']);
+  await expect(page.getByTestId('member-order-ord_x09ce31')).toContainText('Ilala Fitness');
+  expect(sent('POST /me/shop-orders/ord_x09ce31/delivery')).toEqual([{ deliveryMethod: 'gym_pickup', pickupGymId: 'g3' }]);
+});
+test('buyer: while the gym is silent they may take it home instead; a refusal says why', async ({ page }) => {
+  let reply: { status?: number; json: unknown } = { status: 409, json: { error: 'delivery_settled' } };
+  const { sent } = await member(page, [asks('waiting')], { 'GET /shop/pickup-gyms': () => ({ json: GYMS }), 'POST /me/shop-orders/ord_x09ce31/delivery': () => reply });
+  await page.getByTestId('member-order-change-ord_x09ce31').click(); await page.getByTestId('choose-home').check();
+  await page.getByTestId('choose-save').click(); await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.needAddress']);
+  await page.getByTestId('choose-address').fill(' Masaki, Dar es Salaam '); await page.getByTestId('choose-save').click();
+  await expect(page.getByTestId('choose-error')).toHaveText(en['parcel.choose.err.delivery_settled']);
+  reply = { json: { ok: true, waiting: false } }; await page.getByTestId('choose-save').click();
+  await expect(page.getByTestId('choose-delivery')).toHaveCount(0);
+  expect(sent('POST /me/shop-orders/ord_x09ce31/delivery').at(-1)).toEqual({ deliveryMethod: 'home_delivery', deliveryAddress: 'Masaki, Dar es Salaam' });
+});
 test('buyer: the code shows when the server sends one; without it the order number, as before', async ({ page }) => {
   await member(page, [
     { ...ORDER, pickup: { gym: { id: 'g1', name: 'Mfano Gym', location: 'Masaki' }, code: CODE, parcels: [{ items: [{ name: 'Whey protein 1 kg', qty: 1 }], status: 'at_gym' }, { items: [{ name: 'Shaker', qty: 1 }], status: 'expected' }] } },
@@ -233,4 +281,6 @@ test('seller: told that the gym confirms, and only offered what is theirs to say
   await expect(page.getByTestId('order-gym-confirms')).toHaveText(en['parcel.vendor.confirms']);
   await expect(page.getByTestId('order-move-dispatched')).toBeVisible(); await expect(page.getByTestId('order-move-ready_for_pickup')).toHaveCount(0);
   await shot(page, '10-seller');
+  Object.assign(order, { gymWaiting: true, nextStatuses: ['processing', 'packed'] }); await page.reload();
+  await expect(page.getByTestId('order-gym-confirms')).toHaveText(en['parcel.vendor.waiting']); await expect(page.getByTestId('order-move-dispatched')).toHaveCount(0);
 });

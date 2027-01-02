@@ -36,7 +36,7 @@ export function partnerLinkFor(side: PartnerSide, type: string): string {
       case 'gym_member_joined': return 'member';
       case 'gym_membership_renewed': return 'memberPayments';
       case 'gym_trainer_request': return 'gymTrainers';
-      case 'gym_parcel_on_the_way': return 'parcels';
+      case 'gym_parcel_on_the_way': case 'gym_parcel_request': return 'parcels';
       case 'gym_review': return 'reviews';
       case 'gym_statement_approved': case 'gym_payout_paid': return 'earnings';
       default: return '';
@@ -44,7 +44,8 @@ export function partnerLinkFor(side: PartnerSide, type: string): string {
   }
   switch (type) {
     case 'vendor_new_order': case 'vendor_order_cancelled':
-    case 'vendor_parcel_at_gym': case 'vendor_parcel_collected': case 'vendor_parcel_problem': return 'orders';
+    case 'vendor_parcel_at_gym': case 'vendor_parcel_collected': case 'vendor_parcel_problem':
+    case 'vendor_gym_accepted': case 'vendor_delivery_home': return 'orders';
     case 'vendor_customer_enquiry': return 'customerQuestions';
     case 'vendor_product_approved': case 'vendor_product_rejected': return 'products';
     case 'vendor_payout_paid': return 'payments';

@@ -43,7 +43,7 @@ export const BLANK_GYM_DRAFT: GymDraft = {
   ratePerDay: 5000,
   ratePerWeek: 25000,
   ratePerMonth: 80000,
-  commissionRate: 12,
+  commissionRate: 17,
   status: 'active',
   coordinates: { lat: -6.7924, lng: 39.2083 },
   images: [],

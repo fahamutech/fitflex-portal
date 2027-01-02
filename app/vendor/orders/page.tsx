@@ -366,7 +366,7 @@ function OrderDetail({ id, onBack, onUpdated }: { id: string; onBack: () => void
       {isAwaitingPayment(o) && <Alert tone="info">{t('vendor.orders.awaitingPaymentHint')}</Alert>}
       {/* Moves only for an open order (paid, not delivered, not cancelled or refunded). */}
       {orderTab(o) === 'open' && suspended && <Alert tone="error">{t('vendor.orders.suspendedNoMove')}</Alert>}
-      {orderTab(o) === 'open' && o.gymConfirms && <Alert tone="info"><span data-testid="order-gym-confirms">{t('parcel.vendor.confirms')}</span></Alert>}
+      {orderTab(o) === 'open' && o.gymConfirms && <Alert tone={o.gymWaiting ? 'warning' : 'info'}><span data-testid="order-gym-confirms">{t(o.gymWaiting ? 'parcel.vendor.waiting' : 'parcel.vendor.confirms')}</span></Alert>}
       {orderTab(o) === 'open' && (o.nextStatuses.length > 0 || !isTerminal(o.status)) && (
         <Card>
           <CardHeader><h3 className="font-semibold">{t('vendor.orders.nextStep')}</h3></CardHeader>

@@ -72,8 +72,12 @@ export interface ShopOrder {
   /** The pending payment request this order waits on; null once it is paid, cancelled or free (absent from an older server). */
   paymentRequestId?: string | null;
   /** GYM_PARCELS: the gym holds this order. `code`: the six digits for the front desk, while a parcel waits there. Absent otherwise. */
-  pickup?: { gym: { id: string; name: string | null; location?: string | null }; code: string | null; parcels: Array<{ items: Array<{ name: string | null; variant?: string | null; qty: number }>; status: string; arrivedAt?: string | null; collectedAt?: string | null; collectorName?: string | null }> };
+  pickup?: { gym: { id: string; name: string | null; location?: string | null }; code: string | null; parcels: Array<{ items: Array<{ name: string | null; variant?: string | null; qty: number }>; status: string; arrivedAt?: string | null; collectedAt?: string | null; collectorName?: string | null }>;
+    /** The gym was asked to hold it ('waiting') or declined ('no'). Absent once one has agreed. `canChange`: the buyer may choose again. */
+    gymAnswer?: 'waiting' | 'no'; canChange?: boolean };
 }
+/** What choosing a gym for a shop order means: it holds parcels, its owner will be asked, or not now. */
+export interface PickupGym { id: string; name: string; location?: string | null; parcels: 'yes' | 'ask' | 'no' }
 export type PayState = 'in_progress' | 'completed' | 'failed' | 'held' | 'none';
 /** `checkoutUrl` is present while AzamPay's payment page is open for the request (it can be opened again). */
 export interface PayReply { state: PayState; reason?: string; paymentRequest?: PaymentRequest; method?: string; alreadyRequested?: boolean; checkoutUrl?: string }
@@ -284,6 +288,9 @@ export const memberApi = {
   book: (body: { trainerId: string; gymId: string; slots: Array<{ date: string; slot: string }> }) =>
     authed<{ bookings: TrainerBooking[]; paymentRequest: PaymentRequest | null }>('POST', '/me/trainer-bookings', body),
   myBookings: () => authed<TrainerBooking[] | { bookings: TrainerBooking[] }>('GET', '/me/trainer-bookings').then(r => Array.isArray(r) ? r : (r.bookings ?? [])),
+  pickupGyms: () => authed<{ gyms: PickupGym[] }>('GET', '/shop/pickup-gyms').then(r => r.gyms),
+  changeDelivery: (orderId: string, body: { deliveryMethod: 'home_delivery'; deliveryAddress: string } | { deliveryMethod: 'gym_pickup'; pickupGymId: string }) =>
+    authed<{ ok: boolean; waiting: boolean }>('POST', `/me/shop-orders/${encodeURIComponent(orderId)}/delivery`, body),
   shopOrders: () => authed<ShopOrder[] | { orders: ShopOrder[] }>('GET', '/me/shop-orders').then(r => Array.isArray(r) ? r : (r.orders ?? [])),
   /** `network` is the wallet paid from; without it the server takes the network from the number (400 network_required when it cannot). */
   payByMobileMoney: (paymentId: string, phone: string, network?: MomoWallet | null) =>

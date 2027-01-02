@@ -132,14 +132,15 @@ export const tierLabel = (key: string | null | undefined) => (key ? TIER_LABEL[k
 /** Basis points as a percentage: 2500 → "25%". */
 export const percent = (bps: number | null | undefined) => (bps == null ? '—' : `${bps / 100}%`);
 
-/** What the gym is paid for a rate: the discounted retail rate, up to the ceiling. */
+/** What the gym is paid for a rate: the discounted retail rate, up to the ceiling where there is one. */
 export const wholesale = (retailTzs: number, discountBps: number | null, ceilingTzs: number | null) =>
-  (discountBps == null || ceilingTzs == null ? null : Math.min(Math.floor((retailTzs * (10000 - discountBps)) / 10000), ceilingTzs));
+  (discountBps == null ? null : Math.min(Math.floor((retailTzs * (10000 - discountBps)) / 10000), ceilingTzs ?? Infinity));
 
 /** Today in East Africa Time, "YYYY-MM-DD": the earliest date a replacement can start. */
 export const todayEAT = (now = new Date()) => new Date(now.getTime() + 3 * 3600 * 1000).toISOString().slice(0, 10);
 
 const CONFIG_ERRORS: Record<string, string> = {
+  online_gym_not_settled: 'An online gym has no visits to pay for, so it needs no rate card.',
   cannot_approve_own_draft: 'You drafted this, so someone else has to activate it.',
   approver_required: 'You don’t have permission to do that.',
   acl_forbidden: 'You don’t have permission to do that.',

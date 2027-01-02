@@ -209,7 +209,7 @@ export default function SettlementConfigPage() {
       </Card>
 
       {tab === 'pass-tiers' && <p className="text-xs text-[var(--color-fg-quaternary)]">These are the prices and allowances settlement uses. The price members see and the check-in visit limit are still set in Settings.</p>}
-      {tab === 'rules' && <p className="text-xs text-[var(--color-fg-quaternary)]">A gym is paid the retail rate less the discount, up to the ceiling. A rule for one gym beats its tier’s, which beats the rule for all gyms. The network share caps what all gyms together earn from one member’s payment.</p>}
+      {tab === 'rules' && <p className="text-xs text-[var(--color-fg-quaternary)]">A gym is paid the retail rate less the discount, up to a ceiling where one is set. A rule for one gym beats its tier’s, which beats the rule for all gyms. The network share caps what all gyms together earn from one member’s payment.</p>}
 
       {ask?.kind === 'activate' && (
         <ActivateDialog label={ask.label} today={today} busy={busy} error={error} onClose={() => setAsk(null)}

@@ -1277,15 +1277,15 @@ export const api = {
     request<TrainerBooking>(`/admin/trainer-bookings/${id}`, { method: 'POST', body: JSON.stringify({ status }) }, token),
   /** `productType=EVENT_ORDER` (S4 §8 item 18) loads only event payments, so the queue stays small during a sale. */
   paymentRequests: (token: string, query: { productType?: string } = {}) => request<PaymentRequest[]>(`/admin/payment-requests${qs(query)}`, {}, token),
-  // Trainer and vendor payouts: weekly statements on the same path as gym statements.
-  partnerSettlements: (token: string, kind: PayoutKind) => request<{ statements: PartnerSettlement[] }>(`/admin/${kind}-settlements`, {}, token),
+  // Trainer, vendor and gym plan sales payouts: weekly statements on the same path as gym statements.
+  partnerSettlements: (token: string, kind: PayoutKind) => request<{ statements: PartnerSettlement[] }>(PAYOUT_PATH[kind], {}, token),
   partnerSettlement: (token: string, kind: PayoutKind, id: string) =>
-    request<PartnerSettlementDetail>(`/admin/${kind}-settlements/${encodeURIComponent(id)}`, {}, token),
+    request<PartnerSettlementDetail>(`${PAYOUT_PATH[kind]}/${encodeURIComponent(id)}`, {}, token),
   preparePartnerSettlements: (token: string, kind: PayoutKind, periodStart?: string) =>
-    request<{ periodStartDate: string; periodEndDate: string; prepared: number; rebuilt: number; skipped: number; removed: number }>(
-      `/admin/${kind}-settlements/prepare`, { method: 'POST', body: JSON.stringify(periodStart ? { periodStart } : {}) }, token),
+    request<{ periodStartDate: string; periodEndDate: string; prepared: number; rebuilt: number; skipped: number; removed: number; carried?: CarriedDebt[] }>(
+      `${PAYOUT_PATH[kind]}/prepare`, { method: 'POST', body: JSON.stringify(periodStart ? { periodStart } : {}) }, token),
   partnerSettlementAction: (token: string, kind: PayoutKind, id: string, action: PartnerSettlementAction, body: { reason?: string; paymentReference?: string } = {}) =>
-    request<{ statement: PartnerSettlement }>(`/admin/${kind}-settlements/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) }, token),
+    request<{ statement: PartnerSettlement }>(`${PAYOUT_PATH[kind]}/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) }, token),
   refunds: (token: string, status?: RefundStatus) =>
     request<{ refunds: Refund[] }>(`/admin/refunds${status ? `?status=${status}` : ''}`, {}, token),
   raiseRefund: (token: string, body: { paymentRequestId: string; amountTzs?: number; note?: string }) =>
@@ -1361,6 +1361,11 @@ export const api = {
   /** `reason` goes in the body (ADMIN_REASONS_REQUIRED: required when tiers, bands, period, model or currency change). */
   updateSettings: (token: string, data: Partial<PlatformSettings> & { reason?: string }) =>
     request<PlatformSettings>('/admin/settings', { method: 'PUT', body: JSON.stringify(data) }, token),
+  /** Is the Lipa Namba switched on at the server (LIPA_NAMBA_PAYMENTS) and shown to members? */
+  lipaNambaOffered: async (token: string) => Boolean((await request<{ lipaNamba?: unknown }>('/payments/options', {}, token))?.lipaNamba),
+  /** What the member sent to show they paid (ACL payments). */
+  paymentProof: (token: string, id: string) => request<{ proof: PaymentProof }>(`/admin/payment-requests/${encodeURIComponent(id)}/proof`, {}, token),
+  paymentProofFile: (token: string, id: string) => requestBlob(`/admin/payment-requests/${encodeURIComponent(id)}/proof/file`, token, 'receipt'),
   getSpecialties: () => request<string[]>('/settings/specialties'),
   /** Public: the FitFlex Pass tiers on sale today (fitflex-functions#189 lists only sellable tiers). */
   subscriptionTiers: () => request<unknown>('/subscription-tiers'),
@@ -2183,7 +2188,26 @@ export interface PlatformSettings {
   paymentPeriodDays: number;
   payoutModel: 'commission' | 'discounted_rate';
   currency: string;
+  /** The Lipa Namba members pay by hand until AzamPay is live (server flag LIPA_NAMBA_PAYMENTS); null or absent when none is saved. */
+  manualPayment?: LipaNambaSettings | null;
   updatedAt: string;
+}
+
+/** `qr` is the text of the Lipa Namba's own QR. */
+export interface LipaNambaSettings { lipaNamba: string; accountName: string; network?: string | null; qr?: string | null }
+
+/** What a member sent after paying the Lipa Namba. `reference` / `amountTzs` are what the server read in it. Only a claim. */
+export interface PaymentProof {
+  kind: 'sms' | 'receipt' | 'transaction_id';
+  smsText: string | null;
+  reference: string | null;
+  amountTzs: number | null;
+  expectedTzs: number;
+  amountMatches: boolean | null;
+  hasFile: boolean;
+  mimeType: string | null;
+  fileName: string | null;
+  submittedAt: string;
 }
 
 export interface PeriodMemberDetail {
@@ -2235,7 +2259,11 @@ export interface Invoice {
   paidAt: string | null;
 }
 
-export type PayoutKind = 'trainer' | 'vendor';
+/** gymPlan: what a gym is owed for its own plans sold in the app (GYM_PLAN_STATEMENTS). */
+export type PayoutKind = 'trainer' | 'vendor' | 'gymPlan';
+const PAYOUT_PATH: Record<PayoutKind, string> = { trainer: '/admin/trainer-settlements', vendor: '/admin/vendor-settlements', gymPlan: '/admin/gym-plan-statements' };
+/** A gym that owes more than it earned: no statement is made for it and the debt waits. netTzs is below zero. */
+export interface CarriedDebt { gym: { id: string; name: string | null }; netTzs: number }
 export type PartnerSettlementAction = 'submit' | 'reject' | 'approve' | 'hold' | 'release' | 'payable' | 'pay' | 'void-request' | 'void-request/cancel' | 'void';
 
 /** A trainer's or vendor's weekly payout statement. */
@@ -2265,6 +2293,11 @@ export interface PartnerSettlement {
   vendor?: { id: string; businessName: string | null } | null;
   orderCount?: number;
   salesTzs?: number;
+  // Statements of a gym's own plan sales.
+  gym?: { id: string; name: string | null } | null;
+  saleCount?: number;
+  soldTzs?: number;
+  refundedTzs?: number;
 }
 
 export interface PartnerSettlementLine {
@@ -2285,6 +2318,15 @@ export interface PartnerSettlementLine {
   deliveredOn?: string;
   itemCount?: number;
   salesTzs?: number;
+  // A sale of a gym's own plan. Amounts are below zero where money is taken back.
+  kind?: 'sale' | 'part' | 'refund' | 'cancelled' | 'correction';
+  part?: number;
+  parts?: number;
+  soldOn?: string;
+  plan?: { kind: 'daily' | 'weekly' | 'monthly' | 'custom' | 'other'; name: string | null; forTrainer: boolean };
+  buyer?: string | null;
+  soldTzs?: number;
+  refundedTzs?: number;
 }
 
 export interface PartnerSettlementDetail {
@@ -2389,6 +2431,9 @@ export interface PaymentRequest {
   memberReference?: string | null;
   /** Slice A3: the number the member says they paid from (+255… E.164); null when none. */
   payerPhone?: string | null;
+  /** What the member sent after paying the Lipa Namba by hand (GET …/:id/proof), and when; null or absent when nothing. */
+  proofKind?: PaymentProof['kind'] | null;
+  proofAt?: string | null;
   note?: string | null;
   /** The gym a gym-bound request pays for (trainer pass / gym plan). */
   gymId?: string | null;
@@ -2727,6 +2772,8 @@ export interface VendorOrder {
   nextStatuses: string[];
   /** GYM_PARCELS: the gym, not the seller, says when it has the parcel and when the buyer has collected it. Absent otherwise. */
   gymConfirms?: boolean;
+  /** GYM_PARCELS: no gym has agreed to take it yet, so it must not be sent. Absent otherwise. */
+  gymWaiting?: boolean;
   timeline: Array<{ status: string; at: string | null; reason?: string }>;
   items: Array<{ productId: string | null; name: string | null; variant: string | null; qty: number; priceTzs: number; image: string | null; commissionTzs?: number | null; vendorPayoutTzs?: number | null }>;
   totalTzs: number;

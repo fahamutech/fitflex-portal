@@ -1,5 +1,5 @@
 {
-  "//": "Used only by Playwright (see `tsconfig` in every playwright*.config.ts). `next dev` rewrites tsconfig.json when it starts with a build folder it has not seen (NEXT_DIST_DIR), and Playwright loading its test files at that moment read an empty file and stopped before running a test. Next.js never touches this file. Keep compilerOptions in step with tsconfig.json.",
+  "//": "Used only by Playwright (see `tsconfig` in every playwright*.config.ts). `next dev` rewrites tsconfig.json when it starts with a build folder it has not seen (NEXT_DIST_DIR), and Playwright loading its test files at that moment read an empty file and stopped before running a test. Next.js never touches this file. Pass it on the command line too (`--tsconfig tsconfig.playwright.json`): each test worker reads the config file again after the servers start, before it knows the `tsconfig` set inside it. Keep compilerOptions in step with tsconfig.json.",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["dom", "dom.iterable", "esnext"],
