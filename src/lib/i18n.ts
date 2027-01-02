@@ -6333,6 +6333,7 @@ export const messages = {
     ...gymPaymentQrMessages.en,
     ...lipaNambaMessages.en,
     ...gymParcelMessages.en,
+    ...gymPlanStatementMessages.en,
     ...passVisitsMessages.en,
     ...gymImportMessages.en,
     ...assistantKnowledgeMessages.en,
@@ -12833,6 +12834,7 @@ export const messages = {
     ...gymPaymentQrMessages.sw,
     ...lipaNambaMessages.sw,
     ...gymParcelMessages.sw,
+    ...gymPlanStatementMessages.sw,
     ...passVisitsMessages.sw,
     ...gymImportMessages.sw,
     ...assistantKnowledgeMessages.sw,
@@ -13004,6 +13006,7 @@ import { gymDemandMessages } from './i18n-gym-demand';
 import { gymPaymentQrMessages } from './i18n-gym-payment-qr';
 import { lipaNambaMessages } from './i18n-lipa-namba';
 import { gymParcelMessages } from './i18n-gym-parcels';
+import { gymPlanStatementMessages } from './i18n-gym-plan-statements';
 import { passVisitsMessages } from './i18n-pass-visits';
 import { gymImportMessages } from './i18n-gym-import';
 import { assistantKnowledgeMessages } from './i18n-assistant-knowledge';

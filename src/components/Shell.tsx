@@ -44,7 +44,7 @@ import {
   Star,
   HandCoins,
   SlidersHorizontal,
-  Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
+  Undo2, Receipt, Ticket, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
   BookOpenCheck,
   Package,
 } from 'lucide-react';
@@ -60,7 +60,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, GYM_PARCELS, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, GYM_PARCELS, GYM_PLAN_STATEMENTS, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
 import { ACQUISITION_GATEWAY, AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
@@ -323,6 +323,8 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: '/admin/settlements',   labelKey: 'admin.nav.settlements',    icon: HandCoins,       groupKey: 'nav.group.finance',  aclScope: 'payments', aclAny: ['settlements_prepare', 'settlements_approve', 'settlements_pay'] },
   { href: '/admin/trainer-settlements', labelKey: 'admin.nav.trainerSettlements', icon: Dumbbell, groupKey: 'nav.group.finance', aclScope: 'payments', aclAny: ['settlements_prepare', 'settlements_approve', 'settlements_pay'] },
   { href: '/admin/vendor-settlements', labelKey: 'admin.nav.vendorSettlements', icon: Store, groupKey: 'nav.group.finance', aclScope: 'payments', aclAny: ['settlements_prepare', 'settlements_approve', 'settlements_pay'] },
+  // What gyms are owed for their own plans sold in the app: only in builds with NEXT_PUBLIC_GYM_PLAN_STATEMENTS=true.
+  ...(GYM_PLAN_STATEMENTS ? [{ href: '/admin/gym-plan-statements', labelKey: 'admin.nav.gymPlanStatements' as const, icon: Ticket, groupKey: 'nav.group.finance' as const, aclScope: 'payments', aclAny: ['settlements_prepare', 'settlements_approve', 'settlements_pay'] }] : []),
   { href: '/admin/settlement-config', labelKey: 'admin.nav.settlementConfig', icon: SlidersHorizontal, groupKey: 'nav.group.finance', aclScope: 'payments' },
   { href: '/admin/b2b-billing',   labelKey: 'admin.nav.b2bBilling',     icon: Receipt,         groupKey: 'nav.group.finance',  aclScope: 'b2b_billing', aclAny: ['b2b', 'b2b_billing_approve', 'b2b_payments'] },
   // S5: VAT rates with maker ≠ checker; shown only while the server has VAT on (useTaxRatesAvailable).
@@ -352,7 +354,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
 const ADMIN_GROUPS: Array<[groupKey: string, hrefs: string[]]> = [
   ['nav.group.people',         ['/admin/members', '/admin/gyms', '/admin/gym-directory', '/admin/owners', '/admin/trainers', '/admin/trainer-sessions', '/admin/vendors', '/admin/products']],
   ['nav.group.verification',   ['/admin/kyc', '/admin/gym-claims', '/admin/gym-activation', '/admin/approvals', '/admin/account-recovery', '/admin/security-incidents']],
-  ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/b2b-billing']],
+  ['nav.group.money',          ['/admin/payments', '/admin/refunds', '/admin/payments-held', '/admin/settlements', '/admin/trainer-settlements', '/admin/vendor-settlements', '/admin/gym-plan-statements', '/admin/b2b-billing']],
   ['nav.group.financeRecords', ['/admin/distributions', '/admin/book-keeping']],
   ['nav.group.b2b',            ['/admin/corporate', '/admin/b2b', '/admin/b2b-ops', '/admin/b2b-analytics']],
   ['nav.group.engagement',     ['/admin/challenges', '/admin/rewards', '/admin/events', '/admin/event-rewards', '/admin/exercises', '/admin/programmes', '/admin/communications']],

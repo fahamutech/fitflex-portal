@@ -1277,15 +1277,15 @@ export const api = {
     request<TrainerBooking>(`/admin/trainer-bookings/${id}`, { method: 'POST', body: JSON.stringify({ status }) }, token),
   /** `productType=EVENT_ORDER` (S4 §8 item 18) loads only event payments, so the queue stays small during a sale. */
   paymentRequests: (token: string, query: { productType?: string } = {}) => request<PaymentRequest[]>(`/admin/payment-requests${qs(query)}`, {}, token),
-  // Trainer and vendor payouts: weekly statements on the same path as gym statements.
-  partnerSettlements: (token: string, kind: PayoutKind) => request<{ statements: PartnerSettlement[] }>(`/admin/${kind}-settlements`, {}, token),
+  // Trainer, vendor and gym plan sales payouts: weekly statements on the same path as gym statements.
+  partnerSettlements: (token: string, kind: PayoutKind) => request<{ statements: PartnerSettlement[] }>(PAYOUT_PATH[kind], {}, token),
   partnerSettlement: (token: string, kind: PayoutKind, id: string) =>
-    request<PartnerSettlementDetail>(`/admin/${kind}-settlements/${encodeURIComponent(id)}`, {}, token),
+    request<PartnerSettlementDetail>(`${PAYOUT_PATH[kind]}/${encodeURIComponent(id)}`, {}, token),
   preparePartnerSettlements: (token: string, kind: PayoutKind, periodStart?: string) =>
-    request<{ periodStartDate: string; periodEndDate: string; prepared: number; rebuilt: number; skipped: number; removed: number }>(
-      `/admin/${kind}-settlements/prepare`, { method: 'POST', body: JSON.stringify(periodStart ? { periodStart } : {}) }, token),
+    request<{ periodStartDate: string; periodEndDate: string; prepared: number; rebuilt: number; skipped: number; removed: number; carried?: CarriedDebt[] }>(
+      `${PAYOUT_PATH[kind]}/prepare`, { method: 'POST', body: JSON.stringify(periodStart ? { periodStart } : {}) }, token),
   partnerSettlementAction: (token: string, kind: PayoutKind, id: string, action: PartnerSettlementAction, body: { reason?: string; paymentReference?: string } = {}) =>
-    request<{ statement: PartnerSettlement }>(`/admin/${kind}-settlements/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) }, token),
+    request<{ statement: PartnerSettlement }>(`${PAYOUT_PATH[kind]}/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(body) }, token),
   refunds: (token: string, status?: RefundStatus) =>
     request<{ refunds: Refund[] }>(`/admin/refunds${status ? `?status=${status}` : ''}`, {}, token),
   raiseRefund: (token: string, body: { paymentRequestId: string; amountTzs?: number; note?: string }) =>
@@ -2259,7 +2259,11 @@ export interface Invoice {
   paidAt: string | null;
 }
 
-export type PayoutKind = 'trainer' | 'vendor';
+/** gymPlan: what a gym is owed for its own plans sold in the app (GYM_PLAN_STATEMENTS). */
+export type PayoutKind = 'trainer' | 'vendor' | 'gymPlan';
+const PAYOUT_PATH: Record<PayoutKind, string> = { trainer: '/admin/trainer-settlements', vendor: '/admin/vendor-settlements', gymPlan: '/admin/gym-plan-statements' };
+/** A gym that owes more than it earned: no statement is made for it and the debt waits. netTzs is below zero. */
+export interface CarriedDebt { gym: { id: string; name: string | null }; netTzs: number }
 export type PartnerSettlementAction = 'submit' | 'reject' | 'approve' | 'hold' | 'release' | 'payable' | 'pay' | 'void-request' | 'void-request/cancel' | 'void';
 
 /** A trainer's or vendor's weekly payout statement. */
@@ -2289,6 +2293,11 @@ export interface PartnerSettlement {
   vendor?: { id: string; businessName: string | null } | null;
   orderCount?: number;
   salesTzs?: number;
+  // Statements of a gym's own plan sales.
+  gym?: { id: string; name: string | null } | null;
+  saleCount?: number;
+  soldTzs?: number;
+  refundedTzs?: number;
 }
 
 export interface PartnerSettlementLine {
@@ -2309,6 +2318,15 @@ export interface PartnerSettlementLine {
   deliveredOn?: string;
   itemCount?: number;
   salesTzs?: number;
+  // A sale of a gym's own plan. Amounts are below zero where money is taken back.
+  kind?: 'sale' | 'part' | 'refund' | 'cancelled' | 'correction';
+  part?: number;
+  parts?: number;
+  soldOn?: string;
+  plan?: { kind: 'daily' | 'weekly' | 'monthly' | 'custom' | 'other'; name: string | null; forTrainer: boolean };
+  buyer?: string | null;
+  soldTzs?: number;
+  refundedTzs?: number;
 }
 
 export interface PartnerSettlementDetail {
