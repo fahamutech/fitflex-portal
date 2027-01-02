@@ -45,6 +45,7 @@ import {
   SlidersHorizontal,
   Undo2, Receipt, KeyRound, FileUp, ShieldAlert, ShieldQuestionMark, Images, Landmark, Percent, CalendarCheck, ImageUp, MapPinned, Plug, ScrollText, Truck, Handshake, Scale, Stamp,
   BookOpenCheck,
+  Package,
 } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import { ChangePasswordGate } from './change-password-gate';
@@ -58,7 +59,7 @@ import { useVendor } from './vendor-context';
 import { BrandLogo } from './brand-logo';
 import { LanguageToggle } from './language-toggle';
 import { PhotoPanel } from './photo-panel';
-import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
+import { EVENTS_MODULE, MEMBER_PORTAL, GYM_CUSTOM_PASSES, GYM_PARCELS, HERO_IMAGES_ADMIN, OWNER_MEMBERS, PARTNER_BILLING_ADMIN, PARTNER_BILLING_LOOKUP_ADMIN, PARTNER_COMMERCIAL_ADMIN, PARTNER_MEDIA_ADMIN, PARTNER_PROVIDER_PAYMENTS_ADMIN, PARTNER_VERIFICATION, PHOTO_HERO_UI, VENDOR_WORKSPACE } from '@/lib/flags';
 // On its own line so that other work adding a flag to the list above does not collide with it.
 import { AI_KNOWLEDGE_ADMIN, GYM_ACTIVATION, GYM_CLAIMS, GYM_DIRECTORY, LOYALTY_CAMPAIGNS, LOYALTY_PARTNER_REDEMPTION, LOYALTY_REDEMPTION_CASES } from '@/lib/flags';
 import { PARTNER_ACCOUNT, PARTNER_COMMERCIAL_CENTRE, PARTNER_INBOX, PARTNER_OWN_MEDIA, TRAINER_PORTAL, TRAINER_REGISTRATION } from '@/lib/flags';
@@ -153,6 +154,8 @@ const OPERATOR_NAV: NavItem[] = [
   // Custom gym passes: only in builds with NEXT_PUBLIC_GYM_CUSTOM_PASSES=true. Owners always; gym staff with any of the
   // permissions its tabs need (plans: gyms, sales: payments, people: members).
   ...(GYM_CUSTOM_PASSES ? [{ href: '/owner/memberships', labelKey: 'nav.memberships', icon: BadgeCheck, aclScope: 'members', aclAny: ['gyms', 'payments'] }] : []),
+  // Shop orders collected at the gym: only in builds with NEXT_PUBLIC_GYM_PARCELS=true. Owners always; gym staff with `checkins`.
+  ...(GYM_PARCELS ? [{ href: '/owner/parcels', labelKey: 'parcel.nav' as const, icon: Package, aclScope: 'checkins' }] : []),
   // FitFlex Rewards · M6e: only in builds with NEXT_PUBLIC_LOYALTY_PARTNER_REDEMPTION=true. Owners always; gym staff only with
   // `loyalty_redeem`. The server decides again per gym on every call.
   ...(LOYALTY_PARTNER_REDEMPTION ? [{ href: '/owner/rewards', labelKey: 'pr.nav' as const, icon: Gift, aclScope: 'loyalty_redeem' }] : []),
