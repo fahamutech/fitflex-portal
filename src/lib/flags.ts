@@ -50,6 +50,13 @@ export const GYM_PAYMENT_QR = process.env.NEXT_PUBLIC_GYM_PAYMENT_QR === 'true';
 export const GYM_PARCELS = process.env.NEXT_PUBLIC_GYM_PARCELS === 'true';
 
 /**
+ * "Gym plan payouts" for FitFlex staff (/admin/gym-plan-statements): what each gym is owed for its own plans sold in the app,
+ * week by week. Off, the nav item is absent and the page is the not-found page (no request). The server has its own
+ * GYM_PLAN_STATEMENTS. Default off.
+ */
+export const GYM_PLAN_STATEMENTS = process.env.NEXT_PUBLIC_GYM_PLAN_STATEMENTS === 'true';
+
+/**
  * Browser gym check-in from the gym's QR code (/g/signin, /g/confirm, /g/done; backend functions#284): the "Visit this
  * gym" button on the public gym page starts PIN sign-in, a preview and an explicit confirmation. Off, the button stays
  * disabled, the three routes show the not-available state and no request is made. The server has its own

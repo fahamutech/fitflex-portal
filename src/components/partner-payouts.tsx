@@ -6,7 +6,7 @@ import { ArrowLeft, Play, RefreshCw, Wallet } from 'lucide-react';
 import { useApp } from '../../app/providers';
 import {
   api, GymSettlementStatus, PartnerSettlement, PartnerSettlementAction, PartnerSettlementDetail, PartnerSettlementLine, PayoutKind,
-  type VendorStatement, type VendorStatementList,
+  type CarriedDebt, type VendorStatement, type VendorStatementList,
 } from '@/lib/api';
 import { money, trainerNames } from '@/lib/admin-utils';
 import type { MessageKey } from '@/lib/i18n';
@@ -19,7 +19,7 @@ import { useVendor } from './vendor-context';
 
 type T = (key: MessageKey) => string;
 
-/** What differs between a trainer's and a vendor's weekly statement (labels are i18n keys). */
+/** What differs between a trainer's, a vendor's and a gym's weekly statement (labels are i18n keys). */
 const KIND = {
   trainer: {
     nameOf: (s: PartnerSettlement) => trainerNames(s.trainer).shown,
@@ -35,6 +35,13 @@ const KIND = {
     countOf: (s: PartnerSettlement) => s.orderCount ?? 0,
     grossOf: (s: PartnerSettlement) => s.salesTzs ?? 0,
   },
+  gymPlan: {
+    nameOf: (s: PartnerSettlement) => s.gym?.name,
+    ownNameOf: (_s: PartnerSettlement) => '',
+    labelOf: (s: PartnerSettlement) => s.gym?.name,
+    countOf: (s: PartnerSettlement) => s.saleCount ?? 0,
+    grossOf: (s: PartnerSettlement) => s.soldTzs ?? 0,
+  },
 } as const;
 const k = (kind: PayoutKind, key: string) => `payouts.${kind}.${key}` as MessageKey;
 
@@ -44,9 +51,10 @@ const ERRORS = new Set([
   'week_not_ended', 'period_must_start_on_monday',
 ]);
 
-/** Why FitFlex can't pay this trainer or vendor (staff voice: "they…"). */
+/** Why FitFlex can't pay this trainer, vendor or gym (staff voice: "they…"). */
 function whyNot(t: T, reason?: string) {
   if (reason === 'no_trainer_account' || reason === 'no_vendor_account' || reason === 'kyc_not_started'
+    || reason === 'no_owner_account' || reason === 'payout_owner_required' || reason === 'legacy_payout_details_missing'
     || reason === 'payout_account_not_verified' || reason === 'payout_account_cooling_off') return t(`payouts.why.${reason}` as MessageKey);
   return t(reason?.startsWith('kyc_') ? 'payouts.why.kyc_other' : 'payouts.why.other');
 }
@@ -56,6 +64,7 @@ function errorText(t: T, kind: PayoutKind, err: unknown) {
   const money = statementPayErrorKey(err);
   if (money) return t(money);
   if (body?.error === 'not_payable') return fmt(t(k(kind, 'notPayable')), { reason: whyNot(t, body.reason) });
+  if (kind === 'gymPlan' && body?.error === 'feature_disabled') return t('payouts.gymPlan.off');
   if (body?.error === 'acl_forbidden' || body?.error === 'forbidden') return t('payouts.err.forbidden');
   return body?.error && ERRORS.has(body.error) ? t(`payouts.err.${body.error}` as MessageKey) : t('payouts.err.generic');
 }
@@ -82,7 +91,7 @@ function useOpenStatement(param: string) {
 }
 
 /**
- * Weekly payout statements for trainers or vendors.
+ * Weekly payout statements for trainers, vendors, or gyms' own plan sales.
  * - audience 'admin' (default): FitFlex staff, by where they stand, one at a time (?statement=<id>) to check, approve and pay.
  * - audience 'partner': a vendor's own statements (?id=<id>), read-only; no workflow action exists.
  */
@@ -99,6 +108,7 @@ function AdminPayouts({ kind }: { kind: PayoutKind }) {
   const [openId, open] = useOpenStatement('statement');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [carried, setCarried] = useState<CarriedDebt[]>([]);
   const [preparing, setPreparing] = useState(false);
 
   const load = useCallback(async () => {
@@ -117,12 +127,14 @@ function AdminPayouts({ kind }: { kind: PayoutKind }) {
     if (!token) return;
     setPreparing(true);
     setNotice(null);
+    setCarried([]);
     setError(null);
     try {
       const r = await api.preparePartnerSettlements(token, kind);
       const made = r.prepared + r.rebuilt;
       const span = `${shortDay(r.periodStartDate)} – ${shortDay(r.periodEndDate)}`;
       setNotice(made ? fmt(t(made === 1 ? 'payouts.preparedOne' : 'payouts.preparedMany'), { n: made, span }) : fmt(t('payouts.nothingFor'), { nothing: t(k(kind, 'nothing')), span }));
+      setCarried(r.carried ?? []);
       setTab('draft');
       await load();
     } catch (err) {
@@ -160,6 +172,13 @@ function AdminPayouts({ kind }: { kind: PayoutKind }) {
       />
       {error && <Alert tone="error">{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
+      {carried.length > 0 && (
+        <Alert tone="warning">
+          <span data-testid={`${kind}-settlement-carried`}>
+            {t('payouts.gymPlan.carried')} {carried.map(c => `${c.gym.name || t('payouts.gymPlan.unnamed')} (${money(-c.netTzs)})`).join(', ')}.
+          </span>
+        </Alert>
+      )}
 
       <div role="tablist" aria-label={t('payouts.status')} className="flex w-fit max-w-full flex-wrap gap-1 rounded-[var(--radius-2xl)] bg-[var(--color-bg-tertiary)] p-1">
         {STATEMENT_TABS.map(s => (
@@ -236,6 +255,7 @@ function Lines({ kind, lines }: { kind: PayoutKind; lines: PartnerSettlementLine
   const { t } = useApp();
   const num = 'whitespace-nowrap text-right tabular-nums';
   const row = (l: PartnerSettlementLine) => (l.voided ? 'text-[var(--color-fg-quaternary)] line-through' : '');
+  if (kind === 'gymPlan') return <GymPlanLines lines={lines} num={num} row={row} />;
   return (
     <Table aria-label={kind === 'trainer' ? t('payouts.lines.sessions') : t('payouts.lines.orders')} wrapperClassName="rounded-none border-0" className="min-w-[680px]">
       <THead>
@@ -269,6 +289,41 @@ function Lines({ kind, lines }: { kind: PayoutKind; lines: PartnerSettlementLine
             <Td className="font-mono text-xs">{l.orderId}</Td>
             <Td className="text-right tabular-nums">{l.itemCount ?? 0}</Td>
             <Td className={num}>{money(l.salesTzs ?? 0)}</Td>
+            <Td className={num}>{money(l.commissionTzs)}</Td>
+            <Td className={`${num} font-medium`}>{money(l.payoutTzs)}</Td>
+          </Tr>
+        ))}
+      </TBody>
+    </Table>
+  );
+}
+
+/** One line per sale on a gym's statement, and what each line is when it is not simply a new sale. */
+function GymPlanLines({ lines, num, row }: { lines: PartnerSettlementLine[]; num: string; row: (l: PartnerSettlementLine) => string }) {
+  const { t } = useApp();
+  const planName = (l: PartnerSettlementLine) => (l.plan?.kind === 'custom' ? l.plan.name || t('payouts.gymPlan.plan.custom') : t(`payouts.gymPlan.plan.${l.plan?.kind ?? 'other'}` as MessageKey));
+  const note = (l: PartnerSettlementLine) => [
+    l.plan?.forTrainer ? t('payouts.gymPlan.forTrainer') : '',
+    (l.parts ?? 1) > 1 && (l.kind === 'sale' || l.kind === 'part') ? fmt(t('payouts.gymPlan.month'), { n: l.part ?? 1, of: l.parts ?? 1 }) : '',
+    l.kind === 'refund' || l.kind === 'cancelled' || l.kind === 'correction' ? t(`payouts.gymPlan.kind.${l.kind}` as MessageKey) : '',
+  ].filter(Boolean).join(' · ');
+  return (
+    <Table aria-label={t('payouts.gymPlan.linesTitle')} wrapperClassName="rounded-none border-0" className="min-w-[760px]">
+      <THead>
+        <Tr>
+          <Th>{t('payouts.gymPlan.soldOn')}</Th><Th>{t('payouts.gymPlan.planColumn')}</Th><Th>{t('payouts.gymPlan.buyer')}</Th>
+          <Th className="!text-right">{t('payouts.gymPlan.grossLabel')}</Th><Th className="!text-right">{t('payouts.gymPlan.refunded')}</Th>
+          <Th className="!text-right">{t('payouts.commission')}</Th><Th className="!text-right">{t('payouts.gymPlan.column')}</Th>
+        </Tr>
+      </THead>
+      <TBody>
+        {lines.map(l => (
+          <Tr key={l.id} className={row(l)} data-testid={`gymPlan-line-${l.id}`}>
+            <Td className="whitespace-nowrap">{shortDay(l.soldOn)}</Td>
+            <Td>{planName(l)}{note(l) && <div className="text-xs text-[var(--color-fg-tertiary)]">{note(l)}</div>}</Td>
+            <Td>{l.buyer || '—'}</Td>
+            <Td className={num}>{money(l.soldTzs ?? 0)}</Td>
+            <Td className={num}>{money(l.refundedTzs ?? 0)}</Td>
             <Td className={num}>{money(l.commissionTzs)}</Td>
             <Td className={`${num} font-medium`}>{money(l.payoutTzs)}</Td>
           </Tr>
@@ -374,8 +429,9 @@ function StatementView({ kind, id, onBack }: { kind: PayoutKind; id: string; onB
         <Alert tone="warning"><span data-testid={`${kind}-settlement-not-payable`}>{fmt(t(k(kind, 'notPayable')), { reason: whyNot(t, data.payout.reason) })}</span></Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={`grid gap-4 ${kind === 'gymPlan' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <Card><CardContent><p className="text-xs text-[var(--color-fg-tertiary)]">{t(k(kind, 'grossCard'))}</p><p className="text-lg font-semibold tabular-nums">{money(K.grossOf(s))}</p></CardContent></Card>
+        {kind === 'gymPlan' && <Card><CardContent><p className="text-xs text-[var(--color-fg-tertiary)]">{t('payouts.gymPlan.refunded')}</p><p className="text-lg font-semibold tabular-nums">{money(s.refundedTzs ?? 0)}</p></CardContent></Card>}
         <Card><CardContent><p className="text-xs text-[var(--color-fg-tertiary)]">{t('payouts.fitflexCommission')}</p><p className="text-lg font-semibold tabular-nums">{money(s.commissionTzs)}</p></CardContent></Card>
         <Card><CardContent><p className="text-xs text-[var(--color-fg-tertiary)]">{t(k(kind, 'netCard'))}</p><p className="text-lg font-semibold tabular-nums" data-testid={`${kind}-settlement-net`}>{money(s.finalNetTzs)}</p></CardContent></Card>
       </div>

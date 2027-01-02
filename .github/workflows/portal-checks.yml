@@ -52,6 +52,9 @@ jobs:
       # Shop orders collected at a gym: the gym's "Parcels" page (src/lib/flags.ts GYM_PARCELS). Off unless the repository
       # variable is exactly 'true'. Needs the server's GYM_PARCELS.
       NEXT_PUBLIC_GYM_PARCELS: ${{ vars.NEXT_PUBLIC_GYM_PARCELS || 'false' }}
+      # Weekly payouts of gyms' own plans sold in the app, for staff (src/lib/flags.ts GYM_PLAN_STATEMENTS). Off unless the
+      # repository variable is exactly 'true'. Needs the server's GYM_PLAN_STATEMENTS.
+      NEXT_PUBLIC_GYM_PLAN_STATEMENTS: ${{ vars.NEXT_PUBLIC_GYM_PLAN_STATEMENTS || 'false' }}
       # Browser check-in from that page (src/lib/flags.ts WEB_QR_CHECKIN): "Visit this gym", PIN sign-in, confirm.
       # Off unless the repository variable is exactly 'true'. Needs NEXT_PUBLIC_WEB_GYM_PROFILE and the server's
       # WEB_QR_CHECKIN + QR_HMAC_SECRET + IDENTITY_V2 + V2_PIN_LOGIN.
@@ -426,6 +429,8 @@ jobs:
           suite GYM_PASSES_FLAG=false gym-passes
           suite GYM_PARCELS_FLAG=true gym-parcels
           suite GYM_PARCELS_FLAG=false gym-parcels
+          suite GYM_PLAN_STATEMENTS_FLAG=true gym-plan-statements
+          suite GYM_PLAN_STATEMENTS_FLAG=false gym-plan-statements
           suite PARTNER_COMMERCIAL_FLAG=false partner-commercial
           suite GYM_DIRECTORY_FLAG=false gym-directory
           suite GROWTH_FLAG=true growth
